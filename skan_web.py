@@ -1869,9 +1869,9 @@ function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.hei
 try{const w=localStorage.getItem('widok');if(w)$('widok').value=w}catch(e){}
 let kamOn=false;try{kamOn=localStorage.getItem('kam')=='1'}catch(e){}
 function kamPrz(){kamOn=!kamOn;try{localStorage.setItem('kam',kamOn?'1':'0')}catch(e){};$('kamw').style.display=kamOn?'':'none';if(kamOn)kamOdsw()}
-function fotoKam(){const b=$('bkf');b.disabled=true;b.textContent='📸 robię zdjęcie…';
+function fotoKam(){const b=$('bkf');b.dataset.r=1;b.disabled=true;b.textContent='📸 robię zdjęcie…';
  fetch('/zdjecie_kamera?opis='+encodeURIComponent($('snr').value.trim()),{method:'POST'}).then(r=>r.json()).then(j=>{if(j.blad)alert(j.blad);else{wibr();if(typeof dzw=='function')dzw(1200,60)}})
- .catch(()=>alert('Nie udało się zrobić zdjęcia')).finally(()=>{b.disabled=false;b.textContent='📸 ZDJĘCIE kamerą plecaka (widok do tyłu)'})}
+ .catch(()=>alert('Nie udało się zrobić zdjęcia')).finally(()=>{delete b.dataset.r;b.disabled=false;b.textContent='📸 ZDJĘCIE kamerą plecaka (widok do tyłu)'})}
 let kamTrwa=false;
 function kamOdsw(){if(!kamOn||kamTrwa)return;kamTrwa=true;fetch('/kamera.jpg?'+Date.now()).then(r=>r.status==200?r.blob():null).then(b=>{const im=$('kamp');
  if(b){const u=URL.createObjectURL(b);im.onload=()=>URL.revokeObjectURL(u);im.src=u;$('kamt').textContent='kamera (do tyłu)'}else $('kamt').textContent='kamera – czekam na obraz…'}).catch(()=>{}).finally(()=>{kamTrwa=false})}
@@ -1895,7 +1895,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('bkfw').style.display=s.kam_ok&&s.nagrywa?'':'none';$('kamb').style.display=s.kam_ok?'':'none';$('kamw').style.display=kamOn&&s.kam_ok?'':'none';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('bkfw').style.display=s.kam_ok?'':'none';if(!$('bkf').dataset.r){$('bkf').disabled=!s.nagrywa;$('bkf').textContent=s.nagrywa?'📸 ZDJĘCIE kamerą plecaka (widok do tyłu)':'📸 ZDJĘCIE kamerą plecaka – dostępne po START'}$('kamb').style.display=s.kam_ok?'':'none';$('kamw').style.display=kamOn&&s.kam_ok?'':'none';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
  if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
  kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
