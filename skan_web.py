@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-skan_web.py - rejestrator LiDAR 2D (D500 / LD19 / STL-19P) + IMU BNO085 (UART-RVC) + barometr BMP280
+skan_web.py - rejestrator LiDAR 2D (D500 / LD19 / STL-19P) + IMU BNO085 (UART-RVC) + barometr BMP280/BME280
+              + GPS (NMEA na /dev/serial0, PPS /dev/pps0) + SHT40 (I2C-3, 0x44, czujnik w rurze uchwytu L2)
 z podgladem i sterowaniem w przegladarce telefonu.
 
 Uruchomienie na Raspberry Pi:
@@ -12,7 +13,9 @@ Potem w telefonie (ta sama siec / hotspot):  http://<adres-IP-raspberry>:8080
 
 Na stronie: podglad biezacego obrotu LiDAR-u, przechyl, wysokosc, stan zapisu, przyciski
 Start / Stop / Znacznik. Dane zapisywane sa w tym samym formacie co skan_log.py:
-~/skany/<data>_<nazwa>/{lidar.bin,imu.bin,baro.bin,info.txt,znaczniki.txt}
+~/skany/<data>_<nazwa>/{lidar.bin,imu.bin,baro.bin,gps.bin,klimat.bin,info.txt,znaczniki.txt}
+  gps.bin: rekordy = surowe zdania NMEA (ASCII, bez CRLF) albo b"PPS <nr> <sek> <nsek>" (czas impulsu PPS z jadra)
+  klimat.bin: rekordy ASCII b"SHT <temp C> <RH %>" (rura, powietrze w budynku) i b"BME <temp C> <RH %>" (wnetrze skrzyni)
 """
 import argparse, collections, json, math, os, re, shutil, struct, subprocess, sys, threading, time
 from datetime import datetime
@@ -37,8 +40,13 @@ def czas_ns():
 LOCK = threading.Lock()
 STAN = {
     "nagrywa": False, "nazwa": "", "katalog": "", "t_start": 0.0,
-    "bajty": {"lidar": 0, "lidar2": 0, "imu": 0, "baro": 0, "l2": 0, "kamera": 0},
-    "ost": {"lidar": 0.0, "lidar2": 0.0, "imu": 0.0, "baro": 0.0, "l2": 0.0},
+    "bajty": {"lidar": 0, "lidar2": 0, "imu": 0, "baro": 0, "l2": 0, "kamera": 0, "gps": 0, "klimat": 0},
+    "ost": {"lidar": 0.0, "lidar2": 0.0, "imu": 0.0, "baro": 0.0, "l2": 0.0, "gps": 0.0, "klimat": 0.0},
+    "gps": {},                 # fix, sats, hdop, lat, lon, alt, t (ostatnie GGA)
+    "pps_t": 0.0, "pps_n": 0,  # ostatni impuls PPS
+    "sht": None, "sht_t": 0.0,  # (temp, RH) z SHT40 w rurze
+    "bme_h": None,              # RH wnetrza skrzyni (BME280; BMP280 nie ma wilgotnosci)
+    "baro_chip": 0,
     "kam_n": 0, "kam_hz": 0.0, "kam_ost": 0.0, "kam_blad": "",  # kamera (Camera Module 3 Wide pod L2)
     "l2_pkt": 0, "l2_hz": 0.0, "l2_imu_hz": 0.0,  # Unitree L2: pakiety chmury i IMU na sekunde        # czas ostatnich danych
     "podglad": "lidar",        # ktory LiDAR jest poziomy (podglad na stronie, przekroje); drugi jest pionowy
@@ -448,7 +456,20 @@ def bmp280(kal, d):
     return tf / 5120.0, p
 
 
+def bme280_wilg(hk, temp, adc_h):
+    """Wilgotnosc wzgledna BME280 (wzor zmiennoprzecinkowy z karty katalogowej Boscha). hk = 0xA1 + 0xE1..0xE7."""
+    H1, H2, H3 = hk[0], struct.unpack_from("<h", hk, 1)[0], hk[3]
+    e4, e5, e6 = struct.unpack_from("<bBb", hk, 4)
+    H4, H5, H6 = (e4 << 4) | (e5 & 0x0F), (e6 << 4) | (e5 >> 4), struct.unpack_from("<b", hk, 7)[0]
+    v = temp * 5120.0 - 76800.0
+    v = (adc_h - (H4 * 64.0 + H5 / 16384.0 * v)) * (H2 / 65536.0 * (1.0 + H6 / 67108864.0 * v * (1.0 + H3 / 67108864.0 * v)))
+    v = v * (1.0 - H1 * v / 524288.0)
+    return min(100.0, max(0.0, v))
+
+
 def watek_baro(adres, bus_nr=1):
+    """BMP280 albo BME280 (rozpoznawany po ID 0x58/0x60); adres 0x76, a gdy nie odpowiada - 0x77 (i odwrotnie).
+    baro.bin bez zmian formatu (CAL + 24 B kalibracji, rekordy 6 B cisnienie+temperatura); wilgotnosc BME280 do klimat.bin."""
     try:
         from smbus2 import SMBus
     except ImportError:
@@ -456,21 +477,42 @@ def watek_baro(adres, bus_nr=1):
             from smbus import SMBus
         except ImportError:
             return
-    filtr = None
+    filtr, ost_kl = None, 0.0
+    adresy = [adres] + [a for a in (0x76, 0x77) if a != adres]
     while not KONIEC.is_set():
         try:
             with SMBus(bus_nr) as bus:
-                chip = bus.read_byte_data(adres, 0xD0)
+                chip = None
+                for a in adresy:
+                    try:
+                        chip = bus.read_byte_data(a, 0xD0)
+                        adres = a
+                        break
+                    except OSError:
+                        continue
+                if chip is None:
+                    raise OSError("brak barometru")
                 kal = bytes(bus.read_i2c_block_data(adres, 0x88, 24))
+                hk = None
+                if chip == 0x60:                                     # BME280: kalibracja wilgotnosci + oversampling x1
+                    hk = bytes([bus.read_byte_data(adres, 0xA1)]) + bytes(bus.read_i2c_block_data(adres, 0xE1, 7))
+                    bus.write_byte_data(adres, 0xF2, 0x01)
                 bus.write_byte_data(adres, 0xF5, 0x10)
                 bus.write_byte_data(adres, 0xF4, 0x57)
                 STAN["_baro_kal"] = b"CAL" + bytes([chip]) + kal
+                STAN["baro_chip"], STAN["baro_adres"] = chip, adres
                 zapisz("baro", STAN["_baro_kal"])
                 time.sleep(0.5)
                 while not KONIEC.is_set():
-                    d = bytes(bus.read_i2c_block_data(adres, 0xF7, 6))
+                    d8 = bytes(bus.read_i2c_block_data(adres, 0xF7, 8 if hk else 6))
+                    d = d8[:6]
                     zapisz("baro", d)
                     temp, p = bmp280(kal, d)
+                    if hk and time.time() - ost_kl >= 1.0:
+                        rh = bme280_wilg(hk, temp, (d8[6] << 8) | d8[7])
+                        STAN["bme_h"] = rh
+                        zapisz("klimat", f"BME {temp:.2f} {rh:.1f}".encode())
+                        ost_kl = time.time()
                     if p > 0:
                         filtr = p if filtr is None else 0.9 * filtr + 0.1 * p
                         with LOCK:
@@ -481,6 +523,136 @@ def watek_baro(adres, bus_nr=1):
                     time.sleep(0.1)
         except OSError:
             time.sleep(2)
+
+
+# ----------------------------------------------------------------------------- SHT40 (rura uchwytu L2, programowe I2C-3)
+def _crc_sht(b):
+    c = 0xFF
+    for x in b:
+        c ^= x
+        for _ in range(8):
+            c = ((c << 1) ^ 0x31) & 0xFF if c & 0x80 else (c << 1) & 0xFF
+    return c
+
+
+def watek_sht40(bus_nr, adres=0x44):
+    import fcntl
+    dev = f"/dev/i2c-{bus_nr}"
+    while not KONIEC.is_set():
+        if not os.path.exists(dev):
+            time.sleep(5)
+            continue
+        try:
+            fd = os.open(dev, os.O_RDWR)
+            try:
+                fcntl.ioctl(fd, 0x0703, adres)                      # I2C_SLAVE
+                while not KONIEC.is_set():
+                    os.write(fd, b"\xFD")                           # pomiar, wysoka dokladnosc
+                    time.sleep(0.012)
+                    d = os.read(fd, 6)
+                    if len(d) == 6 and _crc_sht(d[0:2]) == d[2] and _crc_sht(d[3:5]) == d[5]:
+                        t = -45.0 + 175.0 * ((d[0] << 8) | d[1]) / 65535.0
+                        rh = min(100.0, max(0.0, -6.0 + 125.0 * ((d[3] << 8) | d[4]) / 65535.0))
+                        STAN["sht"], STAN["sht_t"] = (round(t, 2), round(rh, 1)), time.time()
+                        zapisz("klimat", f"SHT {t:.2f} {rh:.1f}".encode())
+                    time.sleep(1.0)
+            finally:
+                os.close(fd)
+        except OSError:
+            time.sleep(3)
+
+
+# ----------------------------------------------------------------------------- GPS (NMEA) + PPS
+def _nmea_ok(z):
+    if b"*" not in z:
+        return False
+    tresc, _, cs = z[1:].partition(b"*")
+    x = 0
+    for c in tresc:
+        x ^= c
+    try:
+        return x == int(cs[:2], 16)
+    except ValueError:
+        return False
+
+
+def _wsp(v, h):
+    try:
+        st = int(float(v) / 100)
+        w = st + (float(v) - st * 100) / 60.0
+        return -w if h in ("S", "W") else w
+    except ValueError:
+        return None
+
+
+def watek_gps(port, baud):
+    try:
+        import serial
+    except ImportError:
+        return
+    while not KONIEC.is_set():
+        if not os.path.exists(port):
+            time.sleep(5)
+            continue
+        try:
+            with serial.Serial(port, baud, timeout=1) as s:
+                while not KONIEC.is_set():
+                    z = s.readline()
+                    if not z:
+                        continue
+                    t = czas_ns()
+                    z = z.strip()
+                    if not z.startswith(b"$") or len(z) > 120:
+                        continue
+                    zapisz("gps", z, t)
+                    if z[3:6] == b"GGA" and _nmea_ok(z):
+                        f = z.split(b"*")[0].decode("ascii", "replace").split(",")
+                        if len(f) >= 10:
+                            g = {"fix": int(f[6] or 0), "sats": int(f[7] or 0), "t": time.time()}
+                            try:
+                                g["hdop"] = float(f[8])
+                            except ValueError:
+                                pass
+                            if g["fix"]:
+                                g["lat"], g["lon"] = _wsp(f[2], f[3]), _wsp(f[4], f[5])
+                                try:
+                                    g["alt"] = float(f[9])
+                                except ValueError:
+                                    pass
+                            STAN["gps"] = g
+        except (OSError, serial.SerialException):
+            time.sleep(3)
+
+
+def watek_pps(dev="/dev/pps0"):
+    """Czas impulsow PPS z jadra (ioctl PPS_FETCH, czekanie do 2 s); rekord gps.bin: b"PPS <nr> <sek> <nsek>"."""
+    import fcntl
+    PPS_FETCH = 0xC00870A4 if struct.calcsize("P") == 8 else 0xC00470A4
+    while not KONIEC.is_set():
+        if not os.path.exists(dev):
+            time.sleep(5)
+            continue
+        try:
+            fd = os.open(dev, os.O_RDWR)
+            try:
+                while not KONIEC.is_set():
+                    buf = bytearray(64)
+                    struct.pack_into("<qiI", buf, 48, 2, 0, 0)       # timeout 2 s
+                    try:
+                        fcntl.ioctl(fd, PPS_FETCH, buf, True)
+                    except OSError as e:
+                        if e.errno in (110, 4):                      # ETIMEDOUT / EINTR - brak impulsu (GPS bez fixa)
+                            continue
+                        raise
+                    nr, = struct.unpack_from("<I", buf, 0)
+                    sek, nsek = struct.unpack_from("<qi", buf, 8)
+                    if nr != STAN["pps_n"]:
+                        STAN["pps_n"], STAN["pps_t"] = nr, time.time()
+                        zapisz("gps", f"PPS {nr} {sek} {nsek}".encode())
+            finally:
+                os.close(fd)
+        except OSError:
+            time.sleep(10)
 
 
 # ----------------------------------------------------------------------------- sterowanie nagrywaniem
@@ -517,14 +689,16 @@ def start(budynek, kondygnacja):
         with open(os.path.join(kat, "info.txt"), "w") as f:
             f.write(f"nazwa={nazwa}\nbudynek={budynek}\nkondygnacja={kondygnacja}\nstart={datetime.now().isoformat()}\n"
                     f"lidar={ARGS.lidar}@{ARGS.lidar_baud}\nimu={ARGS.imu}@{ARGS.imu_baud}\n"
-                    f"baro=0x{ARGS.baro_adres:02x}\nlidar2={ARGS.lidar2 or ''}\nlidar_poziomy={STAN['podglad']}\n"
+                    f"baro=0x{STAN.get('baro_adres', ARGS.baro_adres):02x}\nbaro_chip=0x{STAN['baro_chip']:02x}\n"
+                    f"gps={'' if ARGS.bez_gps else ARGS.gps + '@' + str(ARGS.gps_baud)}\nsht40={'' if ARGS.bez_sht else 'i2c-' + str(ARGS.sht_bus) + '@0x44'}\n"
+                    f"lidar2={ARGS.lidar2 or ''}\nlidar_poziomy={STAN['podglad']}\n"
                     f"imu_pitch0={STAN['pion0'][0]:.2f}\nimu_roll0={STAN['pion0'][1]:.2f}\n"
                     f"imu_tryb={STAN.get('imu_tryb', '')}\n"
                     + (f"kamera={ARGS.kamera_rozm}@{ARGS.kamera_fps}fps,ostrosc={ARGS.kamera_ostrosc}dpt\n" if ARGS.kamera != "nie" and STAN["kam_ost"] > 0 else "") +
                     f"l2={(ARGS.l2_ip + ':' + str(ARGS.l2_port)) if (ARGS.l2 != 'nie' and (ARGS.l2 == 'tak' or time.time() - STAN['ost']['l2'] < 5)) else ''}\n")
         l2 = ARGS.l2 != "nie" and (ARGS.l2 == "tak" or time.time() - STAN["ost"]["l2"] < 5)
         kam = ARGS.kamera != "nie" and time.time() - STAN["kam_ost"] < 5
-        for s in ("lidar", "imu", "baro") + (("lidar2",) if ARGS.lidar2 else ()) + (("l2",) if l2 else ()) + (("kamera",) if kam else ()):
+        for s in ("lidar", "imu", "baro", "gps", "klimat") + (("lidar2",) if ARGS.lidar2 else ()) + (("l2",) if l2 else ()) + (("kamera",) if kam else ()):
             PLIKI[s] = open(os.path.join(kat, s + ".bin"), "ab")
             STAN["bajty"][s] = 0
         STAN["bajty"]["kamera"] = 0; STAN["kam_n"] = 0
@@ -1334,6 +1508,8 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
  <div class="k"><small>Karta – wolne</small><b id="dysk">–</b><small id="ses"></small></div></div>
 <div class="w"><div class="k"><small>LiDAR</small><b id="lid2">–</b></div>
  <div class="k"><small>Max przechył w sesji</small><b id="prz2">–</b><small id="wys2"></small></div></div>
+<div class="w"><div class="k" id="gpsk"><small>GPS</small><b id="gpss">–</b><small id="gps2"></small></div>
+ <div class="k" id="shtk"><small>Powietrze (rura) / skrzynia</small><b id="shts">–</b><small id="sht2"></small></div></div>
 <div class="w" id="u2" style="display:none"><div class="k"><small>Unitree L2 (3D)</small><b id="u2s">–</b></div></div>
 <div class="w" id="kam" style="display:none"><div class="k"><small>Kamera (kolor chmury)</small><b id="kams">–</b></div></div>
 <div class="w" id="l2" style="display:none"><div class="k"><small>Drugi LiDAR (pionowy)</small><b id="l2s">–</b></div>
@@ -1514,6 +1690,8 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  
  kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');$('lid2').textContent=s.pkt_obrot+' pkt/obrót';$('fn').textContent=s.foto||'';
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
+ $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
+ $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='skrzynia: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
  $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl)kl($('u2s'),s.u2_ok?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s':'BRAK DANYCH',s.u2_ok&&s.u2_hz>100?'ok':'zle');
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
  if(s.pitch===null){kl($('prz'),s.imu_wl?'BRAK':'wył.',s.imu_wl?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
@@ -1597,6 +1775,14 @@ class Handler(BaseHTTPRequestHandler):
                 s["podglad"] = STAN["podglad"]
                 s["foto"] = STAN["foto"]
                 s["imu_ok"] = teraz - STAN["ost"]["imu"] < 1.5
+                g = dict(STAN["gps"])
+                s["gps_wl"] = not ARGS.bez_gps
+                s["gps_ok"] = teraz - STAN["ost"]["gps"] < 3
+                s["gps"] = g if g and teraz - g.get("t", 0) < 5 else {}
+                s["pps_ok"] = teraz - STAN["pps_t"] < 3
+                s["sht_wl"] = not ARGS.bez_sht
+                s["sht"] = STAN["sht"] if teraz - STAN["sht_t"] < 5 else None
+                s["bme_h"] = STAN["bme_h"] if STAN["baro_chip"] == 0x60 and teraz - STAN["ost"]["baro"] < 3 else None
             s["imu_wl"], s["baro_wl"] = not ARGS.bez_imu, not ARGS.bez_baro
             if not s["imu_ok"]:
                 s["pitch"] = s["roll"] = None
@@ -1752,6 +1938,11 @@ def main():
     ap.add_argument("--bez-imu", action="store_true")
     ap.add_argument("--baro-adres", type=lambda x: int(x, 0), default=0x76)
     ap.add_argument("--bez-baro", action="store_true")
+    ap.add_argument("--gps", default="/dev/serial0", help="port GPS (ATGM336H na UART maliny)")
+    ap.add_argument("--gps-baud", type=int, default=9600)
+    ap.add_argument("--bez-gps", action="store_true")
+    ap.add_argument("--sht-bus", type=int, default=3, help="szyna I2C czujnika SHT40 (dtoverlay i2c-gpio bus=3, SDA GPIO10, SCL GPIO22)")
+    ap.add_argument("--bez-sht", action="store_true")
     ap.add_argument("--l2", default="auto", choices=("auto", "tak", "nie"),
                     help="Unitree L2 przez Ethernet: auto = nagrywa, gdy L2 przysyla dane w chwili START")
     ap.add_argument("--l2-ip", default="192.168.2.62", help="adres L2 (po zmianie z fabrycznego 192.168.1.62)")
@@ -1778,6 +1969,10 @@ def main():
         watki.append((watek_imu, (ARGS.imu, ARGS.imu_baud)))
     if not ARGS.bez_baro:
         watki.append((watek_baro, (ARGS.baro_adres,)))
+    if not ARGS.bez_gps:
+        watki += [(watek_gps, (ARGS.gps, ARGS.gps_baud)), (watek_pps, ())]
+    if not ARGS.bez_sht:
+        watki.append((watek_sht40, (ARGS.sht_bus,)))
     if ARGS.l2 != "nie":
         watki.append((watek_l2, ()))
     if ARGS.kamera != "nie":
