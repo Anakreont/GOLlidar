@@ -1355,6 +1355,23 @@ def miniatura(jpg, szer=480):
     return out.getvalue()
 
 
+def jpeg_yuv420(a, w, h, jakosc=60):
+    """Strumien lores (YUV420 planarny, wiersze o szerokosci `stride`) -> maly JPEG RGB (numpy + PIL, kilka ms)."""
+    import io
+    import numpy as np
+    from PIL import Image
+    st = a.shape[1]
+    Y = a[:h, :w].astype(np.float32)
+    uv = a[h:h * 3 // 2].reshape(-1)
+    U = uv[: (h // 2) * (st // 2)].reshape(h // 2, st // 2)[:, : w // 2].astype(np.float32) - 128
+    V = uv[(h // 2) * (st // 2): (h // 2) * (st // 2) * 2].reshape(h // 2, st // 2)[:, : w // 2].astype(np.float32) - 128
+    U = U.repeat(2, 0).repeat(2, 1)[:h, :w]; V = V.repeat(2, 0).repeat(2, 1)[:h, :w]
+    rgb = np.stack([Y + 1.402 * V, Y - 0.344 * U - 0.714 * V, Y + 1.772 * U], -1).clip(0, 255).astype(np.uint8)
+    out = io.BytesIO()
+    Image.fromarray(rgb).save(out, format="JPEG", quality=jakosc)
+    return out.getvalue()
+
+
 def watek_kamera():
     """Camera Module 3 Wide (CSI) sztywno pod L2, obiektyw do tylu: klatki JPEG do <sesja>/kamera.bin (jeden plik,
     synchronizowany z Dellem jak inne .bin; rekordy opisane nizej) - tylko w trakcie nagrywania. Sluzy do kolorowania chmury L2,
@@ -1374,11 +1391,20 @@ def watek_kamera():
         cam = None
         try:
             cam = Picamera2()
-            konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2)
-            cam.configure(konf)
+            # main = klatki do nagrania (pelne pole widzenia); lores = maly podglad na stronie (YUV420, tani)
+            lores = (ARGS.kamera_podglad_szer, ARGS.kamera_podglad_szer * h // w // 2 * 2)
+            try:
+                konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3)
+                cam.configure(konf)
+                ma_lores = True
+            except Exception:
+                konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2)
+                cam.configure(konf)
+                ma_lores = False
+            # czujnik ok. 10-20 kl./s (plynny podglad); do nagrania co `okres` (--kamera-fps)
             ust = {"AfMode": controls.AfModeEnum.Manual, "LensPosition": ARGS.kamera_ostrosc,
                    "AeExposureMode": controls.AeExposureModeEnum.Short,
-                   "FrameDurationLimits": (int(okres * 1e6 / 4), int(okres * 1e6))}
+                   "FrameDurationLimits": (50000, 100000) if ma_lores else (int(okres * 1e6 / 4), int(okres * 1e6))}
             try:
                 cam.set_controls(ust)
             except Exception:                                 # starsze libcamera bez ktoregos sterowania
@@ -1388,17 +1414,17 @@ def watek_kamera():
             n, t_lic, ost = 0, time.monotonic(), 0.0
             while not KONIEC.is_set():
                 teraz = time.monotonic()
-                if teraz - ost < okres:
+                if not ma_lores and teraz - ost < okres:
                     time.sleep(min(0.05, okres - (teraz - ost)))
                     continue
-                ost = teraz
                 with LOCK:
                     kat = STAN["katalog"] if STAN["nagrywa"] and not STAN.get("pauza") else ""
-                req = cam.capture_request()
+                req = cam.capture_request()                   # z lores: czeka na kolejna klatke czujnika
                 try:
                     md = req.get_metadata()
                     dane = None
-                    if kat:
+                    if kat and teraz - ost >= okres:
+                        ost = teraz
                         t = int(md.get("SensorTimestamp", time.monotonic_ns())) + _ZEGAR0
                         buf = io.BytesIO()
                         req.save("main", buf, format="jpeg")
@@ -1413,13 +1439,19 @@ def watek_kamera():
                                 STAN["kam_n"] += 1
                                 STAN["bajty"]["kamera"] = STAN["bajty"].get("kamera", 0) + len(dane)
                         n += 1
-                    # podglad na stronie: maly JPEG najwyzej 1/s i tylko gdy strona go oglada
-                    if time.time() - STAN["kam_podglad_t"] < 4 and time.time() - STAN["kam_jpg_t"] >= 1.0:
-                        if dane is None:
+                    # podglad na stronie: tylko gdy strona go oglada; z lores do ~8 kl./s, bez lores 1 kl./s
+                    if not kat and not ma_lores:
+                        ost = teraz
+                    if time.time() - STAN["kam_podglad_t"] < 4 and \
+                            time.time() - STAN["kam_jpg_t"] >= (1.0 / ARGS.kamera_podglad_fps if ma_lores else 1.0):
+                        if ma_lores:
+                            STAN["kam_jpg"], STAN["kam_jpg_t"] = jpeg_yuv420(req.make_array("lores"), *lores), time.time()
+                        elif dane is None:
                             buf = io.BytesIO()
                             req.save("main", buf, format="jpeg")
                             dane = buf.getvalue()
-                        STAN["kam_jpg"], STAN["kam_jpg_t"] = miniatura(dane), time.time()
+                        if not ma_lores:
+                            STAN["kam_jpg"], STAN["kam_jpg_t"] = miniatura(dane), time.time()
                 finally:
                     req.release()
                 STAN["kam_ost"] = time.time()
@@ -1782,9 +1814,9 @@ c.addEventListener('click',ev=>{if(!ostS||!ostS.nagrywa||(ostS.tryb_l2&&$('widok
  $('pkt').style.display='block';$('pktet').textContent='Punkt: '+(sel.odl/1000).toFixed(2)+' m od skanera, kierunek '+sel.kat.toFixed(0)+'°'+(sel.lid?' (przyciągnięty do pomiaru)':' (wolne miejsce)');wibr()});
 function zapPkt(){if(!sel)return;const o=($('popis').value||'punkt')+($('psr').value?' Ø'+$('psr').value:'');
  cmd('znacznik?opis='+encodeURIComponent('PUNKT kat='+sel.kat.toFixed(1)+' odl='+sel.odl+' '+o),()=>{sel=null;$('pkt').style.display='none';$('psr').value='';$('popis').value='';wibr()})}
-let obr={a:-0.6,b:0.5},drag=null;
+let obr={a:0,b:0.55},drag=null;   // a = obrot wokol pionu, b = patrzenie z gory (0 = z boku, 1,5 = z gory)
 c.addEventListener('pointerdown',e=>{if($('widok').value=='3d'&&ostS&&ostS.tryb_l2){drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId)}});
-c.addEventListener('pointermove',e=>{if(!drag)return;obr.a+=(e.clientX-drag.x)*0.01;obr.b=Math.max(-1.5,Math.min(1.5,obr.b+(e.clientY-drag.y)*0.01));drag={x:e.clientX,y:e.clientY};rys(ostS)});
+c.addEventListener('pointermove',e=>{if(!drag)return;obr.a+=(e.clientX-drag.x)*0.01;obr.b=Math.max(0,Math.min(1.5,obr.b+(e.clientY-drag.y)*0.01));drag={x:e.clientX,y:e.clientY};rys(ostS)});
 c.addEventListener('pointerup',()=>{drag=null});c.style.touchAction='pan-y';
 function kolZ(z){const t=Math.max(0,Math.min(1,(z+220)/320));return 'hsl('+Math.round(240-240*t)+',90%,55%)'}
 function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
@@ -1794,7 +1826,7 @@ function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.hei
   const q=p.slice().sort((u,v)=>u[2]-v[2]);
   for(const t of q){g.fillStyle=kolZ(t[2]);g.fillRect(cx-t[1]*sk-k/2,cy-t[0]*sk-k/2,k,k)}}
  else{const ca=Math.cos(obr.a),sa=Math.sin(obr.a),cb=Math.cos(obr.b),sb=Math.sin(obr.b),f=R*100*2.5;
-  const pr=(x,y,z)=>{const X=-y*ca-x*sa,Y=x*ca-y*sa,Zr=z*cb-Y*sb,D=Y*cb+z*sb+f;return[cx+X*sk*f/D,cy-Zr*sk*f/D,D]};
+  const pr=(x,y,z)=>{const X=-y*ca-x*sa,Y=x*ca-y*sa,Zr=z*cb+Y*sb,D=Y*cb-z*sb+f;return[cx+X*sk*f/D,cy-Zr*sk*f/D-0.12*H,D]};
   g.strokeStyle='#263';g.beginPath();for(let r=-R;r<=R;r++){let a=pr(r*100,-R*100,-180),b=pr(r*100,R*100,-180);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);a=pr(-R*100,r*100,-180);b=pr(R*100,r*100,-180);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}g.stroke();
   const q=p.map(t=>{const v=pr(t[0],t[1],t[2]);return[v[0],v[1],v[2],t[2]]}).sort((u,v)=>v[2]-u[2]);
   for(const t of q){if(t[2]<=0)continue;g.fillStyle=kolZ(t[3]);g.fillRect(t[0]-k/2,t[1]-k/2,k,k)}
@@ -1804,9 +1836,10 @@ function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.hei
 try{const w=localStorage.getItem('widok');if(w)$('widok').value=w}catch(e){}
 let kamOn=false;try{kamOn=localStorage.getItem('kam')=='1'}catch(e){}
 function kamPrz(){kamOn=!kamOn;try{localStorage.setItem('kam',kamOn?'1':'0')}catch(e){};$('kamw').style.display=kamOn?'':'none';if(kamOn)kamOdsw()}
-function kamOdsw(){if(!kamOn)return;fetch('/kamera.jpg?'+Date.now()).then(r=>r.status==200?r.blob():null).then(b=>{const im=$('kamp');
- if(b){const u=URL.createObjectURL(b);im.onload=()=>URL.revokeObjectURL(u);im.src=u;$('kamt').textContent='kamera (do tyłu)'}else $('kamt').textContent='kamera – czekam na obraz…'}).catch(()=>{})}
-setInterval(kamOdsw,1000);
+let kamTrwa=false;
+function kamOdsw(){if(!kamOn||kamTrwa)return;kamTrwa=true;fetch('/kamera.jpg?'+Date.now()).then(r=>r.status==200?r.blob():null).then(b=>{const im=$('kamp');
+ if(b){const u=URL.createObjectURL(b);im.onload=()=>URL.revokeObjectURL(u);im.src=u;$('kamt').textContent='kamera (do tyłu)'}else $('kamt').textContent='kamera – czekam na obraz…'}).catch(()=>{}).finally(()=>{kamTrwa=false})}
+setInterval(kamOdsw,125);
 function rys(s){ostS=s;if(s.tryb_l2&&$('widok').value!='plaster'){rys3(s);return}const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
  const R=+$('zas').value,sk=Math.min(W,H)/2/R,cx=W/2,cy=H/2;g.fillStyle='#000';g.fillRect(0,0,W,H);
  g.strokeStyle='#263';g.fillStyle='#484';g.lineWidth=1;g.font=11*dp+'px sans-serif';
@@ -2108,6 +2141,8 @@ def main():
     ap.add_argument("--l2-host-port", type=int, default=6201, help="port na malinie, na ktory L2 wysyla dane")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 pod L2 (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
+    ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
+    ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
     ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek (pelne pole widzenia Wide)")
     ap.add_argument("--kamera-ostrosc", type=float, default=0.5, help="stala ostrosc w dioptriach (0,5 = 2 m, glebia ok. 1 m - nieskonczonosc)")
