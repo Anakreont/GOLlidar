@@ -322,9 +322,9 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         nacinek.apply_transform(R); nacinek.apply_translation(pp)
         otw += [nacinek]
     if kolnierz:
-        # kabel wychodzi z boku podstawy L2 (r 37,5) - szczeliny 8 mm przez tarcze i rant w obu polozeniach
+        # kabel wychodzi z boku podstawy L2 (r 37,5) - rowek 8 mm w tarczy od r 42 do rowka w plytce (gwint nieprzeciety)
         for zn in L2_KABEL_ZN:
-            sz = b(-4, 4, -KOL_R - 2, -RP + 2, KOL_L0 - 1, 6)
+            sz = b(-4, 4, -(37.5 + 4.5), -RP + 2, -3.0, 6)      # tylko w tarczy, do r 42 (L2 r 37,5): gwint i rant ciagle
             sz.apply_transform(trimesh.transformations.rotation_matrix(np.radians(zn * L2_KABEL_KAT), (0, 0, 1)))
             sz.apply_transform(R); sz.apply_translation(pp); otw += [sz]
 
