@@ -130,8 +130,8 @@ def kolano(kat=35.0):
 
 # L2 (instrukcja L2, rys. „Installation Dimensions”): 4 x M3 gl. 6 mm na okregu O51, co 90 st., obrocone o 22,5 st.
 # wzgledem osi wyjscia kabla (kabel do tylu, -Y). Kwadrat ok. 36,1 x 36,1 mm (L1 mial 45 x 45 - to byl blad).
-L2_R_OTW = 25.5
-L2_KABEL_KAT = 24.0   # rowki kabla L2: +-24 st. od -Y (45 st. otwor - ok. 21 st. do wyjscia kabla)
+L2_R_OTW = 25.5      # gwinty M3 na O51 - potwierdzone w STEP uchwytu Unitree (lidarmountandcover-mount-wireslot)
+L2_KABEL_KAT = 22.5   # kabel L2 wychodzi ze spodu na r ok. 32 mm, 22,5 st. obok gwintu (STEP uchwytu Unitree, 30.11)
 L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
 L2_PLYTA = 64.0    # srednica plyty pod L2 (podstawa L2 ma 75 x 75; otwory na O51 + leb M3)
 
@@ -321,7 +321,7 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
         kier_r = (R[:3, :3] @ np.array([ox, oy, 0.0])) / np.hypot(ox, oy)
         tun2 = tun.copy(); tun2.apply_translation(kier_r * 12)
         tun = trimesh.convex.convex_hull(np.vstack([tun.vertices, tun2.vertices]))
-        otw += [pl(1.7, 1, 6, ox, oy, 24),                                  # M3 (plytka 4 mm)
+        otw += [pl(1.8, 1, 6, ox, oy, 24),                                  # M3 O3,6 jak w uchwycie Unitree (plytka 4 mm)
                 D(tun, chron)]
     return D(m, *otw)
 
