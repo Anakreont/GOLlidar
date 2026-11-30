@@ -138,7 +138,7 @@ KOL_RG = 46.9                               # nad pasem (pod wypustem oslony O94
 GW_P, GW_H, GW_LUZ = 4.0, 1.4, 0.35          # gwint kolnierz/oslona: skok 4 mm (jak oryginal), glebokosc 1,4, luz promieniowy
 
 
-def gwint(r_wierz, h, luz=0.0, n=240):
+def gwint(r_wierz, h, luz=0.0, n=180):
     """Gwint jednozwojny O(2*r_wierz) skok GW_P, wysokosc h (os z, od 0): bryla 'trzpien z gwintem' powiekszona o luz.
     Profil trapezowy z bokami ~45 st. (drukowalny bez podpor). Ta sama funkcja dla kolnierza (luz 0) i dla gniazda
     w oslonie (luz GW_LUZ) - zwoje zawsze w tej samej fazie."""
@@ -153,9 +153,10 @@ def gwint(r_wierz, h, luz=0.0, n=240):
     th = np.linspace(0, 2 * np.pi, n, endpoint=False)
     r = np.array([g(-t / (2 * np.pi)) for t in th]) + luz
     cs = mf.CrossSection([np.c_[r * np.cos(th), r * np.sin(th)].tolist()])
-    mm = cs.extrude(h, int(h / GW_P * 48), 360.0 * h / GW_P).to_mesh()
+    mm = cs.extrude(h, int(h / GW_P * 30), 360.0 * h / GW_P).to_mesh()
     return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts))
 L2_WYS = 65.0                               # L2 75 x 75 x 65 mm (Unitree)
+L2_KABEL_ZN = (-1,)   # jeden rowek: kabel 22,5 st. przeciwnie do wskazowek (z gory) od gwintu M3 (STEP), L2 obrocic gwintem na -135 st.
 L2_KABEL_KAT = 22.5   # kabel L2 wychodzi ze spodu na r ok. 32 mm, 22,5 st. obok gwintu (STEP uchwytu Unitree, 30.11)
 L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
 L2_PLYTA = 64.0    # srednica plyty pod L2 (podstawa L2 ma 75 x 75; otwory na O51 + leb M3)
@@ -312,16 +313,17 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
     # Wybieg w plytce obejmujacy oba symetryczne polozenia (+-L2_KABEL_KAT od -Y, miedzy otworami 45/315 st.) od krawedzi do kanalu -
     # pasuja przy kazdym ustawieniu L2 co 90 st. i w obu kierunkach; schowane pod L2.
     rowki = []
-    for zn in (-1, 1):
+    for zn in L2_KABEL_ZN:
         nacinek = b(-5, 5, -RP - 2, -12, -6, 6)
         nacinek.apply_transform(trimesh.transformations.rotation_matrix(np.radians(zn * L2_KABEL_KAT), (0, 0, 1)))
         rowki.append(nacinek.vertices)
-    nacinek = trimesh.convex.convex_hull(np.vstack(rowki))           # jeden szeroki wybieg (bez cienkiego klina miedzy rowkami)
-    nacinek.apply_transform(R); nacinek.apply_translation(pp)
-    otw += [nacinek]
+    for v in rowki:                                                    # dwa osobne rowki: klin miedzy nimi trzyma sie
+        nacinek = trimesh.convex.convex_hull(v)                         # przejscia pod plytka (inaczej z kolnierzem wisial w powietrzu)
+        nacinek.apply_transform(R); nacinek.apply_translation(pp)
+        otw += [nacinek]
     if kolnierz:
         # kabel wychodzi z boku podstawy L2 (r 37,5) - szczeliny 8 mm przez tarcze i rant w obu polozeniach
-        for zn in (-1, 1):
+        for zn in L2_KABEL_ZN:
             sz = b(-4, 4, -KOL_R - 2, -RP + 2, KOL_L0 - 1, 6)
             sz.apply_transform(trimesh.transformations.rotation_matrix(np.radians(zn * L2_KABEL_KAT), (0, 0, 1)))
             sz.apply_transform(R); sz.apply_translation(pp); otw += [sz]
