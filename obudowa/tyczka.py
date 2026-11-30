@@ -131,6 +131,7 @@ def kolano(kat=35.0):
 # L2 (instrukcja L2, rys. „Installation Dimensions”): 4 x M3 gl. 6 mm na okregu O51, co 90 st., obrocone o 22,5 st.
 # wzgledem osi wyjscia kabla (kabel do tylu, -Y). Kwadrat ok. 36,1 x 36,1 mm (L1 mial 45 x 45 - to byl blad).
 L2_R_OTW = 25.5
+L2_KABEL_KAT = 24.0   # rowki kabla L2: +-24 st. od -Y (45 st. otwor - ok. 21 st. do wyjscia kabla)
 L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
 L2_PLYTA = 64.0    # srednica plyty pod L2 (podstawa L2 ma 75 x 75; otwory na O51 + leb M3)
 
@@ -275,8 +276,16 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
     z_cz = PLYTA_H + 14.0                              # ogranicznik czujnika (nad krawedzia skrzyni)
     yb = R_KOL - SKORA - KAM_WYS                       # tyl plytki kamery (od osi kolumny, w strone +Y)
     otw = [c(0, Yk, R_KAN, zk, GORA), cy(0, zk, R_KAN, -1, Yk), trimesh.creation.icosphere(subdivisions=3, radius=R_KAN).apply_translation((0, Yk, zk))]
-    nacinek = b(-5, 5, -RP - 2, -12, -6, 6)                           # kabel L2: rowek w plytce od krawedzi do otworu,
-    nacinek.apply_transform(R); nacinek.apply_translation(pp)         # schowany pod L2 (wyjscie kabla w strone -Y)
+    # kabel L2: wychodzi z podstawy L2 przy krawedzi, ok. 21 st. obok jednego z gwintow (zdjecie spodu L2 30.11).
+    # Wybieg w plytce obejmujacy oba symetryczne polozenia (+-L2_KABEL_KAT od -Y, miedzy otworami 45/315 st.) od krawedzi do kanalu -
+    # pasuja przy kazdym ustawieniu L2 co 90 st. i w obu kierunkach; schowane pod L2.
+    rowki = []
+    for zn in (-1, 1):
+        nacinek = b(-5, 5, -RP - 2, -12, -6, 6)
+        nacinek.apply_transform(trimesh.transformations.rotation_matrix(np.radians(zn * L2_KABEL_KAT), (0, 0, 1)))
+        rowki.append(nacinek.vertices)
+    nacinek = trimesh.convex.convex_hull(np.vstack(rowki))           # jeden szeroki wybieg (bez cienkiego klina miedzy rowkami)
+    nacinek.apply_transform(R); nacinek.apply_translation(pp)
     otw += [nacinek]
     # kamera: rowki na krawedzie plytki + kanal obiektywu do plaszcza + okno obiektywu z fazka (120 st.)
     otw += [b(-KAM_PL[0] / 2 - 0.4, KAM_PL[0] / 2 + 0.4, Yk + yb - 0.3, Yk + yb + KAM_PL[2] + 0.4, z_kam_d, GORA),
