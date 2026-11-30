@@ -242,6 +242,7 @@ ANTENA = (6.5, 22.0, 6.5)     # antena ceramiczna, zmierzone 30.11: ok. 6 x 21,5
 CZUJNIK = (16.0, 3.0)         # szerokosc szczeliny czujnika; SHT40 DFRobot zmierzony 30.11: 14,3 x 17 mm
 KAM_PL = (25.0, 24.0, 1.0)    # Camera Module 3 Wide: plytka 25 x 24 x 1 mm
 KAM_WYS = 12.4                # plytka + obiektyw
+KAM_GORA = 28.0               # gora plytki kamery pod szczytem kolumny: kolnierz O99,6 widac dopiero >46 st. nad poziomem (pole Wide +-33,5 st.)
 KAM_SOCZ = 9.5                # srodek obiektywu od gornej krawedzi plytki (zdjecia 30.11: ok. 9,4-9,9 mm - zgodne)
 KAM_OBIEKTYW = 11.8           # oprawa obiektywu Wide zmierzona 30.11: ok. 11,1 mm + luz (bylo 9,6 - za ciasno)
 
@@ -281,8 +282,8 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         gw = gwint(KOL_R, -5.0 - KOL_L0)                          # gwint skok 4 mm na pasie O99,6 (jak w oryginale)
         gw.apply_translation((0, 0, KOL_L0)); gw.apply_transform(R); gw.apply_translation(pp)
         pas = U(gw, pl(KOL_R - GW_H, KOL_L0, -5.0, n=144),
-                trimesh.convex.convex_hull(np.vstack([kolo_pl(KOL_R, -5.0, 144), kolo_pl(KOL_RG, -2.1, 144)])),
-                pl(KOL_RG, -2.1, 5, n=144))
+                trimesh.convex.convex_hull(np.vstack([kolo_pl(KOL_R - GW_H, -5.0, 144), kolo_pl(KOL_RG, -5.0 + GW_H + KOL_R - GW_H - KOL_RG - GW_H, 144)])),
+                pl(KOL_RG, -5.0, 5, n=144))   # fazka od dna gwintu (pelny pierscien O99,6 blokowal nakrecanie)
         czesci += [D(pas, pl(KOL_RW, KOL_L0 - 1, -2.0, n=144))]
     if tekst:
         dol_txt, gora_txt = PLYTA_H + 16, Zt - 4
@@ -301,7 +302,7 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         mm.apply_translation((0, Yk, 0)); return mm
     zk = 30.0
     # wysokosci (od gory): kamera, antena, GPS, czujnik
-    z_kam_g = Zt - 8.0                                 # gorna krawedz plytki kamery
+    z_kam_g = Zt - KAM_GORA                            # gorna krawedz plytki kamery (nizej - kolnierz poza polem widzenia)
     z_kam_d = z_kam_g - KAM_PL[1]                      # ogranicznik kamery
     z_socz = z_kam_g - KAM_SOCZ
     z_ant = Zt - 4.0 - ANTENA[1]                       # ogranicznik anteny
@@ -360,7 +361,7 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         # dokrecany kluczem imbusowym z kulka. Dluzsze tunele wzdluz osi wychodzily rowkami po rurze.
         tun = pl(3.2, -11, 1.0, ox, oy, 24)
         kier_r = (R[:3, :3] @ np.array([ox, oy, 0.0])) / np.hypot(ox, oy)
-        tun2 = tun.copy(); tun2.apply_translation(kier_r * (KOL_R - L2_R_OTW + 4 if kolnierz else 12))   # z kolnierzem: okienko przez rant
+        tun2 = tun.copy(); tun2.apply_translation(kier_r * 12)   # wyciecie konczy sie we wnetrzu kolnierza - srube wklada sie od spodu
         tun = trimesh.convex.convex_hull(np.vstack([tun.vertices, tun2.vertices]))
         otw += [pl(1.8, 1, 6, ox, oy, 24),                                  # M3 O3,6 jak w uchwycie Unitree (plytka 4 mm)
                 D(tun, chron)]
