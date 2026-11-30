@@ -131,6 +131,9 @@ def kolano(kat=35.0):
 # L2 (instrukcja L2, rys. „Installation Dimensions”): 4 x M3 gl. 6 mm na okregu O51, co 90 st., obrocone o 22,5 st.
 # wzgledem osi wyjscia kabla (kabel do tylu, -Y). Kwadrat ok. 36,1 x 36,1 mm (L1 mial 45 x 45 - to byl blad).
 L2_R_OTW = 25.5      # gwinty M3 na O51 - potwierdzone w STEP uchwytu Unitree (lidarmountandcover-mount-wireslot)
+KOL_R, KOL_RW, KOL_L0 = 49.0, 44.0, -7.0   # kolnierz pod L2 na oslone: tarcza O98, rant 5 mm w dol do l = -7
+ZATR_L, ZATR_H, ZATR_G = -2.3, 1.4, 0.8    # rowek zatrzasku oslony na rancie: srodek, wysokosc, glebokosc
+L2_WYS = 65.0                               # L2 75 x 75 x 65 mm (Unitree), gora prostokatna - oslona wewn. O108
 L2_KABEL_KAT = 22.5   # kabel L2 wychodzi ze spodu na r ok. 32 mm, 22,5 st. obok gwintu (STEP uchwytu Unitree, 30.11)
 L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
 L2_PLYTA = 64.0    # srednica plyty pod L2 (podstawa L2 ma 75 x 75; otwory na O51 + leb M3)
@@ -220,7 +223,7 @@ KAM_SOCZ = 9.5                # srodek obiektywu od gornej krawedzi plytki (zdje
 KAM_OBIEKTYW = 11.8           # oprawa obiektywu Wide zmierzona 30.11: ok. 11,1 mm + luz (bylo 9,6 - za ciasno)
 
 
-def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
+def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolnierz=True):
     """Uchwyt L2 na PLASKA, PIONOWA scianke plecaka (zewnetrzna, od strony za operatorem) - JEDEN WYDRUK.
     Uklad: scianka w plaszczyznie Y = 0, na zewnatrz +Y (= do tylu za operatorem), gora skrzyni na Z = PLYTA_H + 10.
     Plyta 70 x PLYTA_H x 6 mm, 4 x M6 przez scianke (od srodka duze podkladki / plyta FR4, od zewnatrz podkladka O12 w gniezdzie), mostek do kolumny. Kolumna O48 (kanal O32)
@@ -251,6 +254,8 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
     kol = c(0, Yk, R_KOL, 0, Zt)
     lacz = b(-R_KOL, R_KOL, 0, Yk, 0, PLYTA_H)
     czesci = [plyta, kol, lacz, przejscie, pl(RP, 0, 5)]
+    if kolnierz:   # tarcza O98 + rant z rowkiem: na niego zatrzaskuje sie oslona L2 (oslona_l2), chroni tez dol L2
+        czesci += [pl(KOL_R, 0, 5, n=144), D(pl(KOL_R, KOL_L0, 0.5, n=144), pl(KOL_RW, KOL_L0 - 1, 1.0, n=144))]
     if tekst:
         dol_txt, gora_txt = PLYTA_H + 16, Zt - 4
         h = min(11.0, (gora_txt - dol_txt) / 5.6)
@@ -287,6 +292,15 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
     nacinek = trimesh.convex.convex_hull(np.vstack(rowki))           # jeden szeroki wybieg (bez cienkiego klina miedzy rowkami)
     nacinek.apply_transform(R); nacinek.apply_translation(pp)
     otw += [nacinek]
+    if kolnierz:
+        # kabel wychodzi z boku podstawy L2 (r 37,5) - szczeliny 8 mm przez tarcze i rant w obu polozeniach
+        for zn in (-1, 1):
+            sz = b(-4, 4, -KOL_R - 2, -RP + 2, KOL_L0 - 1, 6)
+            sz.apply_transform(trimesh.transformations.rotation_matrix(np.radians(zn * L2_KABEL_KAT), (0, 0, 1)))
+            sz.apply_transform(R); sz.apply_translation(pp); otw += [sz]
+        # rowek zatrzasku na obwodzie rantu
+        otw += [D(pl(KOL_R + 1, ZATR_L - ZATR_H / 2, ZATR_L + ZATR_H / 2, n=144),
+                  pl(KOL_R - ZATR_G, ZATR_L - ZATR_H / 2 - 1, ZATR_L + ZATR_H / 2 + 1, n=144))]
     # kamera: rowki na krawedzie plytki + kanal obiektywu do plaszcza + okno obiektywu z fazka (120 st.)
     otw += [b(-KAM_PL[0] / 2 - 0.4, KAM_PL[0] / 2 + 0.4, Yk + yb - 0.3, Yk + yb + KAM_PL[2] + 0.4, z_kam_d, GORA),
             b(-KAM_OBIEKTYW / 2, KAM_OBIEKTYW / 2, Yk + yb, Yk + R_KOL - SKORA, z_kam_d, GORA)]
@@ -319,11 +333,39 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
         # dokrecany kluczem imbusowym z kulka. Dluzsze tunele wzdluz osi wychodzily rowkami po rurze.
         tun = pl(3.2, -11, 1.0, ox, oy, 24)
         kier_r = (R[:3, :3] @ np.array([ox, oy, 0.0])) / np.hypot(ox, oy)
-        tun2 = tun.copy(); tun2.apply_translation(kier_r * 12)
+        tun2 = tun.copy(); tun2.apply_translation(kier_r * (KOL_R - L2_R_OTW + 4 if kolnierz else 12))   # z kolnierzem: okienko przez rant
         tun = trimesh.convex.convex_hull(np.vstack([tun.vertices, tun2.vertices]))
         otw += [pl(1.8, 1, 6, ox, oy, 24),                                  # M3 O3,6 jak w uchwycie Unitree (plytka 4 mm)
                 D(tun, chron)]
     return D(m, *otw)
+
+
+def oslona_l2(luz=0.35, sc=2.2):
+    """Oslona L2 na transport/przechowanie: kubek zatrzaskiwany na kolnierz uchwytu (tarcza O98 z rantem i rowkiem).
+    Wnetrze O108 nad tarcza (L2 ma gore 75 x 75 mm - przekatna), wysokosc L2 65 mm + 8 mm luzu, nie dotyka okna L2.
+    Fartuch na rancie z wypustem 0,6 mm w rowek (0,8 mm) i 6 nacieciami - zatrzaskuje sie i zdejmuje reka.
+    Druk: gora na stole, bez podpor."""
+    h_r = 5 - KOL_L0                                       # wysokosc rantu + tarczy (12 mm)
+    zb = ZATR_L - KOL_L0                                   # srodek wypustu od dolu oslony
+    Ri = KOL_R + luz; Rw = 54.0; Ro = Rw + sc; Zw = h_r + L2_WYS + 8; Zt = Zw + 3
+    prof = [(Ri + 1.0, 0), (Ri + sc + 0.6, 0), (Ri + sc + 0.6, h_r), (Ro, h_r + 4), (Ro, Zt - 10)]
+    prof += [(Ro - 10 + 10 * np.cos(f), Zt - 10 + 10 * np.sin(f)) for f in np.linspace(0, np.pi / 2, 10)[1:]]
+    prof += [(0, Zt), (0, Zw), (Rw - 6, Zw)]
+    prof += [(Rw - 6 + 6 * np.cos(f), Zw - 6 + 6 * np.sin(f)) for f in np.linspace(np.pi / 2, 0, 8)[1:]]
+    prof += [(Rw, h_r + 2), (Ri, h_r), (Ri, zb + ZATR_H / 2 + 0.6), (KOL_R - 0.6, zb + 0.3), (KOL_R - 0.6, zb - 0.3),
+             (Ri, zb - ZATR_H / 2 - 0.6), (Ri, 1.0)]
+    import manifold3d as mf
+    P = np.array(prof)
+    if 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]) < 0:
+        P = P[::-1]                                        # profil przeciwnie do wskazowek zegara
+    mm = mf.CrossSection([P.tolist()]).revolve(180).to_mesh()
+    m = trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts))
+    nac = []
+    for i in range(6):                                     # naciecia fartucha (sprezystosc zatrzasku)
+        f = np.radians(30 + i * 60)
+        sz = b(Ri - 2, Ri + sc + 2, -0.6, 0.6, -1, h_r - 1)
+        sz.apply_transform(trimesh.transformations.rotation_matrix(f, (0, 0, 1))); nac.append(sz)
+    return D(m, *nac)
 
 
 def kolano90():
@@ -357,7 +399,7 @@ if __name__ == "__main__":
                      ("uchwyt_l2_wieko_0", lambda: uchwyt_l2_wieko(0)), ("uchwyt_l2_wieko_20", lambda: uchwyt_l2_wieko(20)),
                      ("uchwyt_l2_wieko_35", lambda: uchwyt_l2_wieko(35)),
                      ("uchwyt_l2_sciana_0", lambda: uchwyt_l2_sciana(0)), ("uchwyt_l2_sciana_20", lambda: uchwyt_l2_sciana(20)),
-                     ("uchwyt_l2_sciana_35", lambda: uchwyt_l2_sciana(35))):
+                     ("uchwyt_l2_sciana_35", lambda: uchwyt_l2_sciana(35)), ("oslona_l2", oslona_l2)):
         m = f()
         assert m.is_watertight, nazwa
         m.export(f"{nazwa}.stl")
