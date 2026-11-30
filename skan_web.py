@@ -69,6 +69,7 @@ STAN = {
     "prz_skany": [],           # obroty zebrane podczas trzymania
     "pmr_faza": 0,             # pomiar pomieszczenia z postoju: 0 brak, 1 zbieranie (3 s), 2 wynik
     "pmr_skany": [],
+    "pmr_l2": [],              # POMIAR z L2: (X, Y, Z) wypoziomowane, z kolejnych pakietow
     "pmr_wynik": "",
     "pmr_t": 0.0,
     "pion0": (0.0, 0.0),       # pitch, roll zmierzone przy tyczce w pionie (montaz BNO wzgledem LiDAR-u)
@@ -281,25 +282,47 @@ def pomiar_pomieszczenia(nazwa):
             return "Pomiar już trwa"
         if STAN["pitch"] is not None and STAN["przechyl"] > 6:
             return f"Przechył {STAN['przechyl']:.0f}° – postaw tyczkę pionowo"
-        STAN.update(pmr_faza=1, pmr_skany=[], pmr_wynik="", pmr_t=time.time())
+        STAN.update(pmr_faza=1, pmr_skany=[], pmr_l2=[], pmr_wynik="", pmr_t=time.time())
 
     def licz():
-        time.sleep(3.2)
+        time.sleep(1.6 if tryb_l2() else 3.2)          # L2: 64 tys. pkt/s - 1,5 s wystarcza
         with LOCK:
             skany = STAN["pmr_skany"]; STAN["pmr_skany"] = []
+            chm = STAN["pmr_l2"]; STAN["pmr_l2"] = []
             p0, r0 = STAN["pion0"]
             pt = (STAN["pitch"] or 0) - p0 if STAN["pitch"] is not None else 0.0
             rt = (STAN["roll"] or 0) - r0 if STAN["roll"] is not None else 0.0
+        podl = suf = None
         try:
+            if chm:                                                   # Unitree L2: sciany + wysokosc pomieszczenia
+                import numpy as np
+                X, Y, Z = (np.concatenate([c[i] for c in chm]) for i in range(3))
+                skany, podl, suf = pomiar_pokoju.z_chmury(X, Y, Z, np)
+                pt = rt = 0.0
             w = pomiar_pokoju.licz(skany, pt, rt)
             tekst = pomiar_pokoju.opis(w)
+            if chm:
+                w["sufit"] = round(suf, 3) if suf is not None else None
+                w["podloga"] = round(podl, 3) if podl is not None else None
+                f2 = lambda x: f"{x:.2f}".replace(".", ",")
+                if suf is not None and podl is not None:              # podloga widoczna: wysokosc + zapamietana wys. L2
+                    w["h"] = round(suf - podl, 2)
+                    ustawienia({"l2_wys": round(-podl, 3)})
+                    tekst += f" · wys. {f2(w['h'])} m"
+                elif suf is not None:                                 # podlogi nie widac (L2 malo pochylony)
+                    l2w = ustawienia().get("l2_wys") or ARGS.l2_wys
+                    w["h"], w["h_przybl"] = round(suf + l2w, 2), 1
+                    tekst += f" · wys. ≈{f2(w['h'])} m (L2 na {f2(l2w)} m)"
+                else:
+                    w["h"] = None
+                    tekst += " · sufitu nie widać"
         except Exception as e:          # pomiar nie moze zatrzymac rejestratora
             w, tekst = {"blad": str(e)}, f"błąd pomiaru: {e}"
         with LOCK:
             STAN.update(pmr_faza=2, pmr_wynik=tekst, pmr_t=time.time())
         if not w.get("blad"):
             znacznik(f"POMIAR a={w['a'] or ''} b={w['b'] or ''} przod={w.get('przod') or ''} bok={w.get('bok') or ''} pole={w['pole'] or ''} obrys={w['pole_obrys'] or ''} "
-                     f"kat={w['kat']} u1={w['u1']} u2={w['u2']} v1={w['v1']} v2={w['v2']} pom={nazwa.replace(' ', '_')}", licz=True)
+                     f"{'h=' + str(w['h']) + ' ' if w.get('h') else ''}kat={w['kat']} u1={w['u1']} u2={w['u2']} v1={w['v1']} v2={w['v2']} pom={nazwa.replace(' ', '_')}", licz=True)
 
     threading.Thread(target=licz, daemon=True).start()
     return None
@@ -1268,6 +1291,17 @@ def watek_l2():
                         n_ch += typ == P.CHMURA; n_imu += typ == P.IMU
                         n_pak += 1
                         try:
+                            if typ == P.CHMURA and np is not None and tryb_l2() and STAN["pmr_faza"] == 1 \
+                                    and len(STAN["pmr_l2"]) < 1000:
+                                # POMIAR: wszystkie pakiety, wypoziomowane wg grawitacji z akcelerometru L2
+                                c = P.chmura(d[12:len(d) - 12], np)
+                                u = np.array(STAN.get("l2_acc") or (0.0, 0.0, 1.0), float)
+                                u /= np.linalg.norm(u)
+                                e1 = np.array([1.0, 0.0, 0.0]) - u[0] * u
+                                e1 /= np.linalg.norm(e1)
+                                e2 = np.cross(u, e1)
+                                pts = np.stack([c["x"], c["y"], c["z"]], 1)
+                                STAN["pmr_l2"].append((pts @ e1, pts @ e2, pts @ u))
                             if typ == P.CHMURA and np is not None and tryb_l2() and n_pak % 3 == 0:
                                 # podglad: poziomy plaster chmury na wysokosci L2 (+-ARGS.l2_plaster m) jak obrot D500
                                 c = P.chmura(d[12:len(d) - 12], np)
@@ -1283,6 +1317,7 @@ def watek_l2():
                                 _, _, _, _, a = P.imu(d[12:len(d) - 12])
                                 g = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
                                 if g > 5:
+                                    STAN["l2_acc"] = tuple(a)
                                     STAN["l2_prz"] = math.degrees(math.acos(min(1.0, abs(a[2]) / g)))
                                     STAN["l2_prz_t"] = time.time()
                         except (struct.error, ValueError, IndexError):
@@ -1476,7 +1511,7 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 <div class="w"><input id="snr" placeholder="pomieszczenie, w którym stoisz, np. sala 12" autocomplete="off" enterkeyhint="done" oninput="$('pnr').value=$('gnr').value=$('onr').value=this.value" onkeydown="if(event.key=='Enter'){zapSala();this.blur()}">
  <button class="nb rec" style="flex:0 0 110px" onclick="zapSala()">Jestem tu</button></div>
 <div class="w"><small id="sost" style="color:#9ab;padding:0 6px"></small></div>
-<div class="w"><button class="nb" onclick="cmd('pomiar?nazwa='+encodeURIComponent($('snr').value.trim()),wibr)">📐 POMIAR – stań na środku, 3 s bez ruchu</button></div>
+<div class="w"><button class="nb" onclick="cmd('pomiar?nazwa='+encodeURIComponent($('snr').value.trim()),wibr)">📐 POMIAR – stań na środku, <span id="pmrs">3</span> s bez ruchu</button></div>
 <div class="w rec"><button id="bpa" onclick="cmd('pauza')">PAUZA</button>
  <button id="bp" style="flex:0 0 34%" onclick="if(confirm('Zakończyć nagranie?'))cmd('stop')">STOP</button></div>
 </section>
@@ -1761,7 +1796,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
  if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
  kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
@@ -2029,6 +2064,7 @@ def main():
                     help="Unitree L2 przez Ethernet: auto = nagrywa, gdy L2 przysyla dane w chwili START")
     ap.add_argument("--l2-ip", default="192.168.2.62", help="adres L2 (po zmianie z fabrycznego 192.168.1.62)")
     ap.add_argument("--l2-port", type=int, default=6101)
+    ap.add_argument("--l2-wys", type=float, default=1.95, help="wysokosc L2 nad podloga [m], gdy POMIAR nie widzi podlogi (nadpisywana pomiarem)")
     ap.add_argument("--l2-plaster", type=float, default=0.25, help="podglad L2: punkty +- tyle metrow od wysokosci L2")
     ap.add_argument("--l2-host-port", type=int, default=6201, help="port na malinie, na ktory L2 wysyla dane")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),

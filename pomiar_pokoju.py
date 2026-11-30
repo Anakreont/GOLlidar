@@ -130,6 +130,45 @@ def licz(obroty, pitch=0.0, roll=0.0):
     return wyn
 
 
+def z_chmury(X, Y, Z, np):
+    """Unitree L2: punkty z ~3 s postoju (uklad wypoziomowany wg grawitacji, m: X przod, Y lewo, Z gora od L2).
+    Zwraca (obroty dla licz(), podloga, sufit) - podloga/sufit w m wzgledem L2 albo None.
+    Sufit/podloga = najsilniejsza pozioma warstwa (2 cm) nad/pod L2. Sciany do licz(): pas 8-60 cm pod sufitem
+    (tam zwykle nie ma mebli, jak w l2_rzut.py), a bez sufitu - pas +-0,3 m na wysokosci L2."""
+    hor = np.hypot(X, Y)
+    m = (hor > 0.5) & (hor < 8)
+    z = Z[m]
+    sufit = podloga = None
+    if z.size > 500:
+        kos = np.round(z / 0.02).astype(int)
+        for znak in (1, -1):
+            wyb = kos[(kos * znak) > (7 if znak > 0 else 40)]          # sufit > +0,14 m, podloga < -0,80 m
+            if wyb.size < 0.02 * z.size:
+                continue
+            v, n = np.unique(wyb, return_counts=True)
+            if n.max() < 0.01 * z.size:
+                continue
+            k = v[np.argmax(n)]
+            w = z[np.abs(kos - k) <= 1]                                # doprecyzowanie: mediana warstwy +-2 cm
+            if znak > 0:
+                sufit = float(np.median(w))
+            else:
+                podloga = float(np.median(w))
+    if sufit is not None:
+        pas = (Z > sufit - 0.60) & (Z < sufit - 0.08)
+        if pas.sum() < 2000:
+            pas = np.abs(Z) < 0.3
+    else:
+        pas = np.abs(Z) < 0.3
+    kat = (np.degrees(np.arctan2(-Y[pas], X[pas])) + 360) % 360
+    odl = hor[pas] * 1000
+    n = 10                                                            # 10 "obrotow" jak D500 (licz() wymaga powtorzen)
+    obroty = [[] for _ in range(n)]
+    for i, (a, d) in enumerate(zip(kat.tolist(), odl.tolist())):
+        obroty[i % n].append((a, d))
+    return obroty, podloga, sufit
+
+
 def opis(w):
     """Tekst na ekran telefonu."""
     if w.get("blad"):
