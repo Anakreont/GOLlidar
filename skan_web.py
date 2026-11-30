@@ -1248,7 +1248,7 @@ def watek_l2():
                 import numpy as np
             except ImportError:
                 np = None
-            plaster, t_pl, n_pak = [], time.monotonic(), 0
+            plaster, chmura3d, t_pl, n_pak = [], [], time.monotonic(), 0
             while not KONIEC.is_set():
                 teraz = time.monotonic()
                 if time.time() - STAN["ost"]["l2"] > 3 and teraz - ost_start > 5:
@@ -1276,6 +1276,9 @@ def watek_l2():
                                 kat = (np.degrees(np.arctan2(-y, x)) + 360) % 360      # gora ekranu = przod L2 (+x)
                                 odl = np.hypot(x, y) * 1000
                                 plaster += [(round(float(a), 1), int(o)) for a, o in zip(kat, odl) if o > 100]
+                                # podglad 3D: co 4. punkt, cm, x przod / y lewo / z gora (uklad L2)
+                                xs, ys, zs = c["x"][::4], c["y"][::4], c["z"][::4]
+                                chmura3d += [[int(a * 100), int(b * 100), int(z * 100)] for a, b, z in zip(xs, ys, zs)]
                             elif typ == P.IMU and n_imu % 25 == 0:
                                 _, _, _, _, a = P.imu(d[12:len(d) - 12])
                                 g = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
@@ -1284,12 +1287,15 @@ def watek_l2():
                                     STAN["l2_prz_t"] = time.time()
                         except (struct.error, ValueError, IndexError):
                             pass
-                if plaster and teraz - t_pl >= 0.5:
+                if (plaster or chmura3d) and teraz - t_pl >= 0.5:
                     with LOCK:
                         if tryb_l2():
                             STAN["obrot"], STAN["pkt_obrot"] = plaster[-4000:], len(plaster)
                             STAN["hz"] = 1.0 / (teraz - t_pl)
-                    plaster, t_pl = [], teraz
+                            STAN["l2_3d"] = (STAN.get("l2_3d_nowe") or []) + chmura3d   # 2 ostatnie okna = ok. 1 s
+                            STAN["l2_3d"] = STAN["l2_3d"][-3000:]
+                            STAN["l2_3d_nowe"] = chmura3d
+                    plaster, chmura3d, t_pl = [], [], teraz
                 if teraz - t_lic >= 1.0:
                     with LOCK:
                         STAN["l2_hz"], STAN["l2_imu_hz"] = n_ch / (teraz - t_lic), n_imu / (teraz - t_lic)
@@ -1407,6 +1413,7 @@ body:not(.nagr) .rec{display:none!important}body.nagr .nrec{display:none!importa
 .ok{color:#5d5}.zle{color:#f55}.uw{color:#fb3}
 #mapa{position:relative}
 #c{width:100vw;height:min(100vw,36vh);display:block;background:#000}
+#widok{position:absolute;left:6px;top:6px;width:auto;font-size:15px;padding:6px 8px;border-radius:8px;border:0;background:#333c;color:#fff}
 #zas{position:absolute;right:6px;top:6px;width:auto;font-size:15px;padding:6px 8px;border-radius:8px;border:0;background:#333c;color:#fff}
 #prk{display:none;position:absolute;left:0;right:0;bottom:0;padding:12px 10px;text-align:center;font-size:20px;font-weight:700;color:#fff}
 #prk small{display:block;font-weight:400;font-size:14px}
@@ -1440,20 +1447,21 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 <div id="pasek">
  <div><small>Zapis</small><b id="nag">–</b></div>
  <div><small id="lidn">LiDAR</small><b id="lid">–</b></div>
- <div><small>Przechył</small><b id="prz">–</b></div>
+ <div id="przk"><small>Przechył</small><b id="prz">–</b></div>
  <div><small>Wysokość</small><b id="wys">–</b></div>
 </div>
 <div id="pasek2">
  <div><small>Kamera</small><b id="c_kam">–</b></div>
  <div><small>GPS</small><b id="c_gps">–</b></div>
- <div><small>Rura (SHT40)</small><b id="c_sht">–</b></div>
- <div><small>Skrzynia</small><b id="c_skr">–</b></div>
+ <div><small>Temp. pomieszczenia</small><b id="c_sht">–</b></div>
+ <div><small>Temp. LiDAR</small><b id="c_skr">–</b></div>
 </div>
 <div id="kom"></div>
 
 <section id="t1">
 <div id="mapa"><canvas id="c"></canvas><div id="prk"></div>
- <select id="zas"><option value="3">3 m</option><option value="6" selected>6 m</option><option value="12">12 m</option><option value="20">20 m</option></select></div>
+ <select id="zas"><option value="3">3 m</option><option value="6" selected>6 m</option><option value="12">12 m</option><option value="20">20 m</option></select>
+ <select id="widok" style="display:none" onchange="try{localStorage.setItem('widok',this.value)}catch(e){};rys(ostS||{})"><option value="gora">z góry (kolor = wysokość)</option><option value="3d">3D – obracaj palcem</option><option value="plaster">plaster poziomy</option></select></div>
 <div id="pkt" style="display:none;background:#1c2430;padding:4px 0 6px">
 <div class="et" id="pktet"></div>
 <div class="chips zaw"><button class="chip" onclick="$('popis').value='pion';zapPkt()">pion</button><button class="chip" onclick="$('popis').value='grzejnik';zapPkt()">grzejnik</button><button class="chip" onclick="$('popis').value='okno';zapPkt()">okno</button><button class="chip" onclick="$('popis').value='szafa';zapPkt()">szafa</button><button class="chip" onclick="$('popis').value='drzwi';zapPkt()">drzwi</button><button class="chip" onclick="$('popis').value='rozdzielnica';zapPkt()">rozdzielnica</button></div>
@@ -1554,7 +1562,7 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 <div class="w"><div class="k"><small>LiDAR</small><b id="lid2">–</b></div>
  <div class="k"><small>Max przechył w sesji</small><b id="prz2">–</b><small id="wys2"></small></div></div>
 <div class="w"><div class="k" id="gpsk"><small>GPS</small><b id="gpss">–</b><small id="gps2"></small></div>
- <div class="k" id="shtk"><small>Powietrze (rura) / skrzynia</small><b id="shts">–</b><small id="sht2"></small></div></div>
+ <div class="k" id="shtk"><small>Temp. pomieszczenia / temp. LiDAR</small><b id="shts">–</b><small id="sht2"></small></div></div>
 <div class="w" id="u2" style="display:none"><div class="k"><small>Unitree L2 (3D)</small><b id="u2s">–</b></div></div>
 <div class="w" id="kam" style="display:none"><div class="k"><small>Kamera (kolor chmury)</small><b id="kams">–</b></div></div>
 <div class="w" id="l2" style="display:none"><div class="k"><small>Drugi LiDAR (pionowy)</small><b id="l2s">–</b></div>
@@ -1707,14 +1715,34 @@ function usun(n){const nz=decodeURIComponent(n),x=_ses[nz],ok=x&&x.kopia.k=='ok'
  if(!confirm('Usunąć z karty sesję\n'+nz+' ?\n\n'+(ok?'Całe nagranie jest na serwerze – kopia zostaje.':'UWAGA: tego nagrania NIE MA w całości na serwerze ('+(x?kopTxt(x.kopia).replace(/<[^>]+>/g,''):'?')+') – przepadnie bezpowrotnie!\nNajpierw „Wyślij zaznaczone”.')))return;
  if(!confirm('Na pewno? Tego nie da się cofnąć.'))return;cmd('usun?n='+n,sesje)}
 let sel=null,ostS=null;
-c.addEventListener('click',ev=>{if(!ostS||!ostS.nagrywa){return}const r=c.getBoundingClientRect(),R=+$('zas').value,sk=Math.min(r.width,r.height)/2/R;
+c.addEventListener('click',ev=>{if(!ostS||!ostS.nagrywa||(ostS.tryb_l2&&$('widok').value!='plaster')){return}const r=c.getBoundingClientRect(),R=+$('zas').value,sk=Math.min(r.width,r.height)/2/R;
  let x=(ev.clientX-r.left-r.width/2)/sk,y=(r.height/2-(ev.clientY-r.top))/sk,najl=null,dm=0.35;
  for(const p of ostS.obrot||[]){const a=p[0]*Math.PI/180,d=p[1]/1000,dd=Math.hypot(d*Math.sin(a)-x,d*Math.cos(a)-y);if(dd<dm){dm=dd;najl=p}}
  sel=najl?{kat:najl[0],odl:najl[1],lid:true}:{kat:(Math.atan2(x,y)*180/Math.PI+360)%360,odl:Math.round(Math.hypot(x,y)*1000),lid:false};
  $('pkt').style.display='block';$('pktet').textContent='Punkt: '+(sel.odl/1000).toFixed(2)+' m od skanera, kierunek '+sel.kat.toFixed(0)+'°'+(sel.lid?' (przyciągnięty do pomiaru)':' (wolne miejsce)');wibr()});
 function zapPkt(){if(!sel)return;const o=($('popis').value||'punkt')+($('psr').value?' Ø'+$('psr').value:'');
  cmd('znacznik?opis='+encodeURIComponent('PUNKT kat='+sel.kat.toFixed(1)+' odl='+sel.odl+' '+o),()=>{sel=null;$('pkt').style.display='none';$('psr').value='';$('popis').value='';wibr()})}
-function rys(s){ostS=s;const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
+let obr={a:-0.6,b:0.5},drag=null;
+c.addEventListener('pointerdown',e=>{if($('widok').value=='3d'&&ostS&&ostS.tryb_l2){drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId)}});
+c.addEventListener('pointermove',e=>{if(!drag)return;obr.a+=(e.clientX-drag.x)*0.01;obr.b=Math.max(-1.5,Math.min(1.5,obr.b+(e.clientY-drag.y)*0.01));drag={x:e.clientX,y:e.clientY};rys(ostS)});
+c.addEventListener('pointerup',()=>{drag=null});c.style.touchAction='pan-y';
+function kolZ(z){const t=Math.max(0,Math.min(1,(z+220)/320));return 'hsl('+Math.round(240-240*t)+',90%,55%)'}
+function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
+ const R=+$('zas').value,sk=Math.min(W,H)/2/R/100,cx=W/2,cy=H/2,p=s.p3||[],k=2*dp,w=$('widok').value;
+ g.fillStyle='#000';g.fillRect(0,0,W,H);g.strokeStyle='#263';g.fillStyle='#484';g.lineWidth=1;g.font=11*dp+'px sans-serif';
+ if(w=='gora'){for(let r=1;r<=R;r+=(R>6?(R>12?5:2):1)){g.beginPath();g.arc(cx,cy,r*sk*100,0,7);g.stroke();g.fillText(r+' m',cx+3,cy-r*sk*100+12*dp)}
+  const q=p.slice().sort((u,v)=>u[2]-v[2]);
+  for(const t of q){g.fillStyle=kolZ(t[2]);g.fillRect(cx-t[1]*sk-k/2,cy-t[0]*sk-k/2,k,k)}}
+ else{const ca=Math.cos(obr.a),sa=Math.sin(obr.a),cb=Math.cos(obr.b),sb=Math.sin(obr.b),f=R*100*2.5;
+  const pr=(x,y,z)=>{const X=-y*ca-x*sa,Y=x*ca-y*sa,Zr=z*cb-Y*sb,D=Y*cb+z*sb+f;return[cx+X*sk*f/D,cy-Zr*sk*f/D,D]};
+  g.strokeStyle='#263';g.beginPath();for(let r=-R;r<=R;r++){let a=pr(r*100,-R*100,-180),b=pr(r*100,R*100,-180);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);a=pr(-R*100,r*100,-180);b=pr(R*100,r*100,-180);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}g.stroke();
+  const q=p.map(t=>{const v=pr(t[0],t[1],t[2]);return[v[0],v[1],v[2],t[2]]}).sort((u,v)=>v[2]-u[2]);
+  for(const t of q){if(t[2]<=0)continue;g.fillStyle=kolZ(t[3]);g.fillRect(t[0]-k/2,t[1]-k/2,k,k)}
+  const o=pr(0,0,0),n=pr(60,0,0);g.strokeStyle='#f33';g.lineWidth=2*dp;g.beginPath();g.moveTo(o[0],o[1]);g.lineTo(n[0],n[1]);g.stroke()}
+ g.fillStyle='#f33';if(w=='gora'){g.beginPath();g.moveTo(cx,cy-9*dp);g.lineTo(cx-5*dp,cy+5*dp);g.lineTo(cx+5*dp,cy+5*dp);g.fill()}
+ g.fillStyle='#aaa';g.fillText(p.length+' pkt · niebieski = podłoga, czerwony = sufit'+(w=='3d'?' · przeciągnij, by obrócić':''),6*dp,H-8*dp)}
+try{const w=localStorage.getItem('widok');if(w)$('widok').value=w}catch(e){}
+function rys(s){ostS=s;if(s.tryb_l2&&$('widok').value!='plaster'){rys3(s);return}const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
  const R=+$('zas').value,sk=Math.min(W,H)/2/R,cx=W/2,cy=H/2;g.fillStyle='#000';g.fillRect(0,0,W,H);
  g.strokeStyle='#263';g.fillStyle='#484';g.lineWidth=1;g.font=11*dp+'px sans-serif';
  for(let r=1;r<=R;r+=(R>6?(R>12?5:2):1)){g.beginPath();g.arc(cx,cy,r*sk,0,7);g.stroke();g.fillText(r+' m',cx+3,cy-r*sk+12*dp)}
@@ -1733,7 +1761,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
  if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
  kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
@@ -1741,7 +1769,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('c_skr'),!s.baro_ok?'BRAK':s.temp.toFixed(0)+'°'+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+'%':''),!s.baro_ok?'zle':s.temp>55||(s.bme_h!=null&&s.bme_h>85)?'zle':s.temp>45?'uw':'ok');$('lid2').textContent=s.pkt_obrot+' pkt/obrót';$('fn').textContent=s.foto||'';
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
- $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='skrzynia: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
+ $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='LiDAR: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
  $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl)kl($('u2s'),s.u2_ok?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s':'BRAK DANYCH',s.u2_ok&&s.u2_hz>100?'ok':'zle');
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
  if(s.pitch===null&&s.l2_prz!=null){const m=s.l2_prz;kl($('prz'),m.toFixed(1)+'° L2',m>15?'zle':m>8?'uw':'ok')}else if(s.pitch===null){kl($('prz'),s.tryb_l2?'–':s.imu_wl?'BRAK':'wył.',s.imu_wl&&!s.tryb_l2?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
@@ -1814,6 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["rozmiar"] = sum(STAN["bajty"].values())
                 s["lidar_ok"] = teraz - STAN["ost"][STAN["podglad"]] < 1.5
                 s["tryb_l2"] = tryb_l2()
+                s["p3"] = STAN.get("l2_3d", []) if s["tryb_l2"] and teraz - STAN["ost"]["l2"] < 1.5 else []
                 s["l2_prz"] = STAN["l2_prz"] if teraz - STAN["l2_prz_t"] < 3 else None
                 s["lidar2_wl"] = bool(ARGS.lidar2)
                 s["u2_ok"] = teraz - STAN["ost"]["l2"] < 1.5
