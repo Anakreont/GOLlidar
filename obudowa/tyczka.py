@@ -135,6 +135,7 @@ L2_R_OTW = 25.5      # gwinty M3 na O51 - potwierdzone w STEP uchwytu Unitree (l
 # na 18,8-22,8 mm, potem O108-109; wys. wewn. 96 mm). Oslona naklada sie od gory i siada wypustem na fazce kolnierza.
 KOL_R, KOL_RW, KOL_L0 = 49.8, 45.8, -21.0  # pas O99,6 od l = -21 do -5 (pod oslona O100), scianka 4 mm, pusty w srodku
 KOL_RG = 46.9                               # nad pasem (pod wypustem oslony O94,3) i tarcza pod L2
+ZEBRA = False                               # zebra dociskowe w szczelinach (wylaczone - klej na goraco)
 GW_P, GW_H, GW_LUZ = 4.0, 1.4, 0.35          # gwint kolnierz/oslona: skok 4 mm (jak oryginal), glebokosc 1,4, luz promieniowy
 
 
@@ -382,6 +383,8 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         zebra.append(zeb(-90, R_KAN - 1.5, R_KAN + CZUJNIK[1] - 2.5, zn * (14.3 / 2 - W / 2), zn * ((CZUJNIK[0] + 0.6) / 2 + 0.05), z_cz, z_cz + 11))
         zebra.append(zeb(0.0, r_a - ANTENA[2] - 0.5, r_a, zn * (6.0 / 2 - W / 2), zn * (sz_a / 2 + 0.05), z_ant, z_ant + 14))
     zebra = [z if z.volume > 0 else z for z in zebra]
+    if not ZEBRA:                                                     # Piotr 1.12: bez zeber - elementy na klej na goraco
+        return D(m, *otw)
     return U(D(m, *otw), *[trimesh.convex.convex_hull(z.vertices) for z in zebra])
 
 
