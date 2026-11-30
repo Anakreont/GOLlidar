@@ -365,7 +365,24 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
         tun = trimesh.convex.convex_hull(np.vstack([tun.vertices, tun2.vertices]))
         otw += [pl(1.8, 1, 6, ox, oy, 24),                                  # M3 O3,6 jak w uchwycie Unitree (plytka 4 mm)
                 D(tun, chron)]
-    return D(m, *otw)
+    # zebra dociskowe (ranty) w szczelinach: elementy wsuwa sie od gory z lekkim wciskiem 0,1 mm i nie podskakuja
+    # (dolne 2/3 wysokosci elementu - na poczatku wchodzi luzno). Zebra 1 mm szerokie, przy zlym pasowaniu - pilnik.
+    def zeb(fi, r0, r1, t0, t1, z0, z1):
+        mm = b(r0, r1, t0, t1, z0, z1)
+        mm.apply_transform(trimesh.transformations.rotation_matrix(np.radians(fi), (0, 0, 1)))
+        mm.apply_translation((0, Yk, 0)); return mm
+    W = 0.1                                                           # wcisk
+    zebra = []
+    for zn in (-1, 1):
+        # kamera: zeberko w rowku przy krawedzi plytki (dociska plytke 1 mm do przedniej scianki rowka)
+        zebra.append(b(zn * (KAM_PL[0] / 2 - 0.4) if zn > 0 else -(KAM_PL[0] / 2 + 0.4), (KAM_PL[0] / 2 + 0.4) if zn > 0 else -(KAM_PL[0] / 2 - 0.4),
+                       Yk + yb - 0.3 + KAM_PL[2] - W, Yk + yb + KAM_PL[2] + 0.4, z_kam_d, z_kam_d + 16))
+        # plytka GPS (13,5 w szczelinie 14,2), czujnik SHT40 (14,3 w 16,6), antena (6,0 we wnece 7,1): zebra na scianach bocznych
+        zebra.append(zeb(180, R_KAN - 0.5, R_KAN + 1.5, zn * (GPS_PL[0] / 2 - W / 2), zn * ((GPS_PL[0] + 0.7) / 2 + 0.05), z_gps, z_gps + 10))
+        zebra.append(zeb(-90, R_KAN - 1.5, R_KAN + CZUJNIK[1] - 2.5, zn * (14.3 / 2 - W / 2), zn * ((CZUJNIK[0] + 0.6) / 2 + 0.05), z_cz, z_cz + 11))
+        zebra.append(zeb(0.0, r_a - ANTENA[2] - 0.5, r_a, zn * (6.0 / 2 - W / 2), zn * (sz_a / 2 + 0.05), z_ant, z_ant + 14))
+    zebra = [z if z.volume > 0 else z for z in zebra]
+    return U(D(m, *otw), *[trimesh.convex.convex_hull(z.vertices) for z in zebra])
 
 
 def oslona_l2(n=180, gwint_wew=True):
