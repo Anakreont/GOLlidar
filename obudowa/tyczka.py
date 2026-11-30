@@ -222,7 +222,7 @@ KAM_OBIEKTYW = 11.8           # oprawa obiektywu Wide zmierzona 30.11: ok. 11,1 
 def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
     """Uchwyt L2 na PLASKA, PIONOWA scianke plecaka (zewnetrzna, od strony za operatorem) - JEDEN WYDRUK.
     Uklad: scianka w plaszczyznie Y = 0, na zewnatrz +Y (= do tylu za operatorem), gora skrzyni na Z = PLYTA_H + 10.
-    Plyta 70 x PLYTA_H x 6 mm, 4 x M5 przez scianke (od srodka duze podkladki), mostek do kolumny. Kolumna O48 (kanal O32)
+    Plyta 70 x PLYTA_H x 6 mm, 4 x M6 przez scianke (od srodka duze podkladki / plyta FR4, od zewnatrz podkladka O12 w gniezdzie), mostek do kolumny. Kolumna O48 (kanal O32)
     przechodzi plynnie w plytke O64 pod L2 (4 x M3 na O51) pochylona o 'kat' do tylu; srodek plytki nad osia kolumny.
     Przez plytke pionowy otwor (kanal + prowadnice) - przez niego, ZANIM przykrecisz L2, wsuwa sie od gory do
     ogranicznikow: kamere (prowadnice po bokach plytki, obiektyw do tylu przez otwor w plaszczu), antene GPS (wneka
@@ -298,7 +298,7 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
         otw += [b(-6, 6, Yk - R_KOL - 1, Yk - R_KAN + 2, z, z + 2.2), b(-6, 6, Yk + R_KAN - 2, Yk + R_KOL + 1, z, z + 2.2)]
     for x in (-24, 24):
         for z in (12, PLYTA_H - 12):
-            otw += [cy(x, z, 2.75, -1, Yk + 30), cy(x, z, 5.5, 6, Yk + 30)]   # M5 + dostep do lba od zewnatrz
+            otw += [cy(x, z, 3.25, -1, Yk + 30), cy(x, z, 6.75, 6, Yk + 30)]  # M6 (O6,5) + gniazdo O13,5 na leb i podkladke DIN125 (O12)
     # tunele na leb M3 i klucz od spodu - omijaja z zapasem 1,5 mm kanal, wneke anteny i obiektyw (nie otwieraja ich na zewnatrz)
     chron = U(c(0, Yk, R_KAN + 1.5, 0, Zp), kier(0.0, r_a - ANTENA[2] - 2, r_a + 1.5, sz_a + 3, z_ant - 1.5, GORA),
               kier(180, R_KAN - 4.0, R_KAN + 3.0, GPS_PL[0] + 3.7, z_gps - 1.5, GORA),          # szczelina GPS
