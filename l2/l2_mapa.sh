@@ -8,6 +8,8 @@ if [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesja 
   BAG="$WE/l2.bag"
 elif [ -d "$WE" ]; then                   # katalog sesji skanera z l2.bin -> najpierw rosbag
   [ -f "$WE/l2.bin" ] || { echo "brak $WE/l2.bin"; exit 1; }
+  # twarze w klatkach kamery i zdjeciach - zamazane na stale (kamera_anon.bin, _anon/), systemowy python z OpenCV
+  /usr/bin/python3 "$TU/twarze.py" "$WE" || echo "UWAGA: zamazywanie twarzy nie wyszlo (pip install --user opencv-python-headless)"
   WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
   BAG="$WY/l2.bag"; BAG_TYMCZ=1
   python "$TU/l2_bag.py" "$WE" "$BAG"

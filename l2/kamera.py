@@ -26,8 +26,13 @@ def klatki(plik):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("sesja"); ap.add_argument("--wyciagnij"); ap.add_argument("--co", type=int, default=1)
+    ap.add_argument("--surowe", action="store_true", help="oryginal kamera.bin (BEZ zamazania twarzy)")
     a = ap.parse_args()
-    p = os.path.join(a.sesja, "kamera.bin")
+    p = os.path.join(a.sesja, "kamera_anon.bin")             # twarze zamazane (l2/twarze.py); oryginal tylko z --surowe
+    if a.surowe or not os.path.isfile(p):
+        if not a.surowe:
+            sys.exit("brak kamera_anon.bin - najpierw: python3 l2/twarze.py " + a.sesja)
+        p = os.path.join(a.sesja, "kamera.bin")
     n, t0, t1, ek = 0, None, None, []
     for i, (t, e, o, d) in enumerate(klatki(p)):
         t0 = t0 or t; t1 = t; n += 1; ek.append(e)

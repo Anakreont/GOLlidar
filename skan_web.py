@@ -62,6 +62,7 @@ STAN = {
     "okn": [],                 # okna i drzwi zewnetrzne zapisane w biezacej sesji
     "l2_prz": None, "l2_prz_t": 0.0,   # odchylenie od pionu z akcelerometru L2 (gdy brak BNO085)
     "kam_jpg": b"", "kam_jpg_t": 0.0, "kam_podglad_t": 0.0,   # podglad kamery na stronie
+    "kam_foto": None,          # zlecenie zdjecia kamera plecaka (przycisk ZDJECIE)
     "przechyl": None,          # kat odchylenia od pionu [st.]
     "prz_faza": 0,             # 0 brak, 1 trzymaj nieruchomo, 2 przekroj zapisany (postaw do pionu)
     "prz_zostalo": 0.0,        # sekundy do zapisania przekroju
@@ -1229,8 +1230,8 @@ def zamien_lidary():
     return None
 
 
-def zapisz_zdjecie(dane, opis):
-    """Zapisuje zdjecie JPEG z telefonu w katalogu sesji i dopisuje znacznik FOTO."""
+def zapisz_zdjecie(dane, opis, zrodlo="telefon"):
+    """Zapisuje zdjecie JPEG (z telefonu albo z kamery plecaka) w katalogu sesji i dopisuje znacznik FOTO."""
     if dane[:2] != b"\xff\xd8":
         return "To nie jest zdjęcie JPEG"
     with LOCK:
@@ -1240,7 +1241,7 @@ def zapisz_zdjecie(dane, opis):
         nazwa = f"foto_{datetime.now().strftime('%H%M%S')}_{STAN['foto']:03d}.jpg"
         with open(os.path.join(STAN["katalog"], nazwa), "wb") as f:
             f.write(dane)
-    znacznik(f"FOTO {nazwa} {czysc(opis, 120)}".strip(), licz=False)
+    znacznik(f"FOTO {nazwa} {czysc(opis, 120)}{' [kamera plecaka]' if zrodlo == 'kamera' else ''}".strip(), licz=False)
     return None
 
 
@@ -1253,6 +1254,19 @@ def pauza():
         nowy = STAN["pauza"]
     znacznik("PAUZA_START" if nowy else "PAUZA_KONIEC", licz=False)
     return nowy
+
+
+def zdjecie_kamera(opis):
+    """Przycisk ZDJECIE: watek kamery zapisuje najblizsza pelna klatke (1536 x 864, cale pole widzenia Wide)."""
+    if not STAN["nagrywa"]:
+        return "Zdjęcia zapisują się tylko podczas nagrywania"
+    if time.time() - STAN["kam_ost"] > 3:
+        return "Kamera nie działa"
+    zap = {"opis": opis, "ev": threading.Event(), "gotowe": False, "blad": None}
+    STAN["kam_foto"] = zap
+    ok = zap["ev"].wait(3.0)
+    STAN["kam_foto"] = None
+    return zap["blad"] if ok else "Kamera nie zdążyła zrobić zdjęcia"
 
 
 def watek_l2():
@@ -1411,7 +1425,7 @@ def watek_kamera():
                 cam.set_controls({"AfMode": controls.AfModeEnum.Manual, "LensPosition": ARGS.kamera_ostrosc})
             cam.start()
             STAN["kam_blad"] = ""
-            n, t_lic, ost = 0, time.monotonic(), 0.0
+            n, t_lic, ost, kam_ost_maly = 0, time.monotonic(), 0.0, None
             while not KONIEC.is_set():
                 teraz = time.monotonic()
                 if not ma_lores and teraz - ost < okres:
@@ -1423,7 +1437,25 @@ def watek_kamera():
                 try:
                     md = req.get_metadata()
                     dane = None
+                    zap = STAN.get("kam_foto")                     # przycisk ZDJECIE: pelna klatka jako foto_*.jpg
+                    if zap and not zap.get("gotowe"):
+                        buf = io.BytesIO()
+                        req.save("main", buf, format="jpeg")
+                        zap["blad"] = zapisz_zdjecie(buf.getvalue(), zap["opis"], zrodlo="kamera")
+                        zap["gotowe"] = True; zap["ev"].set()
+                    # klatki do kolorowania chmury: nie co pol sekundy jak leci, tylko gdy obraz sie zmienil
+                    # (idziesz / obracasz sie); na postoju najwyzej co --kamera-max-przerwa s; nie czesciej niz --kamera-fps
+                    nowa = False
                     if kat and teraz - ost >= okres:
+                        if ma_lores:
+                            lo = req.make_array("lores")[:lores[1]:8, :lores[0]:8].astype("int16")
+                            zm = 255.0 if kam_ost_maly is None or kam_ost_maly.shape != lo.shape else float(abs(lo - kam_ost_maly).mean())
+                            nowa = zm >= ARGS.kamera_zmiana or teraz - ost >= ARGS.kamera_max_przerwa
+                            if nowa:
+                                kam_ost_maly = lo
+                        else:
+                            nowa = True
+                    if nowa:
                         ost = teraz
                         t = int(md.get("SensorTimestamp", time.monotonic_ns())) + _ZEGAR0
                         buf = io.BytesIO()
@@ -1569,6 +1601,7 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
  <button class="nb rec" style="flex:0 0 110px" onclick="zapSala()">Jestem tu</button></div>
 <div class="w"><small id="sost" style="color:#9ab;padding:0 6px"></small></div>
 <div class="w"><button class="nb" onclick="cmd('pomiar?nazwa='+encodeURIComponent($('snr').value.trim()),wibr)">📐 POMIAR – stań na środku, <span id="pmrs">3</span> s bez ruchu</button></div>
+<div class="w" id="bkfw" style="display:none"><button class="sz" id="bkf" onclick="fotoKam()">📸 ZDJĘCIE kamerą plecaka (widok do tyłu)</button></div>
 <div class="w rec"><button id="bpa" onclick="cmd('pauza')">PAUZA</button>
  <button id="bp" style="flex:0 0 34%" onclick="if(confirm('Zakończyć nagranie?'))cmd('stop')">STOP</button></div>
 </section>
@@ -1836,6 +1869,9 @@ function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.hei
 try{const w=localStorage.getItem('widok');if(w)$('widok').value=w}catch(e){}
 let kamOn=false;try{kamOn=localStorage.getItem('kam')=='1'}catch(e){}
 function kamPrz(){kamOn=!kamOn;try{localStorage.setItem('kam',kamOn?'1':'0')}catch(e){};$('kamw').style.display=kamOn?'':'none';if(kamOn)kamOdsw()}
+function fotoKam(){const b=$('bkf');b.disabled=true;b.textContent='📸 robię zdjęcie…';
+ fetch('/zdjecie_kamera?opis='+encodeURIComponent($('snr').value.trim()),{method:'POST'}).then(r=>r.json()).then(j=>{if(j.blad)alert(j.blad);else{wibr();if(typeof dzw=='function')dzw(1200,60)}})
+ .catch(()=>alert('Nie udało się zrobić zdjęcia')).finally(()=>{b.disabled=false;b.textContent='📸 ZDJĘCIE kamerą plecaka (widok do tyłu)'})}
 let kamTrwa=false;
 function kamOdsw(){if(!kamOn||kamTrwa)return;kamTrwa=true;fetch('/kamera.jpg?'+Date.now()).then(r=>r.status==200?r.blob():null).then(b=>{const im=$('kamp');
  if(b){const u=URL.createObjectURL(b);im.onload=()=>URL.revokeObjectURL(u);im.src=u;$('kamt').textContent='kamera (do tyłu)'}else $('kamt').textContent='kamera – czekam na obraz…'}).catch(()=>{}).finally(()=>{kamTrwa=false})}
@@ -1859,7 +1895,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('kamb').style.display=s.kam_ok?'':'none';$('kamw').style.display=kamOn&&s.kam_ok?'':'none';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('bkfw').style.display=s.kam_ok&&s.nagrywa?'':'none';$('kamb').style.display=s.kam_ok?'':'none';$('kamw').style.display=kamOn&&s.kam_ok?'':'none';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
  if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
  kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
@@ -2053,6 +2089,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"blad": blad} if blad else {"ok": True})
         elif u.path == "/kondygnacja":
             self._json({"ok": zmien_kondygnacje(q.get("k", [""])[0])})
+        elif u.path == "/zdjecie_kamera":
+            blad = zdjecie_kamera(q.get("opis", [""])[0])
+            self._json({"blad": blad} if blad else {"ok": True})
         elif u.path == "/zdjecie":
             try:
                 ile = int(self.headers.get("Content-Length", "0"))
@@ -2143,6 +2182,8 @@ def main():
                     help="Camera Module 3 pod L2 (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
     ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
+    ap.add_argument("--kamera-zmiana", type=float, default=6.0, help="klatka do kolorowania, gdy obraz zmienil sie o tyle (sr. roznica jasnosci 0-255)")
+    ap.add_argument("--kamera-max-przerwa", type=float, default=5.0, help="na postoju klatka do kolorowania najwyzej co tyle sekund")
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
     ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek (pelne pole widzenia Wide)")
     ap.add_argument("--kamera-ostrosc", type=float, default=0.5, help="stala ostrosc w dioptriach (0,5 = 2 m, glebia ok. 1 m - nieskonczonosc)")

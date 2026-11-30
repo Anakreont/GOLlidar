@@ -1006,6 +1006,20 @@ class H(BaseHTTPRequestHandler):
             if not k or not PLIK_RE.match(f):
                 return self.send_error(404)
             p = os.path.join(k, f)
+            # twarze: zdjecia i klatki kamery tylko po zamazaniu (l2/twarze.py); oryginaly nie wychodza z serwera
+            if re.fullmatch(r'foto_[0-9_]+\.jpg', f) and os.path.isfile(p):
+                pa = os.path.join(k, '_anon', f)
+                if not os.path.isfile(pa) or os.path.getmtime(pa) < os.path.getmtime(p):
+                    try:
+                        sys.path.insert(0, os.path.join(REPO, 'l2'))
+                        import twarze
+                        twarze.zdjecia(k)
+                    except BaseException as e:
+                        return self._wyslij(503, 'text/plain; charset=utf-8',
+                                            f'Zdjęcie czeka na zamazanie twarzy ({e})'.encode())
+                p = pa
+            elif os.path.basename(f) == 'kamera.bin':
+                p = os.path.join(k, 'kamera_anon.bin')
             if not os.path.isfile(p):
                 return self.send_error(404)
             typ = {'jpg': 'image/jpeg', 'png': 'image/png', 'json': 'application/json', 'txt': 'text/plain; charset=utf-8',
