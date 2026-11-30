@@ -60,6 +60,7 @@ STAN = {
     "budynek": "", "kondygnacja": "",
     "grz": [],                 # grzejniki zapisane w biezacej sesji
     "okn": [],                 # okna i drzwi zewnetrzne zapisane w biezacej sesji
+    "l2_prz": None, "l2_prz_t": 0.0,   # odchylenie od pionu z akcelerometru L2 (gdy brak BNO085)
     "przechyl": None,          # kat odchylenia od pionu [st.]
     "prz_faza": 0,             # 0 brak, 1 trzymaj nieruchomo, 2 przekroj zapisany (postaw do pionu)
     "prz_zostalo": 0.0,        # sekundy do zapisania przekroju
@@ -143,6 +144,11 @@ def zapisz(strumien, dane, t=None):
 
 
 # ----------------------------------------------------------------------------- LiDAR
+def tryb_l2():
+    """Glownym czujnikiem jest Unitree L2: L2 wlaczony w opcjach i nie ma podlaczonego D500 (albo --l2 tak)."""
+    return ARGS.l2 != "nie" and (ARGS.l2 == "tak" or not os.path.exists(ARGS.lidar))
+
+
 def watek_lidar(port, baud, nazwa="lidar"):
     buf = bytearray()
     obrot, ost_kat, t_obr = [], None, time.time()
@@ -192,7 +198,7 @@ def watek_lidar(port, baud, nazwa="lidar"):
                                 obrot.append((round(kat, 1), odl))
         except (serial.SerialException, OSError) as e:
             if STAN["podglad"] == nazwa:
-                STAN["komunikat"] = f"LiDAR: {e}"
+                STAN["komunikat"] = "" if tryb_l2() and not os.path.exists(port) else f"LiDAR: {e}"
             time.sleep(1)
 
 
@@ -1238,6 +1244,11 @@ def watek_l2():
             s.bind(("0.0.0.0", ARGS.l2_host_port))
             s.settimeout(0.5)
             ost_start, n_ch, n_imu, t_lic = 0.0, 0, 0, time.monotonic()
+            try:
+                import numpy as np
+            except ImportError:
+                np = None
+            plaster, t_pl, n_pak = [], time.monotonic(), 0
             while not KONIEC.is_set():
                 teraz = time.monotonic()
                 if time.time() - STAN["ost"]["l2"] > 3 and teraz - ost_start > 5:
@@ -1255,6 +1266,30 @@ def watek_l2():
                     if len(d) >= 8 and d[:4] == P.NAGLOWEK:
                         typ = int.from_bytes(d[4:8], "little")
                         n_ch += typ == P.CHMURA; n_imu += typ == P.IMU
+                        n_pak += 1
+                        try:
+                            if typ == P.CHMURA and np is not None and tryb_l2() and n_pak % 3 == 0:
+                                # podglad: poziomy plaster chmury na wysokosci L2 (+-ARGS.l2_plaster m) jak obrot D500
+                                c = P.chmura(d[12:len(d) - 12], np)
+                                m = np.abs(c["z"]) < ARGS.l2_plaster
+                                x, y = c["x"][m], c["y"][m]
+                                kat = (np.degrees(np.arctan2(-y, x)) + 360) % 360      # gora ekranu = przod L2 (+x)
+                                odl = np.hypot(x, y) * 1000
+                                plaster += [(round(float(a), 1), int(o)) for a, o in zip(kat, odl) if o > 100]
+                            elif typ == P.IMU and n_imu % 25 == 0:
+                                _, _, _, _, a = P.imu(d[12:len(d) - 12])
+                                g = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
+                                if g > 5:
+                                    STAN["l2_prz"] = math.degrees(math.acos(min(1.0, abs(a[2]) / g)))
+                                    STAN["l2_prz_t"] = time.time()
+                        except (struct.error, ValueError, IndexError):
+                            pass
+                if plaster and teraz - t_pl >= 0.5:
+                    with LOCK:
+                        if tryb_l2():
+                            STAN["obrot"], STAN["pkt_obrot"] = plaster[-4000:], len(plaster)
+                            STAN["hz"] = 1.0 / (teraz - t_pl)
+                    plaster, t_pl = [], teraz
                 if teraz - t_lic >= 1.0:
                     with LOCK:
                         STAN["l2_hz"], STAN["l2_imu_hz"] = n_ch / (teraz - t_lic), n_imu / (teraz - t_lic)
@@ -1364,6 +1399,10 @@ body:not(.nagr) .rec{display:none!important}body.nagr .nrec{display:none!importa
 #pasek{position:sticky;top:0;z-index:5;background:#181818;display:flex;gap:4px;padding:6px;border-bottom:1px solid #333}
 #pasek div{flex:1;text-align:center;border-radius:8px;background:#242424;padding:5px 2px;min-width:0}
 #pasek small{display:block;color:#999;font-size:10px;line-height:1.1}
+#pasek2{display:flex;gap:4px;padding:0 6px 6px;background:#181818;border-bottom:1px solid #333}
+#pasek2 div{flex:1;text-align:center;border-radius:8px;background:#242424;padding:4px 2px;min-width:0}
+#pasek2 small{display:block;color:#999;font-size:10px;line-height:1.1}
+#pasek2 b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 #pasek b{font-size:15px;white-space:nowrap}
 .ok{color:#5d5}.zle{color:#f55}.uw{color:#fb3}
 #mapa{position:relative}
@@ -1400,9 +1439,15 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 </style></head><body>
 <div id="pasek">
  <div><small>Zapis</small><b id="nag">–</b></div>
- <div><small>LiDAR</small><b id="lid">–</b></div>
+ <div><small id="lidn">LiDAR</small><b id="lid">–</b></div>
  <div><small>Przechył</small><b id="prz">–</b></div>
  <div><small>Wysokość</small><b id="wys">–</b></div>
+</div>
+<div id="pasek2">
+ <div><small>Kamera</small><b id="c_kam">–</b></div>
+ <div><small>GPS</small><b id="c_gps">–</b></div>
+ <div><small>Rura (SHT40)</small><b id="c_sht">–</b></div>
+ <div><small>Skrzynia</small><b id="c_skr">–</b></div>
 </div>
 <div id="kom"></div>
 
@@ -1688,13 +1733,18 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');$('lid2').textContent=s.pkt_obrot+' pkt/obrót';$('fn').textContent=s.foto||'';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';
+ if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
+ kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
+ {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
+ kl($('c_sht'),!s.sht_wl?'wył.':s.sht?s.sht[0].toFixed(1)+'° · '+s.sht[1].toFixed(0)+'%':'BRAK',!s.sht_wl?'':s.sht?'ok':'zle');
+ kl($('c_skr'),!s.baro_ok?'BRAK':s.temp.toFixed(0)+'°'+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+'%':''),!s.baro_ok?'zle':s.temp>55||(s.bme_h!=null&&s.bme_h>85)?'zle':s.temp>45?'uw':'ok');$('lid2').textContent=s.pkt_obrot+' pkt/obrót';$('fn').textContent=s.foto||'';
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
  $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='skrzynia: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
  $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl)kl($('u2s'),s.u2_ok?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s':'BRAK DANYCH',s.u2_ok&&s.u2_hz>100?'ok':'zle');
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
- if(s.pitch===null){kl($('prz'),s.imu_wl?'BRAK':'wył.',s.imu_wl?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
+ if(s.pitch===null&&s.l2_prz!=null){const m=s.l2_prz;kl($('prz'),m.toFixed(1)+'° L2',m>15?'zle':m>8?'uw':'ok')}else if(s.pitch===null){kl($('prz'),s.tryb_l2?'–':s.imu_wl?'BRAK':'wył.',s.imu_wl&&!s.tryb_l2?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
  $('prz2').textContent=s.max_przechyl.toFixed(1)+'°';
  $('ip').textContent=s.ip?s.ip.split(' ')[0]+':8080':'–';$('p0').textContent=s.pion0[0].toFixed(1)+'° / '+s.pion0[1].toFixed(1)+'°';
  if(s.wys===null){kl($('wys'),s.baro_wl?'BRAK':'wył.',s.baro_wl?'zle':'');$('wys2').textContent=''}else{kl($('wys'),(s.wys>=0?'+':'')+s.wys.toFixed(1)+' m');$('wys2').textContent='temp. '+s.temp.toFixed(0)+' °C'}
@@ -1763,6 +1813,8 @@ class Handler(BaseHTTPRequestHandler):
                 s["czas"] = teraz - STAN["t_start"] if STAN["nagrywa"] else 0
                 s["rozmiar"] = sum(STAN["bajty"].values())
                 s["lidar_ok"] = teraz - STAN["ost"][STAN["podglad"]] < 1.5
+                s["tryb_l2"] = tryb_l2()
+                s["l2_prz"] = STAN["l2_prz"] if teraz - STAN["l2_prz_t"] < 3 else None
                 s["lidar2_wl"] = bool(ARGS.lidar2)
                 s["u2_ok"] = teraz - STAN["ost"]["l2"] < 1.5
                 s["u2_wl"] = ARGS.l2 != "nie" and (s["u2_ok"] or STAN["l2_pkt"] > 0 or ARGS.l2 == "tak")
@@ -1782,6 +1834,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["pps_ok"] = teraz - STAN["pps_t"] < 3
                 s["sht_wl"] = not ARGS.bez_sht
                 s["sht"] = STAN["sht"] if teraz - STAN["sht_t"] < 5 else None
+                s["baro_ok"] = teraz - STAN["ost"]["baro"] < 3
                 s["bme_h"] = STAN["bme_h"] if STAN["baro_chip"] == 0x60 and teraz - STAN["ost"]["baro"] < 3 else None
             s["imu_wl"], s["baro_wl"] = not ARGS.bez_imu, not ARGS.bez_baro
             if not s["imu_ok"]:
@@ -1947,6 +2000,7 @@ def main():
                     help="Unitree L2 przez Ethernet: auto = nagrywa, gdy L2 przysyla dane w chwili START")
     ap.add_argument("--l2-ip", default="192.168.2.62", help="adres L2 (po zmianie z fabrycznego 192.168.1.62)")
     ap.add_argument("--l2-port", type=int, default=6101)
+    ap.add_argument("--l2-plaster", type=float, default=0.25, help="podglad L2: punkty +- tyle metrow od wysokosci L2")
     ap.add_argument("--l2-host-port", type=int, default=6201, help="port na malinie, na ktory L2 wysyla dane")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 pod L2 (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
