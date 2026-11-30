@@ -131,7 +131,7 @@ def kolano(kat=35.0):
 # L2 (instrukcja L2, rys. „Installation Dimensions”): 4 x M3 gl. 6 mm na okregu O51, co 90 st., obrocone o 22,5 st.
 # wzgledem osi wyjscia kabla (kabel do tylu, -Y). Kwadrat ok. 36,1 x 36,1 mm (L1 mial 45 x 45 - to byl blad).
 L2_R_OTW = 25.5
-L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (22.5, 112.5, 202.5, 292.5)]
+L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
 L2_PLYTA = 64.0    # srednica plyty pod L2 (podstawa L2 ma 75 x 75; otwory na O51 + leb M3)
 
 
@@ -285,10 +285,10 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
     f = np.linspace(0, 2 * np.pi, 40, endpoint=False)
     otw += [trimesh.convex.convex_hull(np.vstack([np.c_[rs * np.cos(f), np.full(40, Yk + R_KOL - SKORA - 0.05), z_socz + rs * np.sin(f)],
                                                   np.c_[rz * np.cos(f), np.full(40, Yk + R_KOL + 0.3), z_socz + rz * np.sin(f)]]))]
-    # antena GPS: wneka w plaszczu (kierunek -22,5 st., miedzy srubami M3), 1,2 mm pod powierzchnia
+    # antena GPS: wneka w plaszczu (kierunek 0 st. = +X, miedzy srubami M3), 1,2 mm pod powierzchnia
     sz_a = ANTENA[0] + 0.6
     r_a = np.sqrt((R_KOL - SKORA) ** 2 - (sz_a / 2) ** 2)                      # naroza wneki tez pod plaszczem
-    otw += [kier(-22.5, r_a - ANTENA[2] - 0.5, r_a, sz_a, z_ant, GORA)]
+    otw += [kier(0.0, r_a - ANTENA[2] - 0.5, r_a, sz_a, z_ant, GORA)]
     # plytka GPS: szczelina przy sciance kanalu (kierunek 180 st., -X)
     otw += [kier(180, R_KAN - 2.5, R_KAN + 1.5, GPS_PL[0] + 0.7, z_gps, GORA)]
     # czujnik: szczelina od strony scianki (-Y), przewiew szczelinami -Y i +Y na jego wysokosci
@@ -300,7 +300,9 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
         for z in (12, PLYTA_H - 12):
             otw += [cy(x, z, 2.75, -1, Yk + 30), cy(x, z, 5.5, 6, Yk + 30)]   # M5 + dostep do lba od zewnatrz
     # tunele na leb M3 i klucz od spodu - omijaja z zapasem 1,5 mm kanal, wneke anteny i obiektyw (nie otwieraja ich na zewnatrz)
-    chron = U(c(0, Yk, R_KAN + 1.5, 0, Zp), kier(-22.5, r_a - ANTENA[2] - 2, r_a + 1.5, sz_a + 3, z_ant - 1.5, GORA),
+    chron = U(c(0, Yk, R_KAN + 1.5, 0, Zp), kier(0.0, r_a - ANTENA[2] - 2, r_a + 1.5, sz_a + 3, z_ant - 1.5, GORA),
+              kier(180, R_KAN - 4.0, R_KAN + 3.0, GPS_PL[0] + 3.7, z_gps - 1.5, GORA),          # szczelina GPS
+              kier(-90, R_KAN - 4.0, R_KAN + CZUJNIK[1] - 1.0, CZUJNIK[0] + 3.6, z_cz - 1.5, GORA),  # szczelina czujnika
               b(-KAM_OBIEKTYW / 2 - 1.5, KAM_OBIEKTYW / 2 + 1.5, Yk + yb - 2, Yk + R_KOL - SKORA + 1.5, z_kam_d - 1.5, GORA),
               b(-KAM_PL[0] / 2 - 1.9, KAM_PL[0] / 2 + 1.9, Yk + yb - 2, Yk + yb + KAM_PL[2] + 2, z_kam_d - 1.5, GORA))
     for ox, oy in L2_OTWORY:
