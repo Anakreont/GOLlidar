@@ -135,6 +135,26 @@ L2_R_OTW = 25.5      # gwinty M3 na O51 - potwierdzone w STEP uchwytu Unitree (l
 # na 18,8-22,8 mm, potem O108-109; wys. wewn. 96 mm). Oslona naklada sie od gory i siada wypustem na fazce kolnierza.
 KOL_R, KOL_RW, KOL_L0 = 49.8, 45.8, -21.0  # pas O99,6 od l = -21 do -5 (pod oslona O100), scianka 4 mm, pusty w srodku
 KOL_RG = 46.9                               # nad pasem (pod wypustem oslony O94,3) i tarcza pod L2
+GW_P, GW_H, GW_LUZ = 4.0, 1.4, 0.35          # gwint kolnierz/oslona: skok 4 mm (jak oryginal), glebokosc 1,4, luz promieniowy
+
+
+def gwint(r_wierz, h, luz=0.0, n=240):
+    """Gwint jednozwojny O(2*r_wierz) skok GW_P, wysokosc h (os z, od 0): bryla 'trzpien z gwintem' powiekszona o luz.
+    Profil trapezowy z bokami ~45 st. (drukowalny bez podpor). Ta sama funkcja dla kolnierza (luz 0) i dla gniazda
+    w oslonie (luz GW_LUZ) - zwoje zawsze w tej samej fazie."""
+    import manifold3d as mf
+    r_dna = r_wierz - GW_H
+    def g(f):
+        f %= 1.0
+        if f < 0.1 or f >= 0.9: return r_dna
+        if f < 0.4: return r_dna + GW_H * (f - 0.1) / 0.3
+        if f < 0.6: return r_wierz
+        return r_wierz - GW_H * (f - 0.6) / 0.3
+    th = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    r = np.array([g(-t / (2 * np.pi)) for t in th]) + luz
+    cs = mf.CrossSection([np.c_[r * np.cos(th), r * np.sin(th)].tolist()])
+    mm = cs.extrude(h, int(h / GW_P * 48), 360.0 * h / GW_P).to_mesh()
+    return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts))
 L2_WYS = 65.0                               # L2 75 x 75 x 65 mm (Unitree)
 L2_KABEL_KAT = 22.5   # kabel L2 wychodzi ze spodu na r ok. 32 mm, 22,5 st. obok gwintu (STEP uchwytu Unitree, 30.11)
 L2_OTWORY = [(L2_R_OTW * np.sin(np.radians(f)), -L2_R_OTW * np.cos(np.radians(f))) for f in (45.0, 135.0, 225.0, 315.0)]   # symetrycznie: L2 rowno z plecakiem
@@ -257,7 +277,10 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
     lacz = b(-R_KOL, R_KOL, 0, Yk, 0, PLYTA_H)
     czesci = [plyta, kol, lacz, przejscie, pl(RP, 0, 5)]
     if kolnierz:   # tarcza O98 + rant z rowkiem: na niego zatrzaskuje sie oslona L2 (oslona_l2), chroni tez dol L2
-        pas = U(pl(KOL_R, KOL_L0, -5.0, n=144), trimesh.convex.convex_hull(np.vstack([kolo_pl(KOL_R, -5.0, 144), kolo_pl(KOL_RG, -2.1, 144)])),
+        gw = gwint(KOL_R, -5.0 - KOL_L0)                          # gwint skok 4 mm na pasie O99,6 (jak w oryginale)
+        gw.apply_translation((0, 0, KOL_L0)); gw.apply_transform(R); gw.apply_translation(pp)
+        pas = U(gw, pl(KOL_R - GW_H, KOL_L0, -5.0, n=144),
+                trimesh.convex.convex_hull(np.vstack([kolo_pl(KOL_R, -5.0, 144), kolo_pl(KOL_RG, -2.1, 144)])),
                 pl(KOL_RG, -2.1, 5, n=144))
         czesci += [D(pas, pl(KOL_RW, KOL_L0 - 1, -2.0, n=144))]
     if tekst:
@@ -342,7 +365,7 @@ def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar", kolni
     return D(m, *otw)
 
 
-def oslona_l2(n=180):
+def oslona_l2(n=180, gwint_wew=True):
     """Oslona L2 = profil z gotowego modelu (lidarmountandcover-cover.step, przyslany przez Piotra 30.11; FreeCAD):
     kopula O116 x 100 mm, scianka i gora 4 mm; wnetrze O100 (0-16 mm), wypust O94,3 (18,8-22,8 mm, fazy 45 st.),
     dalej O108-109 do 66 mm i zaokraglenie R30 do sufitu na 96 mm. Naklada sie od gory na kolnierz uchwytu
@@ -356,7 +379,16 @@ def oslona_l2(n=180):
     if 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]) < 0:
         P = P[::-1]
     mm = mf.CrossSection([P.tolist()]).revolve(n).to_mesh()
-    return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts))
+    m = trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts))
+    if gwint_wew:   # gwint wewnetrzny 0-16 mm pod gwint kolnierza uchwytu (zamiast gladkiego O100)
+        h = -5.0 - KOL_L0
+        wyp = trimesh.creation.annulus(r_min=KOL_R - GW_H + GW_LUZ, r_max=50.5, height=h - 0.6, sections=n)
+        wyp.apply_translation((0, 0, (h - 0.6) / 2 + 0.6))
+        gn = gwint(KOL_R, h + 2 * GW_P, GW_LUZ); gn.apply_translation((0, 0, -GW_P))   # caly skok nizej = ta sama faza
+        faz = trimesh.creation.cone(radius=KOL_R + 3, height=KOL_R + 3, sections=n)   # fazka wejsciowa na dole
+        faz.apply_transform(trimesh.transformations.rotation_matrix(np.pi, (1, 0, 0))); faz.apply_translation((0, 0, KOL_R + 3 - 1.6))
+        m = D(U(m, D(wyp, gn)), D(faz, trimesh.creation.cylinder(radius=KOL_R - GW_H - 1, height=10, sections=n)))
+    return m
 
 
 def kolano90():
