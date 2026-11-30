@@ -61,6 +61,7 @@ STAN = {
     "grz": [],                 # grzejniki zapisane w biezacej sesji
     "okn": [],                 # okna i drzwi zewnetrzne zapisane w biezacej sesji
     "l2_prz": None, "l2_prz_t": 0.0,   # odchylenie od pionu z akcelerometru L2 (gdy brak BNO085)
+    "kam_jpg": b"", "kam_jpg_t": 0.0, "kam_podglad_t": 0.0,   # podglad kamery na stronie
     "przechyl": None,          # kat odchylenia od pionu [st.]
     "prz_faza": 0,             # 0 brak, 1 trzymaj nieruchomo, 2 przekroj zapisany (postaw do pionu)
     "prz_zostalo": 0.0,        # sekundy do zapisania przekroju
@@ -1341,6 +1342,19 @@ def watek_l2():
             time.sleep(2)
 
 
+def miniatura(jpg, szer=480):
+    """Maly JPEG do podgladu: dekodowanie w trybie draft (1/2-1/8 rozdzielczosci) jest na Pi 3B+ bardzo tanie."""
+    import io
+    from PIL import Image
+    im = Image.open(io.BytesIO(jpg))
+    im.draft("RGB", (szer, szer))
+    im = im.convert("RGB")
+    im.thumbnail((szer, szer))
+    out = io.BytesIO()
+    im.save(out, format="JPEG", quality=60)
+    return out.getvalue()
+
+
 def watek_kamera():
     """Camera Module 3 Wide (CSI) sztywno pod L2, obiektyw do tylu: klatki JPEG do <sesja>/kamera.bin (jeden plik,
     synchronizowany z Dellem jak inne .bin; rekordy opisane nizej) - tylko w trakcie nagrywania. Sluzy do kolorowania chmury L2,
@@ -1383,6 +1397,7 @@ def watek_kamera():
                 req = cam.capture_request()
                 try:
                     md = req.get_metadata()
+                    dane = None
                     if kat:
                         t = int(md.get("SensorTimestamp", time.monotonic_ns())) + _ZEGAR0
                         buf = io.BytesIO()
@@ -1398,6 +1413,13 @@ def watek_kamera():
                                 STAN["kam_n"] += 1
                                 STAN["bajty"]["kamera"] = STAN["bajty"].get("kamera", 0) + len(dane)
                         n += 1
+                    # podglad na stronie: maly JPEG najwyzej 1/s i tylko gdy strona go oglada
+                    if time.time() - STAN["kam_podglad_t"] < 4 and time.time() - STAN["kam_jpg_t"] >= 1.0:
+                        if dane is None:
+                            buf = io.BytesIO()
+                            req.save("main", buf, format="jpeg")
+                            dane = buf.getvalue()
+                        STAN["kam_jpg"], STAN["kam_jpg_t"] = miniatura(dane), time.time()
                 finally:
                     req.release()
                 STAN["kam_ost"] = time.time()
@@ -1496,7 +1518,10 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 <section id="t1">
 <div id="mapa"><canvas id="c"></canvas><div id="prk"></div>
  <select id="zas"><option value="3">3 m</option><option value="6" selected>6 m</option><option value="12">12 m</option><option value="20">20 m</option></select>
- <select id="widok" style="display:none" onchange="try{localStorage.setItem('widok',this.value)}catch(e){};rys(ostS||{})"><option value="gora">z góry (kolor = wysokość)</option><option value="3d">3D – obracaj palcem</option><option value="plaster">plaster poziomy</option></select></div>
+ <select id="widok" style="display:none" onchange="try{localStorage.setItem('widok',this.value)}catch(e){};rys(ostS||{})"><option value="gora">z góry (kolor = wysokość)</option><option value="3d">3D – obracaj palcem</option><option value="plaster">plaster poziomy</option></select>
+ <button id="kamb" onclick="kamPrz()" style="display:none;position:absolute;right:6px;bottom:6px;width:auto;font-size:15px;padding:6px 10px;border-radius:8px;border:0;background:#333c;color:#fff">📷</button>
+ <div id="kamw" style="display:none;position:absolute;right:6px;bottom:46px;width:42%;max-width:420px;background:#000;border:1px solid #555;border-radius:8px;overflow:hidden" onclick="kamPrz()">
+  <img id="kamp" style="display:block;width:100%" alt=""><small id="kamt" style="position:absolute;left:6px;top:4px;color:#ddd;font-size:11px;text-shadow:0 0 3px #000">kamera (do tyłu)</small></div></div>
 <div id="pkt" style="display:none;background:#1c2430;padding:4px 0 6px">
 <div class="et" id="pktet"></div>
 <div class="chips zaw"><button class="chip" onclick="$('popis').value='pion';zapPkt()">pion</button><button class="chip" onclick="$('popis').value='grzejnik';zapPkt()">grzejnik</button><button class="chip" onclick="$('popis').value='okno';zapPkt()">okno</button><button class="chip" onclick="$('popis').value='szafa';zapPkt()">szafa</button><button class="chip" onclick="$('popis').value='drzwi';zapPkt()">drzwi</button><button class="chip" onclick="$('popis').value='rozdzielnica';zapPkt()">rozdzielnica</button></div>
@@ -1777,6 +1802,11 @@ function rys3(s){const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.hei
  g.fillStyle='#f33';if(w=='gora'){g.beginPath();g.moveTo(cx,cy-9*dp);g.lineTo(cx-5*dp,cy+5*dp);g.lineTo(cx+5*dp,cy+5*dp);g.fill()}
  g.fillStyle='#aaa';g.fillText(p.length+' pkt · niebieski = podłoga, czerwony = sufit'+(w=='3d'?' · przeciągnij, by obrócić':''),6*dp,H-8*dp)}
 try{const w=localStorage.getItem('widok');if(w)$('widok').value=w}catch(e){}
+let kamOn=false;try{kamOn=localStorage.getItem('kam')=='1'}catch(e){}
+function kamPrz(){kamOn=!kamOn;try{localStorage.setItem('kam',kamOn?'1':'0')}catch(e){};$('kamw').style.display=kamOn?'':'none';if(kamOn)kamOdsw()}
+function kamOdsw(){if(!kamOn)return;fetch('/kamera.jpg?'+Date.now()).then(r=>r.status==200?r.blob():null).then(b=>{const im=$('kamp');
+ if(b){const u=URL.createObjectURL(b);im.onload=()=>URL.revokeObjectURL(u);im.src=u;$('kamt').textContent='kamera (do tyłu)'}else $('kamt').textContent='kamera – czekam na obraz…'}).catch(()=>{})}
+setInterval(kamOdsw,1000);
 function rys(s){ostS=s;if(s.tryb_l2&&$('widok').value!='plaster'){rys3(s);return}const dp=devicePixelRatio||1,W=c.width=c.clientWidth*dp,H=c.height=c.clientHeight*dp;
  const R=+$('zas').value,sk=Math.min(W,H)/2/R,cx=W/2,cy=H/2;g.fillStyle='#000';g.fillRect(0,0,W,H);
  g.strokeStyle='#263';g.fillStyle='#484';g.lineWidth=1;g.font=11*dp+'px sans-serif';
@@ -1796,7 +1826,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  kl($('nag'),!s.nagrywa?'stop':s.pauza?'PAUZA':s.prz_faza?'PRZEKRÓJ':s.auto_pauza?'PRZECHYŁ':'● '+fmt(s.czas),!s.nagrywa?'uw':s.pauza?'uw':s.auto_pauza?'zle':'ok');
  $('bpa').textContent=s.pauza?'WZNÓW (plecak założony, stoję w tym samym miejscu)':'PAUZA (zdejmuję plecak / schylam się)';document.body.classList.toggle('nagr',s.nagrywa);$('bpa').style.background=s.pauza?'#1f9d68':'#b70';
  
- $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
+ $('lidn').textContent=s.tryb_l2?'L2 (3D)':'LiDAR';$('kamb').style.display=s.kam_ok?'':'none';$('kamw').style.display=kamOn&&s.kam_ok?'':'none';$('pmrs').textContent=s.tryb_l2?'1,5':'3';$('przk').style.display=s.tryb_l2?'none':'';$('widok').style.display=s.tryb_l2?'':'none';
  if(s.tryb_l2)kl($('lid'),s.u2_ok?s.u2_hz+' pak./s':'BRAK',s.u2_ok&&s.u2_hz>100?'ok':'zle');else kl($('lid'),s.lidar_ok?s.hz.toFixed(1)+' Hz':'BRAK',s.lidar_ok?'ok':'zle');
  kl($('c_kam'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s':'gotowa'):s.kam_wl?'BRAK':'–',s.kam_ok?'ok':s.kam_wl?'zle':'');
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
@@ -1918,6 +1948,15 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, ValueError):
                     pass
             self._json(s)
+        elif u.path == "/kamera.jpg":          # podglad kamery (strona pyta 1/s, gdy okienko jest wlaczone)
+            STAN["kam_podglad_t"] = time.time()
+            d = STAN["kam_jpg"] if time.time() - STAN["kam_jpg_t"] < 5 else b""
+            if not d:
+                self.send_response(204); self.end_headers(); return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg"); self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(d))); self.end_headers()
+            self.wfile.write(d); return
         elif u.path == "/foto":
             qq = parse_qs(u.query)
             kat, plik = sesja_sciezka(qq.get("n", [""])[0]), qq.get("p", [""])[0]
