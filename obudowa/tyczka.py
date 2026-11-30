@@ -210,13 +210,13 @@ R_KAN = 16.0       # promien kanalu (O32): kable L2, GPS, czujnika, tasma kamery
 SKORA = 1.6        # najcienszy plaszcz rury nad obiektywem / antena
 # Elementy w srodku rury, wsuwane OD GORY przez otwor w plytce L2 (przed przykreceniem L2), kazdy we wlasnej prowadnicy
 # do ogranicznika; z zewnatrz widac tylko otwor obiektywu i szczeliny przewiewu.
-GPS_PL = (13.1, 15.7, 1.6)    # ATGM336H (goldpiny 5 x 2,54 na krotszym boku - w dol)
-ANTENA = (13.5, 22.0, 8.0)    # max szer. x dl. x grubosc anteny ceramicznej (zmierzyc!)
-CZUJNIK = (16.0, 3.0)         # max szerokosc plytki czujnika temp./wilg. (SHT31, BME280...) i grubosc szczeliny
+GPS_PL = (13.5, 15.7, 1.6)    # ATGM336H, zmierzone 30.11: 13,5 x 15,5 mm (pady 5 x 2,54 na krotszym boku - w dol)
+ANTENA = (6.5, 22.0, 6.5)     # antena ceramiczna, zmierzone 30.11: ok. 6 x 21,5 x 6 mm (z plytka i u.FL) + zapas
+CZUJNIK = (16.0, 3.0)         # szerokosc szczeliny czujnika; SHT40 DFRobot zmierzony 30.11: 14,3 x 17 mm
 KAM_PL = (25.0, 24.0, 1.0)    # Camera Module 3 Wide: plytka 25 x 24 x 1 mm
 KAM_WYS = 12.4                # plytka + obiektyw
-KAM_SOCZ = 9.5                # srodek obiektywu od gornej krawedzi plytki (sprawdzic na kamerze)
-KAM_OBIEKTYW = 9.6            # szerokosc oprawy obiektywu (kwadrat ok. 8,5 mm + luz)
+KAM_SOCZ = 9.5                # srodek obiektywu od gornej krawedzi plytki (zdjecia 30.11: ok. 9,4-9,9 mm - zgodne)
+KAM_OBIEKTYW = 11.8           # oprawa obiektywu Wide zmierzona 30.11: ok. 11,1 mm + luz (bylo 9,6 - za ciasno)
 
 
 def uchwyt_l2_sciana(kat=20.0, PLYTA_H=100.0, NAD=120.0, tekst="GOLlidar"):
