@@ -1,10 +1,10 @@
 <launch>
 	<!-- GOLlidar: Point-LIO dla Unitree L2 = mapping_unilidar_l2.launch z point_lio_unilidar + parametry z argumentow
-	     (strojenie bez zmiany pakietu). Domyslne wartosci jak w oryginale. Przyklad (l2_mapa.sh, zmienna L2_PL):
+	     (strojenie bez zmiany pakietu). Domyslne jak w oryginale poza filtrem 0,2 m (Unitree 0,4) - test 2.12 na 16:28: fala podlogi bez petli 16,9 -> 4,2 cm (parter), 14,5 -> 8,9 cm (poddasze), petli 15 -> 38; 0,15 m wywraca Point-LIO. Przyklad (l2_mapa.sh, zmienna L2_PL):
 	     L2_PL="filter_size_surf:=0.2 filter_size_map:=0.2" -->
 	<arg name="rviz" default="false" />
-	<arg name="filter_size_surf" default="0.4" />
-	<arg name="filter_size_map" default="0.4" />
+	<arg name="filter_size_surf" default="0.2" />
+	<arg name="filter_size_map" default="0.2" />
 	<arg name="blind" default="0.5" />
 	<arg name="plane_thr" default="0.1" />
 	<arg name="lidar_meas_cov" default="0.01" />
