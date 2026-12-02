@@ -1032,7 +1032,13 @@ function l3Podloga(){   // pelna podloga kondygnacji na jednym poziomie (plan.js
  for(let i=0;i<n;i++){const x=P[3*i],y=P[3*i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
  x0-=0.5;y0-=0.5;const W=Math.ceil((x1-x0+0.5)/K),H=Math.ceil((y1-y0+0.5)/K);if(W*H>4e6)return;
  const V=[],C=[],I=[];let pow=[];
- L3.kd.forEach((k,ki)=>{const zf=k.podl-o2,nast=L3.kd[ki+1],zt=nast?nast.podl-o2-0.05:zf+Math.max(1.5,(k.suf||k.podl+2.6)-k.podl)+0.4,zb=zf+0.3;
+ L3.kd.forEach((k,ki)=>{let zf=k.podl-o2;const nast=L3.kd[ki+1];
+  {// poziom z samych punktow: najliczniejsza warstwa 2 cm w pasie -35..+15 cm wokol poziomu z planu (plan bierze najwyzsza duza
+   // plaszczyzne - przy fali wysokosci mapy to np. korytarz, a w pokojach plyta wisiala 15-20 cm nad punktami podlogi)
+   const hb=new Uint32Array(25);for(let i=0;i<n;i++){const b=Math.floor((P[3*i+2]-(zf-0.35))/0.02);if(b>=0&&b<25)hb[b]++}
+   let bi=-1,bv=0;for(let b=1;b<24;b++){const v=hb[b-1]+hb[b]+hb[b+1];if(v>bv){bv=v;bi=b}}
+   if(bi>=0&&bv>=300){k.podl3=zf-0.35+(bi+.5)*0.02;zf=k.podl3}}
+  const zt=nast?nast.podl-o2-0.05:zf+Math.max(1.5,(k.suf||k.podl+2.6)-k.podl)+0.4,zb=zf+0.3;
   const N=new Uint16Array(W*H);for(let i=0;i<n;i++){const z=P[3*i+2];if(z<zb||z>=zt)continue;const c=Math.floor((P[3*i]-x0)/K)+W*Math.floor((P[3*i+1]-y0)/K);if(N[c]<65535)N[c]++}
   let M=new Uint8Array(W*H);for(let c=0;c<W*H;c++)M[c]=N[c]>=3?1:0;
   const krok=(M,rozsz)=>{const R=new Uint8Array(W*H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const c=x+W*y;
@@ -1041,7 +1047,7 @@ function l3Podloga(){   // pelna podloga kondygnacji na jednym poziomie (plan.js
   const kol=l3Paleta((zf-L3.zlo)/((L3.zhi-L3.zlo)||1)).map(v=>v*.6);let ile=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!M[x+W*y])continue;let xe=x;while(xe+1<W&&M[xe+1+W*y])xe++;   // ciag komorek w wierszu = jeden prostokat
    const a=x0+x*K,b=x0+(xe+1)*K,c=y0+y*K,d=c+K,v=V.length/3;V.push(a,c,zf,b,c,zf,b,d,zf,a,d,zf);for(let q=0;q<4;q++)C.push(kol[0],kol[1],kol[2]);I.push(v,v+1,v+2,v,v+2,v+3);ile+=xe-x+1;x=xe}
-  pow.push((k.nazwa||'kond. '+k.nr)+' '+liczba(ile*K*K,0)+' m²')});
+  pow.push((k.nazwa||'kond. '+k.nr)+' '+liczba(ile*K*K,0)+' m², poziom '+liczba(zf,2)+' m (plan '+liczba(k.podl-o2,2)+')')});
  if(!I.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(V,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);
  L3.fl=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,clippingPlanes:[L3.gora,L3.dol]}));L3.fl.frustumCulled=false;L3.sc.add(L3.fl);L3.flPow=pow}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
