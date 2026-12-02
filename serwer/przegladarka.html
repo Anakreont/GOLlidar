@@ -146,14 +146,14 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
 <main>
  <div class="nag" id="nag"><div class="tyt"><b>Wybierz nagranie z listy</b><div>budynek → dzień → nagranie</div></div></div>
  <div class="zakl" id="zakl">
-  <button data-w="wpl2" data-l2="1">Plan</button><button data-w="wl3" data-l2="1">3D</button><button data-w="wl2" data-l2="1">Mapa L2 – szczegóły</button>
-  <button data-w="w2d" class="akt" data-d5="1">Rzut D500</button><button data-w="w3d" data-d5="1">Model 3D D500</button><button data-w="wprz" data-d5="1">Przekroje D500</button>
+  <button data-w="wpl2" data-l2="1" class="akt">Plan</button><button data-w="wl3" data-l2="1">3D</button><button data-w="wl2" data-l2="1">Mapa L2 – szczegóły</button>
+  <button data-w="w2d" data-d5="1" style="display:none">Rzut D500</button><button data-w="w3d" data-d5="1" style="display:none">Model 3D D500</button><button data-w="wprz" data-d5="1" style="display:none">Przekroje D500</button>
   <button data-w="wfoto">Zdjęcia</button><button data-w="wzn">Znaczniki i notatki</button><button data-w="winw">Inwentaryzacja</button><button data-w="wpl">Pliki</button>
-  <button data-w="zaaw" id="zaawB" title="Narzędzia D500 i porównania z rysunkiem CAD – zwykle niepotrzebne">Zaawansowane ▸</button>
-  <button data-w="wpor" data-zaaw="1">Porównanie SLAM</button><button data-w="wkaw" data-zaaw="1">Kawałki</button><button data-w="wcad" data-zaaw="1">Rzut CAD</button>
+  <button data-w="zaaw" id="zaawB" style="display:none" title="Narzędzia D500 i porównania z rysunkiem CAD – zwykle niepotrzebne">Zaawansowane ▸</button>
+  <button data-w="wpor" data-zaaw="1" style="display:none">Porównanie SLAM</button><button data-w="wkaw" data-zaaw="1" style="display:none">Kawałki</button><button data-w="wcad" data-zaaw="1" style="display:none">Rzut CAD</button>
  </div>
  <div class="tresc">
-  <section class="widok akt" id="w2d">
+  <section class="widok" id="w2d">
    <div class="plotno"><canvas id="c"></canvas><div class="warstwy" id="warstwy"></div><div id="tip"></div>
     <div class="podp">przeciągnij – przesuń · kółko/dwa palce – powiększ · Shift+przeciągnij – obróć · dwuklik – całość · kliknij znacznik</div></div>
    <div class="panel" id="panel"><div class="mala">Wybierz nagranie.</div></div>
@@ -172,7 +172,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
   </section>
   <section class="widok" id="wcad"><div class="tabela" id="tcad"></div></section>
   <section class="widok" id="wl2"><div class="tabela" id="tl2"></div></section>
-  <section class="widok" id="wpl2">
+  <section class="widok akt" id="wpl2">
    <div class="plotno" id="pp2"><canvas id="cp2"></canvas><div class="warstwy" id="p2war"></div><div class="p2nar" id="p2nar"></div>
     <div class="podp" id="p2podp">przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość</div></div>
    <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie z L2.</div></div>
@@ -226,7 +226,7 @@ function zakladki(){const cz=(S&&S.czujniki)||{d500:false,l2:true},d5=d500Wl(); 
 function szuflada(){const m=matchMedia('(max-width:900px)').matches;if(m)document.body.classList.toggle('lista-otw');else{document.body.classList.toggle('bez-listy');try{localStorage.setItem('lidar_bez_listy',document.body.classList.contains('bez-listy')?'1':'')}catch(e){}
  setTimeout(()=>{if($('w2d').classList.contains('akt'))rys();if($('wpl2').classList.contains('akt'))p2Rys()},50)}}
 try{if(localStorage.getItem('lidar_bez_listy'))document.body.classList.add('bez-listy')}catch(e){}
-let ZAAW=false;setTimeout(()=>{if($('bD500'))$('bD500').textContent=d500Wl()?'Ukryj narzędzia D500 (2D)':'Pokaż narzędzia D500 (2D)'},0);
+let ZAAW=false;setTimeout(()=>{if($('bD500'))$('bD500').textContent=d500Wl()?'Ukryj narzędzia D500 (2D)':'Pokaż narzędzia D500 (2D)';try{zakladki()}catch(e){}},0);
 function pokazWidok(w){if(w=='zaaw'){ZAAW=!ZAAW;zakladki();return}document.querySelectorAll('#zakl button').forEach(x=>x.classList.toggle('akt',x.dataset.w==w));document.querySelectorAll('.widok').forEach(x=>x.classList.toggle('akt',x.id==w));if(w=='w2d')rys();if(w=='w3d')tryb3d();if(w=='wkaw')kawEd();if(w=='wl3')l3Wczytaj();if(w=='wpl2')p2Wczytaj()}
 // ---------------------------------------------------------------- lista
 function lista(){fetch('api/sesje').then(r=>r.json()).then(d=>{L=d;rysujListe()})}
@@ -248,7 +248,7 @@ const q_=t=>esc(t).replace(/'/g,"\\'");
 function minTxt(sek){return sek?(sek<3600?Math.round(sek/60)+' min':Math.floor(sek/3600)+' h '+Math.round(sek%3600/60)+' min'):'–'}
 function pasekL2(p,szer){if(!p)return'';if(p.poz!=null||p.etap=='w kolejce')return'<div class="pl2" title="mapa L2 w kolejce"><small>L2: w kolejce'+(p.poz?' (pozycja '+p.poz+')':'')+'</small></div>';
  return'<div class="pl2" style="max-width:'+(szer||'100%')+'" title="mapa L2: '+esc(p.etap)+'"><div class="pl2b"><i style="width:'+p.proc+'%"></i></div><small>L2 '+p.proc+' % · '+esc(p.etap)+(p.eta_s!=null?' · zostało ok. '+minTxt(p.eta_s):'')+'</small></div>'}
-function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='gotowe'?' ok':'')+'" title="Unitree L2 – mapa 3D: '+esc(s.l2_stan||'')+'">L2'+(s.l2_stan=='gotowe'?' ✓':'')+'</span>':'',d5=s.d500?'<span class="tag" title="D500 – mapa 2D">D500</span>':'';
+function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='gotowe'?' ok':'')+'" title="Unitree L2 – mapa 3D: '+esc(s.l2_stan||'')+'">L2'+(s.l2_stan=='gotowe'?' ✓':'')+'</span>':'',d5=s.d500&&(d500Wl()||!s.l2)?'<span class="tag" title="D500 – mapa 2D">D500</span>':'';
  return '<div class="ses'+(S&&S.n==s.n?' akt':'')+'" onclick="otworz(\''+s.n+'\')"><input type="checkbox" class="wyb" title="Zaznacz do przeliczenia" '+(ZAZN.has(s.n)?'checked ':'')+'onclick="event.stopPropagation();wybierz(\''+s.n+'\',this.checked)">'+
   '<div class="t"><b>'+esc(zData?s.start.slice(8,10)+'.'+s.start.slice(5,7)+' '+s.godz:s.godz)+'</b>'+(zData?'':' · <span class="k">'+esc(s.kondygnacja)+'</span>')+d5+l2+
   '<br><small>'+minTxt(s.czas_s)+' · '+s.foto+' zdj. · '+s.mb+' MB</small>'+pasekL2(s.l2_postep)+'</div><span class="pill '+esc(s.stan)+'" title="mapa 2D (D500); szacunek z tempa liczenia na Dellu">'+stanTxt(s.stan,s.postep)+'</span>'+

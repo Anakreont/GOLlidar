@@ -17,9 +17,11 @@ else
   BAG="$WE"; WY="$(realpath -m "${3:-$(dirname "$BAG")/l2_wynik}")"; mkdir -p "$WY"
 fi
 source "$WS/devel/setup.bash"
-export ROS_MASTER_URI=http://localhost:11411 ROS_HOSTNAME=localhost
+# wlasny wolny port ROS na kazde liczenie (2.12: dwa liczenia na wspolnym 11411 psuly sobie nawzajem Point-LIO)
+PORT_ROS=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+export ROS_MASTER_URI=http://localhost:$PORT_ROS ROS_HOSTNAME=localhost
 PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; rm -f "$PCD"
-roscore -p 11411 > "$WY/roscore.log" 2>&1 & RC=$!
+roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
 sleep 4
 # parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
 echo "== Point-LIO: ${L2_PL:-parametry domyslne}"
