@@ -30,20 +30,23 @@ if co == 'spij':
         s.sendto(P.uspij(), adr); time.sleep(0.3)
     print('L2 uspiony'); sys.exit()
 tryb = 2 if co == '2d' else 0
-ile = 60 if co == '2d' else 30
+ile = 90 if co == '2d' else 45
 print(f'wysylam tryb pracy {tryb} ({"2D" if tryb else "3D + IMU"}) i start obrotu do {ip}; {ile} s pracy - SLUCHAJ')
-st = P.Strumien(); licz = {}; t0 = time.time(); ost = 0
+st = P.Strumien(); licz = {}; t0 = time.time(); nast = 10
+# polecenia TYLKO na poczatku (3 razy w pierwszej sekundzie - UDP moze zgubic pakiet). Pierwsza wersja powtarzala je
+# co 5 s i L2 prawdopodobnie za kazdym razem zaczynal rozruch od nowa (3.12.2026: 20 pakietow 2D i koniec).
+for _ in range(3):
+    s.sendto(P.tryb_pracy(tryb), adr); time.sleep(0.1); s.sendto(P.start_obrotu(), adr); time.sleep(0.2)
+ile = 90 if co == '2d' else 45
 while time.time() - t0 < ile:
-    if time.time() - ost > 5:                              # powtarzane - UDP moze zgubic pakiet
-        s.sendto(P.tryb_pracy(tryb), adr); time.sleep(0.05); s.sendto(P.start_obrotu(), adr); ost = time.time()
     try:
         d, _ = s.recvfrom(65535)
+        for typ, _ in st.feed(d):
+            licz[typ] = licz.get(typ, 0) + 1
     except socket.timeout:
-        continue
-    for typ, _ in st.feed(d):
-        licz[typ] = licz.get(typ, 0) + 1
-    if int(time.time() - t0) % 10 == 0 and time.time() - t0 - int(time.time() - t0) < 0.02:
-        print(f'  {int(time.time() - t0):2d} s: pakiety wg typu {licz}')
-print(f'koniec: pakiety wg typu {licz} (chmura 3D = {P.CHMURA}, IMU = {P.IMU})')
+        pass
+    if time.time() - t0 >= nast:
+        print(f'  {nast:2d} s: pakiety wg typu {licz}'); nast += 10
+print(f'koniec: pakiety wg typu {licz} (chmura 3D = {P.CHMURA}, 103 = chmura 2D, IMU = {P.IMU}, 101 = potwierdzenia)')
 if co == '2d':
     print('Teraz przywroc tryb 3D:  python3 l2/l2_tryb_test.py 3d   a potem  sudo systemctl start skaner')
