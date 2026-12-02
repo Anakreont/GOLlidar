@@ -971,6 +971,29 @@ class H(BaseHTTPRequestHandler):
             po = open(pp, 'rb').read() if os.path.exists(pp) else b'null'
             return self._wyslij(200, 'application/json; charset=utf-8', b'{"mapa":' + dane + b',"nazwy":' + nz.encode() + b',"kontrola":' + ko +
                                 b',"pomieszczenia":' + po + b'}')
+        if u.path == '/api/l2_ciecie':
+            # plaster poziomy chmury L2 na wysokosci h nad podloga wybranej kondygnacji - warstwa "Ciecie" na planie
+            wy = l2_wy(k, 'petle' if q.get('w') == 'petle' else 'bez')
+            if not os.path.isfile(os.path.join(wy, 'chmura.pcd')) or not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak chmury albo planu - policz mape L2'}, 409)
+            try:
+                h = min(5.0, max(0.05, float(q.get('h', '1').replace(',', '.'))))
+                grub = min(0.5, max(0.02, float(q.get('grub', '0.10').replace(',', '.'))))
+                kn = int(q.get('k', '0'))
+            except ValueError:
+                return self._json({'blad': 'zla wysokosc'}, 400)
+            import numpy as np
+            sys.path.insert(0, os.path.join(REPO, 'l2'))
+            import l2_ciecia
+            P = l2_ciecia.chmura(wy); PL = l2_ciecia.plan(wy)
+            if not 0 <= kn < len(PL['kondygnacje']):
+                return self._json({'blad': 'nie ma takiej kondygnacji'}, 404)
+            kd = PL['kondygnacje'][kn]; z = kd['podl'] + h
+            Q = P[(P[:, 2] > z - grub / 2) & (P[:, 2] < z + grub / 2), :2].astype(float)
+            mn, mx = np.array(kd['min']), np.array(kd['max'])
+            Q = Q[((Q >= mn - 0.2) & (Q <= mx + 0.2)).all(1)]
+            ij = np.unique(np.floor(Q / 0.04).astype(np.int64), axis=0) * 0.04 + 0.02 if len(Q) else np.zeros((0, 2))
+            return self._json({'h': h, 'grub': grub, 'z': round(float(z), 3), 'pkt': np.round(ij, 2).tolist()})
         if u.path == '/api/l2_plan':
             # dane interaktywnego planu L2: geometria z plan.json + przekroje + zdjecia/znaczniki polozone na trasie
             wy = l2_wy(k, q.get('w'))

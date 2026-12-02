@@ -671,7 +671,7 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
 // ---------------------------------------------------------------- Plan L2 (interaktywny): api/l2_plan -> plan.json z l2_rzut.py + przekroje + znaczniki na trasie
 const P2={d:null,n:null,klucz:null,k:0,w:{x:0,y:0,s:40},nar:'reka',A:null,kur:null,grub:10,poly:[],pomiary:[],shift:false,
  war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,przek:1,siatka:1}};
-const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie 1,0 m',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',przek:'Przekroje',siatka:'Siatka 1 m'};
+const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',przek:'Przekroje',siatka:'Siatka 1 m'};
 const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',przek:'#9333ea',siatka:'#cbd5e1'};
 function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
@@ -764,7 +764,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.obrys)return;g.fillStyle='rgba(22,163,74,.10)';g.beginPath();p.obrys.forEach((q,i)=>{const[x,y]=E(q[0],q[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill()});
  if(V.skosy)Object.entries(k.skosy||{}).forEach(([h,cs])=>cs.forEach(c_=>linia(c_,h.startsWith('1.4')?'#f59e0b':'#a855f7',1.2,[6,4])));
  if(V.pkt)kropki(k.sciany_pkt,'rgba(75,85,99,.55)',Math.max(1.2,Math.min(3,s*0.03)));
- if(V.ciecie)kropki(k.ciecie_1m,'rgba(220,38,38,.6)',Math.max(1,Math.min(3,s*0.04)));
+ if(V.ciecie){const C=P2.cie&&P2.cie.kl==P2.klucz+'|'+P2.k?P2.cie.pkt:k.ciecie_1m;kropki(C,'rgba(220,38,38,.6)',Math.max(1,Math.min(3,s*0.04)))}
  if(V.sciany)(k.sciany||[]).forEach(pl=>linia(pl,P2KOL.sciany,2));
  if(V.otwory)(k.otwory||[]).forEach(o=>{linia([[o.x0,o.y0],[o.x1,o.y1]],o.typ=='okno'?'#06b6d4':'#16a34a',5);if(s>25){const[x,y]=E((o.x0+o.x1)/2,(o.y0+o.y1)/2);g.fillStyle='#0f172a';g.font='11px system-ui';g.textAlign='center';g.fillText((o.typ=='okno'?'O ':'D ')+liczba(o.szer)+'×'+liczba(o.wys),x,y-7)}});
  if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.srodek)return;const[x,y]=E(p.srodek[0],p.srodek[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13)});
@@ -786,8 +786,14 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
  const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5)}
+function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.'));if(!(h>0))return;
+ const kl=P2.klucz+'|'+P2.k;dymek('Liczę cięcie '+liczba(h)+' m…');
+ fetch('api/l2_ciecie?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&h='+h+'&grub='+(P2.grub/100)).then(r=>r.json()).then(j=>{
+  if(j.blad){dymek('Błąd: '+j.blad);return}P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+liczba(j.h)+' m nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
  let h='<h3>Kondygnacja '+k.nr+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
+ const cH=P2.cie&&P2.cie.kl==P2.klucz+'|'+P2.k?P2.cie.h:1;
+ h+='<div class="p2it"><span class="sp mala">wysokość cięcia rzutu (czerwone punkty) nad podłogą</span><input id="p2cieh" type="number" min="0.05" max="5" step="0.05" value="'+cH.toFixed(2)+'" style="width:64px" onkeydown="if(event.key==\'Enter\')p2Ciecie()"> m <button class="btn" onclick="p2Ciecie()">Pokaż</button><button class="btn" title="pobierz DXF cięcia na tej wysokości" onclick="l2Gen(\'poziomy\',{h:$(\'p2cieh\').value})">DXF</button></div>';
  const P=(d.przekroje||[]);
  h+='<h3>Przekroje pionowe ('+P.length+')</h3>'+(P.length?P.map(p=>'<div class="p2it"><span class="sp" onclick="p2Pokaz(\''+p.nazwa+'\')" title="pokaż przekrój"><b>'+esc(p.nazwa+'–'+p.nazwa)+'</b> · '+liczba(p.dl)+' m · kond. '+p.kond+'</span><a class="btn" href="'+plik(pre+'przekroj_'+p.nazwa+'.dxf')+'">DXF</a><button class="btn cz" onclick="p2Usun(\''+p.nazwa+'\')" title="usuń">🗑</button></div>').join(''):'<div class="mala">Brak. Narzędzie ✂ Przekrój: kliknij 2 punkty na planie.</div>')+
   '<div class="p2it"><span class="sp mala">grubość plastra</span><input type="number" min="2" max="50" value="'+P2.grub+'" style="width:56px" onchange="P2.grub=+this.value||10"> cm</div>';
