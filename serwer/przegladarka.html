@@ -286,8 +286,13 @@ function oproznijKosz(){if(confirm('Opróżnić kosz? Tego nie da się cofnąć.
 function czysc(){P2.d=null;P2.n=null;$('nag').innerHTML='<div class="tyt"><b>Wybierz nagranie z listy</b></div>';$('panel').innerHTML='';rys()}
 // ---------------------------------------------------------------- sesja
 let OTW=null;   // ostatnio klikniete nagranie - spoznione odpowiedzi dla wczesniejszych klikniec sa pomijane
-function otworz(n){OTW=n;fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(OTW!=n)return;if(!S||S.n!=n){MIARY=[];if(tryb=='miara'){tryb=null;pA=null}}S=d;S.n=n;M=null;wyb=null;KE.n=null;KE.P=[];if($('wkaw').classList.contains('akt'))setTimeout(kawEd,0);rysujListe();naglowek();galeria();przekroje();znaczniki();inwent();pliki();porownanie();cad();l2();if($('wl3').classList.contains('akt')&&P2.n==n)l3Wczytaj();
- document.body.classList.remove('lista-otw');const nowa=!P2.n||P2.n!=n;zakladki();
+function otworz(n){OTW=n;fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(OTW!=n)return;if(!S||S.n!=n){MIARY=[];if(tryb=='miara'){tryb=null;pA=null}}S=d;S.n=n;M=null;wyb=null;KE.n=null;KE.P=[];if($('wkaw').classList.contains('akt'))setTimeout(kawEd,0);
+ const nowa=!P2.n||P2.n!=n;
+ // kazdy panel osobno: wyjatek w jednym (np. narzedzia D500 przy nagraniu tylko z L2) nie moze zatrzymac reszty
+ // (2.12: Plan/3D nie odswiezaly sie po kliknieciu nagrania)
+ [rysujListe,naglowek,galeria,przekroje,znaczniki,inwent,pliki,porownanie,cad,l2,zakladki].forEach(f=>{try{f()}catch(e){console.error('otworz:',f.name,e)}});
+ if($('wl3').classList.contains('akt')&&!nowa)l3Wczytaj();
+ document.body.classList.remove('lista-otw');
  if(S.czujniki&&S.czujniki.l2&&nowa)pokazWidok('wpl2');   // Piotr 2.12: po kliknieciu nagrania zawsze Plan (3D dopiero po kliknieciu zakladki)
  else if(S.czujniki&&S.czujniki.l2&&['w2d','w3d','wprz','wl2'].some(x=>$(x).classList.contains('akt')))pokazWidok('wpl2');else if($('wpl2').classList.contains('akt'))p2Wczytaj();
  fetch('api/mapa?n='+n).then(r=>r.ok?r.json():null).then(j=>{POM=j?j.pomieszczenia:null;if(j){M=j.mapa;NZ=j.nazwy||{};KO=j.kontrola||[];seg=0;
@@ -594,7 +599,7 @@ function porownanie(){const P=S.porownanie||{stan:'brak',pliki:[],wynik:{}};clea
  let h='<h3>Porównanie z gotowymi programami SLAM</h3><p class="mala">To samo nagranie liczone Cartographerem (Google) i slam_toolbox. Liczy się w tle na Dellu, mniej więcej tyle, ile trwało nagranie (Cartographer + IMU najszybciej). Gdy liczy się mapa innej sesji, porównanie czeka w kolejce.</p>';
  if(!P.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/porownanie/instaluj.sh</code></p>';
  h+='<p>'+[['carto_imu','▶ Cartographer + IMU'],['carto','▶ Cartographer (sam LiDAR)'],['carto_imu,carto','▶ Oba Cartographery'],['slam_toolbox','▶ slam_toolbox']].map(([m,t])=>'<button class="btn'+(m=='carto_imu'?' gl':'')+'" '+(zaj||!P.dostepne?'disabled ':'')+'onclick="porLicz(\''+m+'\')">'+t+'</button> ').join('')+'</p>';
- h+='<p>Stan: <span class="pill '+esc(P.stan)+'">'+esc(P.stan)+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>'+pasekL2(X.postep,'520px');
+ h+='<p>Stan: <span class="pill '+esc(P.stan)+'">'+esc(P.stan)+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>';
  const kond=(P.wynik&&P.wynik.kondygnacje)||[];
  if(kond.length){h+='<table><tr><th>kondygnacja</th><th>czas nagrania</th><th>skanów</th><th>metoda</th><th>wynik</th></tr>';
   kond.forEach(k=>Object.entries(k.metody||{}).forEach(([m,r])=>{h+='<tr><td>'+k.nr+'</td><td>'+Math.round(k.czas_s)+' s</td><td>'+k.skanow+'</td><td>'+esc(POR_NAZ[m]||m)+'</td><td class="mala">'+(r.blad?'<span style="color:var(--czerw)">błąd: '+esc(r.blad)+'</span>':'liczono '+Math.round(r.czas_s)+' s')+'</td></tr>'}));h+='</table>'}
@@ -652,7 +657,7 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
  h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 1,0–1,2 m nad podłogą, wysokość w świetle.</p>';
  if(!X.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/l2/instaluj_l2.sh</code></p>';
  h+='<p><button class="btn gl" '+(zaj||!X.dostepne?'disabled ':'')+'onclick="l2Licz()">▶ '+(X.stan=='gotowe'?'Policz mapę L2 od nowa':'Policz mapę L2')+'</button> '+(zaj?'<button class="btn cz" onclick="zatrzymaj()">⏹ Zatrzymaj</button> ':'')+
-  'Stan: <span class="pill '+esc(X.stan)+'">'+esc(X.stan)+(X.liczy_s!=null?' · '+minTxt(X.liczy_s)+(X.nagranie_s?' z ok. '+minTxt(X.nagranie_s+60):''):'')+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>';
+  'Stan: <span class="pill '+esc(X.stan)+'">'+esc(X.stan)+(X.liczy_s!=null?' · '+minTxt(X.liczy_s)+(X.nagranie_s?' z ok. '+minTxt(X.nagranie_s+60):''):'')+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>'+pasekL2(X.postep,'520px');
  const w=X.wysokosci||{};if(w.wysokosc_w_swietle_m)h+='<div class="stat" style="max-width:520px"><div><b>'+liczba(w.wysokosc_w_swietle_m)+' m</b>wysokość w świetle</div><div><b>'+(+w.punktow||0).toLocaleString('pl')+'</b>punktów chmury</div></div>';
  if(X.zrodlo=='bag')h+='<p class="mala">Źródło: gotowy rosbag <code>l2.bag</code> (przykład / nagranie spoza rejestratora) – bez dekodowania l2.bin.</p>';if(X.zrodlo=='chmura')h+='<p class="mala">Źródło: zaimportowana gotowa chmura (cudze nagranie) – bez Point-LIO; rzut i pomieszczenia liczą się z chmury („Przelicz rzut z gotowej chmury”).</p>';
  h+='<p>'+(ma('chmura.pcd')?'<button class="btn gl" onclick="pokazWidok(\'wl3\')">☁ Chmura 3D w przeglądarce</button> ':'')+(ma('rzut.dxf')?'<a class="btn gl" href="'+plik('_wynik/l2/rzut.dxf')+'">⬇ Rzut L2 DXF</a> ':'')+(ma('chmura.pcd')?'<a class="btn" href="'+plik('_wynik/l2/chmura.pcd')+'" title="chmura punktów 3D – CloudCompare">⬇ Chmura 3D (PCD)</a> ':'')+
