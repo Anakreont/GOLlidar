@@ -165,6 +165,65 @@ def czytaj_trase(plik):
     return A if len(A) >= 10 else None
 
 
+INFO_WYS = {}
+
+
+def wysokosc_kolumnowa(P, zl, trl=None, gora=None, kom=0.2, log=print):
+    """Poziom kondygnacji z SUFITU i wysokosc z kolumn (2.12.2026, zalecenie 1 po walidacji domu: te same nagrania dawaly
+    2,41-2,68 m przy 2,66 z dalmierza). L2 patrzy w gore - sufit widzi wszedzie, podloge slabo, a mapa ma fale wysokosci
+    (podloga korytarza 15-20 cm wyzej niz w pokojach), wiec pojedynczy pik histogramu trafial raz w korytarz, raz w pokoj.
+    Tu: w kazdej kolumnie kom x kom wolnej na wysokosci glowicy (nie sciana) pierwsza powierzchnia nad glowica (sufit)
+    i pierwsza pod nia (podloga albo mebel); roznica H nie zalezy od fali, bo ta przesuwa sufit i podloge razem.
+    Wysokosc = NAJWIEKSZY wyrazny pik H (meble i skosy daja mniejsze H, sufit pietra nizej przez klatke ma maly zasieg),
+    sufit = mediana sufitu kolumn tego piku, podloga = sufit - H. Zwraca (podl, suf, info) albo None."""
+    z = P[:, 2]
+    zg = zl + 2.6 if gora is None else gora
+    m = (z > zl - 2.9) & (z < zg)
+    Q = P[m]
+    if trl is not None and len(trl) and len(Q):
+        from scipy.spatial import cKDTree
+        dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Q[:, :2], distance_upper_bound=4.0)
+        if np.isfinite(dd).sum() > 500:
+            Q = Q[np.isfinite(dd)]
+    if len(Q) < 500:
+        return None
+    ij = np.floor((Q[:, :2] - Q[:, :2].min(0)) / kom).astype(np.int64)
+    W = int(ij[:, 0].max()) + 1
+    c = ij[:, 0] + W * ij[:, 1]
+    n = int(c.max()) + 1
+    zz = Q[:, 2]
+    sr = np.bincount(c[(zz > zl - 0.6) & (zz < zl + 0.25)], minlength=n)   # sciana/slup na wysokosci glowicy
+    gm = zz > zl + 0.35; dm = zz < zl - 0.9
+    zc = np.full(n, np.inf); np.minimum.at(zc, c[gm], zz[gm])               # pierwsza powierzchnia nad glowica
+    zf = np.full(n, -np.inf); np.maximum.at(zf, c[dm], zz[dm])              # pierwsza powierzchnia pod glowica
+    # skrajny punkt jest zanizony/zawyzony o szum pomiaru (2-3 sigma) - poziom powierzchni = srednia warstwy 12 cm od skrajnego
+    wg = gm & (zz < zc[c] + 0.12); wd = dm & (zz > zf[c] - 0.12)
+    ng = np.bincount(c[wg], minlength=n); nd = np.bincount(c[wd], minlength=n)
+    zc = np.where(ng > 0, np.bincount(c[wg], zz[wg], minlength=n) / np.maximum(ng, 1), np.inf)
+    zf = np.where(nd > 0, np.bincount(c[wd], zz[wd], minlength=n) / np.maximum(nd, 1), -np.inf)
+    ok = (sr <= 1) & (ng >= 3) & (nd >= 3) & np.isfinite(zc) & np.isfinite(zf)
+    if ok.sum() < 30:
+        return None
+    H = zc[ok] - zf[ok]
+    H_ok = (H > 1.8) & (H < 4.5)
+    if H_ok.sum() < 30:
+        return None
+    h, e = np.histogram(H[H_ok], bins=np.arange(1.8, 4.52, 0.02))
+    hs = ndimage.uniform_filter1d(h.astype(float), 5)
+    pk = [i for i in range(2, len(hs) - 2) if hs[i] >= 0.25 * hs.max() and hs[i] * 5 >= 25 and hs[i] == hs[i - 2:i + 3].max()]
+    if not pk:
+        return None
+    i = max(pk)
+    w = (np.abs(H - (e[i] + 0.01)) < 0.06) & H_ok
+    Hm = float(np.median(H[w]))
+    suf = float(np.median(zc[ok][w])); podl = suf - Hm
+    info = dict(kolumn=int(w.sum()), H=round(Hm, 3), rozrzut_sufitu_cm=round(float(np.percentile(zc[ok][w], 90) - np.percentile(zc[ok][w], 10)) * 100, 1),
+                piki=[round(float(e[q] + 0.01), 2) for q in pk])
+    log(f'  wysokosc z kolumn: H {Hm:.3f} m z {int(w.sum())} kolumn (piki {info["piki"]}), sufit {suf:+.3f}, podloga {podl:+.3f}, '
+        f'rozrzut sufitu (10-90 %) {info["rozrzut_sufitu_cm"]} cm')
+    return podl, suf, info
+
+
 def kondygnacje(P, trasa=None):
     """Kondygnacje [(podloga, sufit, zt)] - z poziomow trasy operatora (jedno nagranie przez kilka pieter) albo,
     bez trasy, jedna kondygnacja z histogramu wysokosci (jak dawniej). Sufit ostatniej kondygnacji moze byc
@@ -243,6 +302,16 @@ def kondygnacje(P, trasa=None):
                 suf = float(ee[pk[0] if j + 1 < len(lv) else pk[-1]] + 0.01)   # miedzy pietrami: spod stropu = najnizszy duzy pik
         if suf is None or suf - podl < 1.8:
             suf = float(np.percentile(okno, 99)) if len(okno) else podl + 2.5
+        if os.environ.get('L2_WYS_KOLUMNY', '1') != '0':               # poziom z sufitu, wysokosc z kolumn (stare: L2_WYS_KOLUMNY=0)
+            try:
+                wk = wysokosc_kolumnowa(P, zl, trl, gora if j + 1 < len(lv) else None)
+            except Exception as ex:
+                wk = None; print('  wysokosc z kolumn pominieta:', ex)
+            if wk and wk[2]['kolumn'] >= 40:
+                if abs(wk[0] - podl) > 0.03 or abs(wk[1] - suf) > 0.03:
+                    print(f'  kondygnacja {j}: dawna metoda podloga {podl:+.2f}, sufit {suf:+.2f} (H {suf - podl:.2f}) -> z kolumn '
+                          f'{wk[0]:+.2f}, {wk[1]:+.2f} (H {wk[1] - wk[0]:.2f})')
+                podl, suf = wk[0], wk[1]; INFO_WYS[j] = wk[2]
         wyn.append((podl, suf, float(zl)))
     for j in range(1, len(wyn)):                                    # podloga pietra nie nizej niz spod stropu ponizej
         if wyn[j][0] < wyn[j - 1][1] + 0.05:
