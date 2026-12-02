@@ -424,7 +424,9 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             pola = {f.name: f.offset for f in m.fields}
             A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
             P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
-            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0] if 'time' in pola else 0.0)
+            # float64! float32 + czas epoki (1,8e9 s) w numpy 1.x zostaje float32 -> rozdzielczosc 128 s, wszystkie chmury
+            # z ~2 minut dostawaly te sama pozycje (2.12: "kula" punktow wokol startu zamiast pokoi)
+            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else 0.0)
             d = np.linalg.norm(P, axis=1)
             ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg)
             P, tp = P[ok] + ext, tp[ok]
