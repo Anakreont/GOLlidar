@@ -121,6 +121,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
  aside{position:fixed;top:52px;left:0;bottom:0;width:min(92vw,380px);z-index:60;box-shadow:6px 0 30px rgba(0,0,0,.25);display:none}
  body.lista-otw aside{display:block}body.bez-listy{grid-template-columns:1fr}main{min-height:calc(100vh - 52px)}header input{display:none}.panel{display:none}
  #wpl2.akt{flex-direction:column}#wpl2 .plotno{min-height:62vh}#p2pan{display:block;width:auto;border-left:0;border-top:1px solid var(--linia)}.p2nar{max-width:100%;left:10px;justify-content:flex-start}}
+.pl2{margin-top:4px}.pl2b{height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden}.pl2b i{display:block;height:100%;background:#2563eb;transition:width .8s}.pl2 small{color:#475569;font-size:11px}
 </style>
 </head>
 <body>
@@ -241,10 +242,12 @@ function ustGrup(g){GRUP=g;try{localStorage.setItem('lidar_grup',g)}catch(e){}ry
 function zwinWsz(){L.forEach(s=>{rozwin[s.budynek]=false});rysujListe()}
 const q_=t=>esc(t).replace(/'/g,"\\'");
 function minTxt(sek){return sek?(sek<3600?Math.round(sek/60)+' min':Math.floor(sek/3600)+' h '+Math.round(sek%3600/60)+' min'):'–'}
+function pasekL2(p,szer){if(!p)return'';if(p.poz!=null||p.etap=='w kolejce')return'<div class="pl2" title="mapa L2 w kolejce"><small>L2: w kolejce'+(p.poz?' (pozycja '+p.poz+')':'')+'</small></div>';
+ return'<div class="pl2" style="max-width:'+(szer||'100%')+'" title="mapa L2: '+esc(p.etap)+'"><div class="pl2b"><i style="width:'+p.proc+'%"></i></div><small>L2 '+p.proc+' % · '+esc(p.etap)+(p.eta_s!=null?' · zostało ok. '+minTxt(p.eta_s):'')+'</small></div>'}
 function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='gotowe'?' ok':'')+'" title="Unitree L2 – mapa 3D: '+esc(s.l2_stan||'')+'">L2'+(s.l2_stan=='gotowe'?' ✓':'')+'</span>':'',d5=s.d500?'<span class="tag" title="D500 – mapa 2D">D500</span>':'';
  return '<div class="ses'+(S&&S.n==s.n?' akt':'')+'" onclick="otworz(\''+s.n+'\')"><input type="checkbox" class="wyb" title="Zaznacz do przeliczenia" '+(ZAZN.has(s.n)?'checked ':'')+'onclick="event.stopPropagation();wybierz(\''+s.n+'\',this.checked)">'+
   '<div class="t"><b>'+esc(zData?s.start.slice(8,10)+'.'+s.start.slice(5,7)+' '+s.godz:s.godz)+'</b>'+(zData?'':' · <span class="k">'+esc(s.kondygnacja)+'</span>')+d5+l2+
-  '<br><small>'+minTxt(s.czas_s)+' · '+s.foto+' zdj. · '+s.mb+' MB</small></div><span class="pill '+esc(s.stan)+'" title="mapa 2D (D500); szacunek z tempa liczenia na Dellu">'+stanTxt(s.stan,s.postep)+'</span>'+
+  '<br><small>'+minTxt(s.czas_s)+' · '+s.foto+' zdj. · '+s.mb+' MB</small>'+pasekL2(s.l2_postep)+'</div><span class="pill '+esc(s.stan)+'" title="mapa 2D (D500); szacunek z tempa liczenia na Dellu">'+stanTxt(s.stan,s.postep)+'</span>'+
   '<button class="x" title="Usuń to nagranie (do kosza)" onclick="event.stopPropagation();usunSesjeN(\''+s.n+'\',\''+esc(s.start)+'\')">🗑</button></div>'}
 function rysujListe(){const f=$('szukaj').value.toLowerCase(),B={};let puste=0;
  L.forEach(s=>{if(s.stan=='brak danych'){puste++;return}if(f&&!(s.budynek+' '+s.kondygnacja).toLowerCase().includes(f))return;(B[s.budynek]??=[]).push(s)});
@@ -585,7 +588,7 @@ function porownanie(){const P=S.porownanie||{stan:'brak',pliki:[],wynik:{}};clea
  let h='<h3>Porównanie z gotowymi programami SLAM</h3><p class="mala">To samo nagranie liczone Cartographerem (Google) i slam_toolbox. Liczy się w tle na Dellu, mniej więcej tyle, ile trwało nagranie (Cartographer + IMU najszybciej). Gdy liczy się mapa innej sesji, porównanie czeka w kolejce.</p>';
  if(!P.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/porownanie/instaluj.sh</code></p>';
  h+='<p>'+[['carto_imu','▶ Cartographer + IMU'],['carto','▶ Cartographer (sam LiDAR)'],['carto_imu,carto','▶ Oba Cartographery'],['slam_toolbox','▶ slam_toolbox']].map(([m,t])=>'<button class="btn'+(m=='carto_imu'?' gl':'')+'" '+(zaj||!P.dostepne?'disabled ':'')+'onclick="porLicz(\''+m+'\')">'+t+'</button> ').join('')+'</p>';
- h+='<p>Stan: <span class="pill '+esc(P.stan)+'">'+esc(P.stan)+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>';
+ h+='<p>Stan: <span class="pill '+esc(P.stan)+'">'+esc(P.stan)+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>'+pasekL2(X.postep,'520px');
  const kond=(P.wynik&&P.wynik.kondygnacje)||[];
  if(kond.length){h+='<table><tr><th>kondygnacja</th><th>czas nagrania</th><th>skanów</th><th>metoda</th><th>wynik</th></tr>';
   kond.forEach(k=>Object.entries(k.metody||{}).forEach(([m,r])=>{h+='<tr><td>'+k.nr+'</td><td>'+Math.round(k.czas_s)+' s</td><td>'+k.skanow+'</td><td>'+esc(POR_NAZ[m]||m)+'</td><td class="mala">'+(r.blad?'<span style="color:var(--czerw)">błąd: '+esc(r.blad)+'</span>':'liczono '+Math.round(r.czas_s)+' s')+'</td></tr>'}));h+='</table>'}

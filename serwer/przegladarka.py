@@ -199,7 +199,7 @@ def sesje():
         out.append({'n': n, 'budynek': i.get('budynek') or '(bez nazwy)', 'kondygnacja': i.get('kondygnacja') or '–',
                     'start': start, 'dzien': start[:10], 'godz': start[11:16], 'czas_s': czas, 'mb': round(rozm / 1e6, 1),
                     'foto': sum(p.startswith('foto_') for p in pliki), 'stan': stan_wyniku(n, k), 'postep': pp.get(n),
-                    'd500': cz['d500'], 'l2': cz['l2'], 'l2_stan': stan_l2(n, k)['stan'] if cz['l2'] else None,
+                    'd500': cz['d500'], 'l2': cz['l2'], 'l2_stan': stan_l2(n, k)['stan'] if cz['l2'] else None, 'l2_postep': postep_l2(n, k) if cz['l2'] else None,
                     'odebrano': max((os.path.getmtime(os.path.join(k, p)) for p in pliki if p.endswith('.bin')), default=0)})
     return out
 
@@ -755,6 +755,50 @@ def znaczniki_na_trasie(k, trasa):
     return out
 
 
+def postep_l2(n, k):
+    """Postep liczenia mapy L2 z przebieg.log: {'proc', 'etap', 'eta_s'} albo {'poz', 'etap'} w kolejce.
+    Etapy l2_mapa.sh: przygotowanie (twarze, l2.bag) 0-10 %, Point-LIO (odtwarza nagranie w czasie rzeczywistym,
+    trwa tyle co nagranie) 10-80 %, rzut 80-88 %, petle i rzut z petlami 88-96 %, podglad 3D 96-100 %."""
+    with BLOK:
+        st = W_L2.get(n); t0 = W_START_L2.get(n)
+    if st == 'czeka':
+        kol = []
+        for x in list(KOLEJKA_L2.queue):
+            if W_L2.get(x) == 'czeka' and x not in kol:
+                kol.append(x)
+        return {'poz': (kol.index(n) + 1) if n in kol else None, 'etap': 'w kolejce', 'proc': 0}
+    if st != 'liczy':
+        return None
+    wy = os.path.join(k, '_wynik', 'l2'); teraz = time.time()
+    try:
+        tekst = open(os.path.join(wy, 'przebieg.log'), errors='replace').read()[-20000:]
+    except OSError:
+        tekst = ''
+    m = re.findall(r'czas nagrania (\d+) s', tekst)
+    dl = float(m[-1]) if m else None
+    if dl is None:
+        try:
+            from datetime import datetime
+            i = info(k); dl = (datetime.fromisoformat(i['koniec']) - datetime.fromisoformat(i['start'])).total_seconds()
+        except (KeyError, ValueError):
+            dl = 120.0
+    bag = os.path.join(wy, 'l2.bag')
+    if 'podglad 3D' in tekst or '== wynik:' in tekst:
+        return {'proc': 97, 'etap': 'podgląd 3D', 'eta_s': 15}
+    if '== zamykanie petli' in tekst:
+        return {'proc': 90, 'etap': 'zamykanie pętli i rzut z pętlami', 'eta_s': 60}
+    if 'chmura:' in tekst and 'punktow' in tekst:
+        return {'proc': 82, 'etap': 'rzut 2D, pomieszczenia, otwory', 'eta_s': 90}
+    if '== odtwarzam' in tekst:
+        tp = os.path.getmtime(bag) if os.path.exists(bag) else (t0 or teraz)
+        el = max(0.0, teraz - tp); f = min(1.0, el / max(dl + 15, 1))
+        return {'proc': round(10 + 70 * f), 'etap': f'Point-LIO: {round(el)} z ok. {round(dl + 15)} s',
+                'eta_s': round(max(0.0, dl + 15 - el) + 120)}
+    if 'IMU' in tekst and 'pakietow' in tekst:
+        return {'proc': 7, 'etap': 'zapis l2.bag', 'eta_s': round(dl + 150)}
+    return {'proc': 2, 'etap': 'przygotowanie (zamazywanie twarzy, dekodowanie L2)', 'eta_s': round(dl + 180)}
+
+
 def stan_l2(n, k):
     wy = os.path.join(k, '_wynik', 'l2')
     with BLOK:
@@ -822,6 +866,7 @@ def stan_l2(n, k):
     return {'stan': st, 'pliki': pliki, 'wysokosci': wys, 'otwory': otw, 'pomieszczenia': pom, 'dostepne': bool(skrypt_l2()) and zrodlo_l2(k) != 'chmura', 'petle': petle, 'kontrola': kontrola,
             'wybor': wybor if (wybor == 'bez' or (petle and '_wynik/l2/petle/rzut.dxf' in petle['pliki'])) else 'bez',
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
+            'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k),
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
