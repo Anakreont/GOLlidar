@@ -50,4 +50,38 @@ for cmd, opis in ((3, 'wersja'), (6, 'odczyt konfiguracji')):
                       f'data {bytes(dane[32:40]).rstrip(bytes(1)).decode("ascii", "replace")}')
             if typ == P.TRYB and len(dane) >= 4:
                 print('      tryb pracy: %d' % struct.unpack_from('<I', dane))
+# Blok parametrow wewnetrznych (172 B, LidarParamData): biblioteka SDK ma ukryte sendRequestOfLidarParam() - wysyla
+# pakiet typu 2000 z poleceniem 3 (CMD_PARAM_GET), L2 odpowiada pakietem typu 2001. TYLKO ODCZYT, nic nie zapisujemy.
+print('--- parametry wewnetrzne (typ 2000, polecenie 3 = odczyt)')
+s.sendto(P.ramka(2000, struct.pack('<II', 3, 0)), adr)
+t0 = time.time(); blok = None
+while time.time() - t0 < 4:
+    try:
+        d, _ = s.recvfrom(65535)
+    except socket.timeout:
+        continue
+    for typ, dane in st.feed(d):
+        licz[typ] = licz.get(typ, 0) + 1
+        if typ in (P.CHMURA, P.IMU, P.SKAN2D):
+            continue
+        klucz = (typ, bytes(dane))
+        if klucz in widziane:
+            continue
+        widziane.add(klucz)
+        print(f'   typ {typ}, {len(dane)} B: {bytes(dane).hex(" ")}')
+        if typ == P.ACK and len(dane) >= 16:
+            print('      ACK: typ pakietu %d, polecenie %d, wartosc %d, status %d (1 = OK)' % struct.unpack_from('<4I', dane))
+        if typ == 2001:
+            blok = bytes(dane)
+if blok:
+    n = len(blok) // 4
+    u = struct.unpack_from(f'<{n}I', blok); f = struct.unpack_from(f'<{n}f', blok)
+    print(f'   blok parametrow {len(blok)} B - pola po 4 bajty (nr: liczba calkowita | zmiennoprzecinkowa):')
+    for i in range(n):
+        print(f'      {i:2d} (+{4 * i:3d}): {u[i]:>12d} | {f[i]:.6g}')
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'l2_parametry_%s.bin' % time.strftime('%Y%m%d_%H%M%S')), 'wb') as fh:
+        fh.write(blok)
+    print('   kopia bloku zapisana obok skan_web.py (l2_parametry_*.bin) - zachowaj ja')
+else:
+    print('   brak odpowiedzi typu 2001')
 print('pakiety wg typu:', licz)
