@@ -184,7 +184,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button>
-    <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button></div>
+    <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
    <div class="podp" id="l3info">Wybierz nagranie z L2.</div></div></section>
  </div>
@@ -893,7 +893,7 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  const zs=new Float32Array(n);for(let i=0;i<n;i++)zs[i]=P[3*i+2];const zz=Float32Array.from(zs).sort();
  L3.zlo=zz[Math.floor(n*.01)]||0;L3.zhi=zz[Math.floor(n*.99)]||1;L3.zmax=zz[n-1]||1;L3.ext=[mx[0]/100,mx[1]/100,mx[2]/100];
  l3Czysc();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
- L3.pkt=new T.Points(g,L3.mat);L3.sc.add(L3.pkt);L3.klucz=klucz;L3.n=n;
+ L3.pkt=new T.Points(g,L3.mat);L3.sc.add(L3.pkt);L3.klucz=klucz;L3.n=n;L3.kw=null;L3.kd=[];$('l3kd').innerHTML='';l3Kondygnacje(w,klucz);
  const sf=parseFloat((S.l2.wysokosci||{}).sufit_m);   // domyslnie ciecie 25 cm pod sufitem - widac wnetrze z gory
  $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();L3.rozm();l3Kamera('skos');await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1);
  const wys=(S.l2.wysokosci||{});inf.innerHTML=n.toLocaleString('pl')+' pkt (podgląd, siatka 3 cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
@@ -951,6 +951,17 @@ function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometr
  C.needsUpdate=true;
  $('l3skala').style.background=tr=='z'?'linear-gradient(to top,'+[0,.2,.4,.6,.8,1].map(t=>'rgb('+l3Paleta(t).map(v=>Math.round(v*255))+')').join(',')+')':'none';
  $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
+async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
+ try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,podl:k.podl,suf:k.suf}))}catch(e){return}
+ if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
+function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">kond. '+k.nr+'</button>')).join('')+'</span>'}
+function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
+ if(i==null){$('l3dol').value=0;$('l3gora').value=1000}
+ else{const k=L3.kd[i],nast=L3.kd[i+1];$('l3dol').value=sl(k.podl-0.15-o);
+  $('l3gora').value=nast?sl(nast.podl-0.08-o):(k.suf-o-0.25>0.5?sl(k.suf-o-0.25):1000)}
+ l3Ciecie();l3KdPrz();
+ if(i!=null){const k=L3.kd[i];L3.ctl.target.z=Math.max(0,(k.podl+Math.min(k.suf,k.podl+3))/2-o);L3.ctl.update()}}
 function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*zm,d=$('l3dol').value/1000*zm;
  L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=liczba(g,1)+' m';$('l3dv').textContent=liczba(d,1)+' m'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
