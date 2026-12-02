@@ -21,7 +21,9 @@ export ROS_MASTER_URI=http://localhost:11411 ROS_HOSTNAME=localhost
 PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; rm -f "$PCD"
 roscore -p 11411 > "$WY/roscore.log" 2>&1 & RC=$!
 sleep 4
-roslaunch point_lio_unilidar mapping_unilidar_l2.launch rviz:=false > "$WY/pointlio.log" 2>&1 & PL=$!
+# parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
+echo "== Point-LIO: ${L2_PL:-parametry domyslne}"
+roslaunch "$TU/point_lio_l2.launch" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
 sleep 4
 # zapis wyniku Point-LIO (trasa + skany w ukladzie mapy) do zamykania petli (l2_petle.py); kasowany po uzyciu
 RB=""
