@@ -710,6 +710,43 @@ def l2_wy(k, w=None):
     return os.path.join(k, '_wynik', 'l2', 'petle') if w == 'petle' else os.path.join(k, '_wynik', 'l2')
 
 
+def obroc_zapisane(wy, delta):
+    """Obrot calego rzutu zmieniony o delta st. (wokol 0,0): przekroje (a, b), reczne pomieszczenia (obrys, srodek,
+    seed, sciany [x0,y0,x1,y1]) obracane razem z planem, zeby po zapisie obrotu dalej lezaly na swoich miejscach."""
+    if not delta:
+        return
+    import math
+    c, s = math.cos(math.radians(delta)), math.sin(math.radians(delta))
+    R = lambda x, y: [round(c * x - s * y, 3), round(s * x + c * y, 3)]
+    def pkt(v):
+        return R(v[0], v[1]) if isinstance(v, list) and len(v) == 2 and all(isinstance(q, (int, float)) for q in v) else v
+    def chodz(o, klucz=None):
+        if isinstance(o, dict):
+            return {k: chodz(v, k) for k, v in o.items()}
+        if isinstance(o, list):
+            if klucz in ('a', 'b', 'srodek', 'seed'):
+                return pkt(o)
+            if klucz == 'obrys':
+                return [pkt(v) for v in o]
+            if klucz == 'sciany' and o and isinstance(o[0], list) and len(o[0]) == 4 and all(isinstance(q, (int, float)) for q in o[0]):
+                return [R(v[0], v[1]) + R(v[2], v[3]) for v in o]
+            return [chodz(v) for v in o]
+        return o
+    for n in ('przekroje.json', 'pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json'):
+        p = os.path.join(wy, n)
+        if os.path.isfile(p):
+            try:
+                d = json.load(open(p, encoding='utf-8'))
+                json.dump(chodz(d), open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+            except (OSError, ValueError):
+                pass
+    for n in ('chmura_xyz.npy', 'pom_dane.npz'):                      # pamiec podreczna w starym ukladzie
+        try:
+            os.remove(os.path.join(wy, n))
+        except OSError:
+            pass
+
+
 def l2_przelicz_rzut(n, k, w):
     """l2_rzut.py na gotowej chmurze (np. starsze wyniki bez plan.json albo po zmianie algorytmu rzutu)."""
     wy = l2_wy(k, w); tr = os.path.join(k, '_wynik', 'l2', 'trasa.csv'); zn = os.path.join(k, 'znaczniki.txt')
@@ -1292,6 +1329,7 @@ class H(BaseHTTPRequestHandler):
                 pr = os.path.join(wy_, 'kondygnacje_reczne.json')
                 d_ = json.load(open(pr, encoding='utf-8')) if os.path.exists(pr) else {}
                 if co == 'obrot':
+                    obroc_zapisane(wy_, ob - float(d_.get('obrot') or 0.0))
                     d_['obrot'] = round(ob, 3)
                 elif co == 'nazwa':
                     e_ = d_.get(kn) or {}; e_['nazwa'] = (q.get('nazwa') or '').strip()[:40]

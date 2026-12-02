@@ -590,6 +590,9 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
     return w
 
 
+OBROT_G = [0.0]   # obrot calego rzutu (st., wokol 0,0) - zapisywany w plan.json dla 3D i narzedzi (l2_ciecia.chmura)
+
+
 def zapisz_plan(wyj, wyniki, dxs, trasa=None):
     """plan.json dla interaktywnego planu w przegladarce (bez przesuniec dx - uklad chmury; dx podany osobno,
     zeby przekroje mozna bylo dorysowac do rzut.dxf w tym samym miejscu)."""
@@ -617,7 +620,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
             k = int(np.argmin([abs(z - q) if q is not None else 0 for q in zts])) if any(q is not None for q in zts) else 0
             tr.append([round(float(t), 2), round(float(x), 2), round(float(y), 2), round(float(z), 2), k])
     with open(os.path.join(wyj, 'plan.json'), 'w', encoding='utf-8') as f:
-        json.dump({'wersja': 1, 'kondygnacje': kd, 'trasa': tr}, f, ensure_ascii=False, separators=(',', ':'))
+        json.dump({'wersja': 1, 'obrot': OBROT_G[0], 'kondygnacje': kd, 'trasa': tr}, f, ensure_ascii=False, separators=(',', ':'))
 
 
 def main():
@@ -644,6 +647,7 @@ def main():
         except ValueError:
             RK = {}
     OBROT = float(RK.get('obrot') or 0.0)
+    OBROT_G[0] = OBROT
     if OBROT:                                                       # obrot calego rzutu wokol (0,0) - plan.json, DXF i trasa razem
         c_, s_ = np.cos(np.radians(OBROT)), np.sin(np.radians(OBROT)); Rm = np.array([[c_, -s_], [s_, c_]])
         P[:, :2] = P[:, :2] @ Rm.T

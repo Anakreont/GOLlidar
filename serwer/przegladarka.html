@@ -800,9 +800,9 @@ function p2ObAuto(){const k=p2K();if(!k)return;let H=new Array(90).fill(0);(k.sc
  let b=0;for(let i=0;i<90;i++)if(H[i]>H[b])b=i;let kat=b+0.5;const r=kat>45?90-kat:-kat;       // obrot sprowadzajacy sciany do osi
  const e=$('p2ob');e.value=((((+e.value||0)+r)+540)%360-180).toFixed(1);dymek('Proponowany obrót '+liczba(+e.value,1)+'° – kliknij „Zapisz obrót”')}
 function p2KZap(co){let u='api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&co='+co;
- if(co=='obrot'){if(!confirm('Obrót przelicza rzut (ok. 1 min). Ręczne poprawki pomieszczeń i przekroje narysowane przed obrotem trzeba będzie zrobić od nowa. Dalej?'))return;u+='&obrot='+encodeURIComponent($('p2ob').value)}
+ if(co=='obrot'){if(!confirm('Obrót przelicza rzut (ok. 1 min). Ręczne pomieszczenia i linie przekrojów obrócą się razem z rzutem, widok 3D też. Dalej?'))return;u+='&obrot='+encodeURIComponent($('p2ob').value)}
  else u+='&nazwa='+encodeURIComponent($('p2knaz').value);
- post(u,()=>{dymek('Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
+ post(u,()=>{dymek('Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;L3.klucz=null;L3.wyrK=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');
  post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&l2_wys='+g('p2kl2')+'&h='+g('p2kh'),()=>{dymek(usun?'Korekta usunięta – przeliczam rzut (ok. 1 min)':'Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.'));if(!(h>0))return;
@@ -972,11 +972,14 @@ function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometr
  $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
+  L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
   L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz}))}catch(e){return}
  l3Wyrownaj();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
-function l3Wyrownaj(){   // pietra obrocone w rzucie do kierunku scian parteru (l2_rzut: wyrownanie kondygnacji) - to samo w chmurze 3D
+function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
  if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;const A=L3.pkt.geometry.attributes.position,o=L3.o,c=L3.c;let zm=0;
+ const ob=(L3.obrot||0)*Math.PI/180;if(ob){const co=Math.cos(ob),so=Math.sin(ob);   // wokol (0,0) ukladu chmury; punkty sa wzgledem c
+  for(let j=0;j<A.count;j++){const x=A.getX(j)+c[0],y=A.getY(j)+c[1];A.setXY(j,x*co-y*so-c[0],x*so+y*co-c[1])}zm++}
  L3.kd.forEach((k,i)=>{if(!k.wyr||!k.wyr[0])return;const a=k.wyr[0]*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),px=k.wyr[1][0]-c[0],py=k.wyr[1][1]-c[1];
   const z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;
   for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;const x=A.getX(j)-px,y=A.getY(j)-py;A.setXY(j,x*ca-y*sa+px,x*sa+y*ca+py);zm++}});
@@ -999,7 +1002,8 @@ function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=
 async function l3Trasa(){if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}
  if(!L3.pkt||!$('l3tr').checked||$('l3wer').value!='bez'||!(S.l2.pliki||[]).includes('_wynik/l2/trasa.csv'))return;const n=S.n;
  let t;try{t=await (await fetch(plik('_wynik/l2/trasa.csv'))).text()}catch(e){return}if(!S||S.n!=n||!L3.pkt)return;
- const pts=[];t.split('\n').forEach((l,i)=>{const a=l.split(/[;,]/).map(Number);if(a.length>=4&&a.every(isFinite)&&i%3==0)pts.push(a[1]-L3.c[0],a[2]-L3.c[1],a[3]-L3.c[2])});
+ const ob=(L3.obrot||0)*Math.PI/180,co=Math.cos(ob),so=Math.sin(ob);   // trasa obrocona jak plan
+ const pts=[];t.split('\n').forEach((l,i)=>{const a=l.split(/[;,]/).map(Number);if(a.length>=4&&a.every(isFinite)&&i%3==0)pts.push(a[1]*co-a[2]*so-L3.c[0],a[1]*so+a[2]*co-L3.c[1],a[3]-L3.c[2])});
  if(pts.length<6)return;const g=new L3.T.BufferGeometry();g.setAttribute('position',new L3.T.BufferAttribute(new Float32Array(pts),3));
  L3.tr=new L3.T.Line(g,new L3.T.LineBasicMaterial({color:0xff3d7f}));L3.sc.add(L3.tr)}
 function l2Wybor(w){post('api/l2_wybor?n='+S.n+'&w='+w,()=>fetch('api/sesja?n='+S.n).then(r=>r.json()).then(d=>{S.l2=d.l2;l2();naglowek()}))}

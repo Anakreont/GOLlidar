@@ -21,13 +21,47 @@ sys.path.insert(0, os.path.join(TU, '..', 'mapa')); sys.path.insert(0, TU)
 
 
 def chmura(wy):
-    """chmura.pcd -> pamiec podreczna chmura.npy (float32), kolejne ciecia czytaja w ulamku sekundy."""
+    """chmura.pcd W UKLADZIE PLANU (plan.json): obrot calego rzutu, wyrownanie i poziomowanie kondygnacji - tak jak
+    w rzucie, wiec przekroje, ciecia i pomieszczenia licza sie po obrocie (2.12, Piotr: liczyly sie w starym ukladzie).
+    Pamiec podreczna chmura_xyz.npy (float32), wazna dopoki nowsza od chmury i plan.json."""
     pcd, npy = os.path.join(wy, 'chmura.pcd'), os.path.join(wy, 'chmura_xyz.npy')
-    if os.path.exists(npy) and os.path.getmtime(npy) >= os.path.getmtime(pcd):
+    pj = os.path.join(wy, 'plan.json')
+    zr = [x for x in (pcd, pj) if os.path.exists(x)]
+    if os.path.exists(npy) and all(os.path.getmtime(npy) >= os.path.getmtime(x) for x in zr):
         return np.load(npy)
     from l2_podglad3d import czytaj_pcd
-    P = czytaj_pcd(pcd); P = P[np.isfinite(P).all(1)].astype(np.float32)
+    P = czytaj_pcd(pcd); P = P[np.isfinite(P).all(1)]
+    if os.path.exists(pj):
+        PL = json.load(open(pj, encoding='utf-8'))
+        if 'obrot' not in PL:                     # plan.json sprzed 2.12 - obrot z korekt recznych
+            try:
+                PL['obrot'] = float(json.load(open(os.path.join(wy, 'kondygnacje_reczne.json'))).get('obrot') or 0)
+            except (OSError, ValueError):
+                pass
+        P = uklad_planu(P, PL)
+    P = P.astype(np.float32)
     np.save(npy, P)
+    return P
+
+
+def uklad_planu(P, PL):
+    """Chmura (uklad Point-LIO) -> uklad plan.json: obrot calego rzutu wokol (0,0), potem kondygnacje: obrot 'wyr'
+    wokol wejscia ze schodow i poziomowanie 'poz' (jak l2_rzut.main)."""
+    P = np.array(P, float)
+    ob = float(PL.get('obrot') or 0.0)
+    if ob:
+        c, s = np.cos(np.radians(ob)), np.sin(np.radians(ob))
+        P[:, :2] = P[:, :2] @ np.array([[c, -s], [s, c]]).T
+    KD = PL.get('kondygnacje', [])
+    for i, k in enumerate(KD):
+        z0 = k['podl'] - 0.15; z1 = KD[i + 1]['podl'] - 0.05 if i + 1 < len(KD) else np.inf
+        m = (P[:, 2] > z0) & (P[:, 2] < z1)
+        if k.get('wyr'):
+            d, c0 = k['wyr']; c0 = np.asarray(c0, float); c, s = np.cos(np.radians(d)), np.sin(np.radians(d))
+            P[m, :2] = (P[m, :2] - c0) @ np.array([[c, -s], [s, c]]).T + c0
+        if k.get('poz'):
+            a_, b_, x0, y0 = k['poz']
+            P[m, 2] -= a_ * (P[m, 0] - x0) + b_ * (P[m, 1] - y0)
     return P
 
 
