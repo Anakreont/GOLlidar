@@ -60,6 +60,7 @@ STAN = {
     "budynek": "", "kondygnacja": "",
     "grz": [],                 # grzejniki zapisane w biezacej sesji
     "okn": [],                 # okna i drzwi zewnetrzne zapisane w biezacej sesji
+    "l2_budz_do": 0.0, "l2_spi": False, "l2_chm_t": 0.0,   # usypianie L2 poza nagrywaniem (halas)
     "l2_prz": None, "l2_prz_t": 0.0,   # odchylenie od pionu z akcelerometru L2 (gdy brak BNO085)
     "kam_jpg": b"", "kam_jpg_t": 0.0, "kam_podglad_t": 0.0,   # podglad kamery na stronie
     "kam_foto": None,          # zlecenie zdjecia kamera plecaka (przycisk ZDJECIE)
@@ -147,6 +148,13 @@ def zapisz(strumien, dane, t=None):
 
 
 # ----------------------------------------------------------------------------- LiDAR
+def l2_ma_pracowac():
+    """L2 kreci sie tylko gdy jest potrzebny: nagrywanie, POMIAR albo podglad na zyczenie (przycisk). Poza tym
+    uspiony (STANDBY) - glowica stoi, cisza. --l2-usypiaj nie = zawsze pracuje."""
+    return (ARGS.l2_usypiaj == "nie" or STAN["nagrywa"] or STAN["pmr_faza"] == 1
+            or time.time() < STAN["l2_budz_do"])
+
+
 def tryb_l2():
     """Glownym czujnikiem jest Unitree L2: L2 wlaczony w opcjach i nie ma podlaczonego D500 (albo --l2 tak)."""
     return ARGS.l2 != "nie" and (ARGS.l2 == "tak" or not os.path.exists(ARGS.lidar))
@@ -287,6 +295,15 @@ def pomiar_pomieszczenia(nazwa):
         STAN.update(pmr_faza=1, pmr_skany=[], pmr_l2=[], pmr_wynik="", pmr_t=time.time())
 
     def licz():
+        if tryb_l2() and time.time() - STAN["l2_chm_t"] > 1:      # L2 uspiony: czekamy na rozruch (do 20 s)
+            STAN["komunikat"] = "L2 się rozkręca – stój nieruchomo"
+            t0 = time.time()
+            while time.time() - STAN["l2_chm_t"] > 0.5 and time.time() - t0 < 20:
+                time.sleep(0.2)
+            time.sleep(1.0)
+            with LOCK:
+                STAN["pmr_l2"] = []
+            STAN["komunikat"] = ""
         time.sleep(1.6 if tryb_l2() else 3.2)          # L2: 64 tys. pkt/s - 1,5 s wystarcza
         with LOCK:
             skany = STAN["pmr_skany"]; STAN["pmr_skany"] = []
@@ -1283,6 +1300,7 @@ def watek_l2():
             s.settimeout(0.5)
             ost_start, n_ch, n_imu, t_lic = 0.0, 0, 0, time.monotonic()
             ost_imu, ost_tryb = time.monotonic(), 0.0   # IMU wylaczone w trybie pracy L2 -> wlaczamy (ramka 107)
+            ost_usyp = 0.0
             try:
                 import numpy as np
             except ImportError:
@@ -1290,13 +1308,23 @@ def watek_l2():
             plaster, chmura3d, t_pl, n_pak = [], [], time.monotonic(), 0
             while not KONIEC.is_set():
                 teraz = time.monotonic()
-                if time.time() - STAN["ost"]["l2"] > 3 and teraz - ost_start > 5:
-                    try:                                     # L2 w uspieniu: polecenie startu pracy
-                        s.sendto(P.start_obrotu(), (ARGS.l2_ip, ARGS.l2_port))
+                praca = l2_ma_pracowac()
+                if praca:
+                    STAN["l2_spi"] = False
+                    if time.time() - STAN["l2_chm_t"] > 3 and teraz - ost_start > 5:
+                        try:                                 # L2 uspiony / po wlaczeniu: polecenie startu pracy
+                            s.sendto(P.start_obrotu(), (ARGS.l2_ip, ARGS.l2_port))
+                        except OSError:
+                            pass                             # brak trasy do L2 (kabel odlaczony) - probujemy dalej
+                        ost_start = teraz
+                elif teraz - ost_usyp > 3:
+                    try:                                     # poza nagrywaniem: STANDBY co 3 s (L2 odpowiada ACK,
+                        s.sendto(P.uspij(), (ARGS.l2_ip, ARGS.l2_port))   # wiec START widzi, ze L2 jest podlaczony)
+                        STAN["l2_spi"] = time.time() - STAN["ost"]["l2"] < 5
                     except OSError:
-                        pass                                 # brak trasy do L2 (kabel odlaczony) - probujemy dalej
-                    ost_start = teraz
-                if time.time() - STAN["ost"]["l2"] < 1 and teraz - ost_imu > 5 and teraz - ost_tryb > 30:
+                        pass
+                    ost_usyp, ost_start = teraz, 0.0
+                if praca and time.time() - STAN["l2_chm_t"] < 1 and teraz - ost_imu > 5 and teraz - ost_tryb > 30:
                     try:                                     # chmura jest, IMU brak: tryb 0 = 3D + IMU + Ethernet
                         s.sendto(P.tryb_pracy(0), (ARGS.l2_ip, ARGS.l2_port))
                         STAN["komunikat"] = "L2: brak IMU - wyslano wlaczenie IMU (tryb pracy 0)"
@@ -1314,6 +1342,8 @@ def watek_l2():
                         n_ch += typ == P.CHMURA; n_imu += typ == P.IMU
                         if typ == P.IMU:
                             ost_imu = teraz
+                        elif typ == P.CHMURA:
+                            STAN["l2_chm_t"] = time.time()
                         n_pak += 1
                         try:
                             if typ == P.CHMURA and np is not None and tryb_l2() and STAN["pmr_faza"] == 1 \
@@ -1698,7 +1728,7 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
  <div class="k"><small>Max przechył w sesji</small><b id="prz2">–</b><small id="wys2"></small></div></div>
 <div class="w"><div class="k" id="gpsk"><small>GPS</small><b id="gpss">–</b><small id="gps2"></small></div>
  <div class="k" id="shtk"><small>Temp. pomieszczenia / temp. LiDAR</small><b id="shts">–</b><small id="sht2"></small></div></div>
-<div class="w" id="u2" style="display:none"><div class="k"><small>Unitree L2 (3D)</small><b id="u2s">–</b></div></div>
+<div class="w" id="u2" style="display:none"><div class="k"><small>Unitree L2 (3D)</small><b id="u2s">–</b></div><button class="nb" id="u2b" style="display:none" onclick="cmd(this.dataset.c,wibr)">🔊 Obudź L2 – podgląd na 3 min</button></div>
 <div class="w" id="kam" style="display:none"><div class="k"><small>Kamera (kolor chmury)</small><b id="kams">–</b></div></div>
 <div class="w" id="l2" style="display:none"><div class="k"><small>Drugi LiDAR (pionowy)</small><b id="l2s">–</b></div>
  <button class="sz" onclick="if(confirm('Zamienić role LiDAR-ów? Podgląd w zakładce Skan ma pokazywać ten poziomy.'))cmd('zamien_lidary')">Zamień poziomy / pionowy</button></div>
@@ -1914,7 +1944,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
  $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='LiDAR: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
- $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl)kl($('u2s'),s.u2_ok?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s':'BRAK DANYCH',s.u2_ok&&s.u2_hz>100?'ok':'zle');
+ $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij L2 teraz':'🔊 Obudź L2 – podgląd na 3 min'}
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
  if(s.pitch===null&&s.l2_prz!=null){const m=s.l2_prz;kl($('prz'),m.toFixed(1)+'° L2',m>15?'zle':m>8?'uw':'ok')}else if(s.pitch===null){kl($('prz'),s.tryb_l2?'–':s.imu_wl?'BRAK':'wył.',s.imu_wl&&!s.tryb_l2?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
  $('prz2').textContent=s.max_przechyl.toFixed(1)+'°';
@@ -1992,6 +2022,8 @@ class Handler(BaseHTTPRequestHandler):
                 s["u2_ok"] = teraz - STAN["ost"]["l2"] < 1.5
                 s["u2_wl"] = ARGS.l2 != "nie" and (s["u2_ok"] or STAN["l2_pkt"] > 0 or ARGS.l2 == "tak")
                 s["u2_hz"], s["u2_imu"] = round(STAN["l2_hz"]), round(STAN["l2_imu_hz"])
+                s["u2_spi"] = bool(STAN["l2_spi"]) and not l2_ma_pracowac()
+                s["u2_budz"] = max(0, round(STAN["l2_budz_do"] - time.time()))
                 s["kam_wl"] = ARGS.kamera == "tak" or (ARGS.kamera == "auto" and (STAN["kam_ost"] > 0 or STAN["kam_blad"] not in ("", "brak python3-picamera2")))
                 s["kam_ok"] = time.time() - STAN["kam_ost"] < 3
                 s["kam_hz"], s["kam_n"], s["kam_blad"] = round(STAN["kam_hz"], 1), STAN["kam_n"], STAN["kam_blad"]
@@ -2075,6 +2107,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": ok} if ok else {"blad": "Nagrywanie już trwa"})
         elif u.path == "/stop":
             self._json({"ok": stop()})
+        elif u.path == "/l2budz":
+            STAN["l2_budz_do"] = 0.0 if q.get("spij", [""])[0] == "1" else time.time() + 180
+            self._json({"ok": True})
         elif u.path == "/znacznik":
             ok = znacznik(q.get("opis", [""])[0])
             self._json({"ok": ok} if ok else {"blad": "Znacznik działa tylko podczas nagrywania"})
@@ -2185,6 +2220,8 @@ def main():
                     help="Unitree L2 przez Ethernet: auto = nagrywa, gdy L2 przysyla dane w chwili START")
     ap.add_argument("--l2-ip", default="192.168.2.62", help="adres L2 (po zmianie z fabrycznego 192.168.1.62)")
     ap.add_argument("--l2-port", type=int, default=6101)
+    ap.add_argument("--l2-usypiaj", choices=["tak", "nie"], default="tak",
+                    help="L2 uspiony (glowica stoi, cicho) poza nagrywaniem i POMIAREM; nie = zawsze pracuje")
     ap.add_argument("--l2-wys", type=float, default=1.95, help="wysokosc L2 nad podloga [m], gdy POMIAR nie widzi podlogi (nadpisywana pomiarem)")
     ap.add_argument("--l2-plaster", type=float, default=0.25, help="podglad L2: punkty +- tyle metrow od wysokosci L2")
     ap.add_argument("--l2-host-port", type=int, default=6201, help="port na malinie, na ktory L2 wysyla dane")

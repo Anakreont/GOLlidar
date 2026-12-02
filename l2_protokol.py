@@ -31,6 +31,11 @@ def start_obrotu():
     return ramka(POLECENIE, struct.pack('<II', 2, 0))
 
 
+def uspij():
+    """Polecenie uzytkownika: STANDBY = 1 (glowica staje, L2 cichy; odpowiada ACK). Budzenie: start_obrotu()."""
+    return ramka(POLECENIE, struct.pack('<II', 2, 1))
+
+
 def tryb_pracy(tryb=0):
     """Ramka 107: tryb pracy (bity: 0 FOV szeroki, 1 tryb 2D, 2 IMU WYLACZONE, 3 UART zamiast Ethernetu,
     4 po wlaczeniu czekaj na start). 0 = 3D, IMU wlaczone, Ethernet, start po wlaczeniu zasilania.
