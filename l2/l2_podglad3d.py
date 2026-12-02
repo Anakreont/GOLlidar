@@ -57,7 +57,9 @@ def podglad(P, voxel=0.03, maks=700000, ziarno=1):
         _, i = np.unique(klucz, return_index=True)
         P = P[np.sort(i)]
     if len(P) > maks:
-        P = P[np.sort(np.random.default_rng(ziarno).choice(len(P), maks, replace=False))]
+        P = P[np.random.default_rng(ziarno).choice(len(P), maks, replace=False)]
+    else:                                  # kolejnosc losowa: przegladarka pokazuje pierwsze N punktow (suwak gestosci)
+        P = P[np.random.default_rng(ziarno).permutation(len(P))]
     o = P.min(0)
     return P, o
 

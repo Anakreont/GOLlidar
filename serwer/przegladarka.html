@@ -182,7 +182,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
     <select class="btn" id="l3kol" onchange="l3Kolory()"><option value="z">kolor: wysokość</option><option value="pas">kolor: pas pod sufitem</option><option value="szary">kolor: szary</option></select>
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
-    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label>
+    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">gęstość <input type="range" id="l3gest" min="5" max="100" value="100" oninput="l3Gest()"> <span id="l3gestw">100 %</span></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
@@ -900,7 +900,8 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();return}
  inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi lekki podgląd – do minuty)';
- let b;try{const r=await fetch('api/l2_chmura?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}b=await r.arrayBuffer()}
+ const gesty=matchMedia('(min-width:900px)').matches;   // komputer: gesty podglad (2 cm, do 2,5 mln pkt), telefon: lekki
+ let b;try{const r=await fetch('api/l2_chmura?n='+encodeURIComponent(S.n)+'&w='+w+(gesty?'&g=1':''));if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}b=await r.arrayBuffer()}
  catch(e){inf.textContent='Nie udało się wczytać chmury: '+e.message;return}
  if(!S||S.n+'|'+$('l3wer').value!=klucz)return;
  const dv=new DataView(b);if(String.fromCharCode(...new Uint8Array(b,0,4))!='L2P1'){inf.textContent='Zły format podglądu';return}
@@ -913,8 +914,8 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  l3Czysc();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
  L3.pkt=new T.Points(g,L3.mat);L3.sc.add(L3.pkt);L3.klucz=klucz;L3.n=n;L3.kw=null;L3.kd=[];$('l3kd').innerHTML='';l3Kondygnacje(w,klucz);
  const sf=parseFloat((S.l2.wysokosci||{}).sufit_m);   // domyslnie ciecie 25 cm pod sufitem - widac wnetrze z gory
- $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();L3.rozm();l3Kamera('skos');await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1);
- const wys=(S.l2.wysokosci||{});inf.innerHTML=n.toLocaleString('pl')+' pkt (podgląd, siatka 3 cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
+ $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();l3Gest();L3.rozm();l3Kamera('skos');await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1);
+ const wys=(S.l2.wysokosci||{});inf.innerHTML=n.toLocaleString('pl')+' pkt (podgląd, siatka '+(gesty?2:3)+' cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
   (Object.keys(wys).length?' · '+esc(Object.entries(wys).slice(0,3).map(([a,b])=>a+' '+b).join(' · ')):'')+' · lewy – obrót, prawy/dwa palce – przesuń, kółko – zoom';}
 // ---- 3D: pomiar dwoch punktow (cm), pomieszczenia jako podlogi, wskazanie pomieszczenia klikiem w podloge
 function l3Tryb(t){L3.tryb=L3.tryb==t?null:t;L3.A=null;$('l3mb').classList.toggle('gl',L3.tryb=='miara');$('l3pb').classList.toggle('gl',L3.tryb=='pom');
@@ -991,6 +992,7 @@ function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Ma
  if(i!=null){const k=L3.kd[i];L3.ctl.target.z=Math.max(0,(k.podl+Math.min(k.suf,k.podl+3))/2-o);L3.ctl.update()}}
 function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*zm,d=$('l3dol').value/1000*zm;
  L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=liczba(g,1)+' m';$('l3dv').textContent=liczba(d,1)+' m'}
+function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.round(L3.n*p/100)));$('l3gestw').textContent=p+' %'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);
  if(j=='gora')L3.cam.position.set(0,-0.001,R*1.15+e[2]);else L3.cam.position.set(-R*.55,-R*.85,R*.6+e[2]);L3.cam.lookAt(t);L3.ctl.update()}

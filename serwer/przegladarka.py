@@ -1061,12 +1061,14 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/l2_chmura':
             # lekka chmura do podgladu 3D w przegladarce (l2/l2_podglad3d.py), robiona przy pierwszym otwarciu i po przeliczeniu
             wy = os.path.join(k, '_wynik', 'l2', 'petle' if q.get('w') == 'petle' else '')
-            pcd, pod = os.path.join(wy, 'chmura.pcd'), os.path.join(wy, 'podglad3d.bin')
+            gesty = q.get('g') == '1'                                  # komputer: 2 cm, do 2,5 mln pkt (suwak gestosci)
+            pcd, pod = os.path.join(wy, 'chmura.pcd'), os.path.join(wy, 'podglad3d_gesty.bin' if gesty else 'podglad3d.bin')
             if not os.path.isfile(pcd):
                 return self._json({'blad': 'brak chmury - policz mape L2'}, 404)
             with PODGLAD3D:
                 if not os.path.isfile(pod) or os.path.getmtime(pod) < os.path.getmtime(pcd):
-                    r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), pcd, pod],
+                    r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), pcd, pod]
+                                       + (['--voxel', '0.02', '--max', '2500000'] if gesty else []),
                                        capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
                     if r.returncode != 0 or not os.path.isfile(pod):
                         return self._json({'blad': 'podglad 3D nieudany: ' + (r.stderr or r.stdout)[-400:]}, 500)

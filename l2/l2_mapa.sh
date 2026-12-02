@@ -54,7 +54,8 @@ if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.cs
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   echo "== zamykanie petli"
   # petle/trasa.csv = trasa po petlach i korekcie Z (dryf w pionie) - kondygnacje liczone z niej
-  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" && \
+  # gesta chmura z surowych skanow l2.bag (Point-LIO zapisuje tylko przerzedzone) - dla obu wersji mapy
+  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" --gesta-bez "$WY/chmura_gesta.pcd" && \
      TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
      python "$TU/l2_rzut.py" "$WY/petle/chmura.pcd" "$WY/petle" $TRP $ZN; then
     echo "== wynik z petlami: $WY/petle"
@@ -62,11 +63,21 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   else
     echo "zamykanie petli nieudane - zostaje mapa bez petli"; mkdir -p "$WY/petle"; echo "zamykanie petli nieudane - szczegoly w przebieg.log" > "$WY/petle/blad.txt"
   fi
+  if [ -s "$WY/chmura_gesta.pcd" ]; then               # mapa bez petli: gesta chmura zamiast scans.pcd -> rzut jeszcze raz
+    echo "== mapa bez petli z gesta chmura"
+    mv -f "$WY/chmura_gesta.pcd" "$WY/chmura.pcd"
+    python "$TU/l2_rzut.py" "$WY/chmura.pcd" "$WY" $TR $ZN || echo "rzut z gesta chmura nieudany"
+    if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.csv" "$WY" --log "$WY/pointlio.log" || true; fi
+  fi
   if [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$WY/pointlio_wynik.bag"; fi
 fi
 # rosbag zrobiony z l2.bin jest tak duzy jak nagranie i da sie go odtworzyc w kazdej chwili - kasujemy (miejsce na dysku)
 if [ "$BAG_TYMCZ" = 1 ] && [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$BAG"; fi
 # lekki podglad chmury do strony (zakladka L2 -> Chmura 3D); przegladarka zrobi go sama, gdy go nie ma
-python "$TU/l2_podglad3d.py" "$WY/chmura.pcd" "$WY/podglad3d.bin" || echo "podglad 3D nieudany"
-[ -f "$WY/petle/chmura.pcd" ] && { python "$TU/l2_podglad3d.py" "$WY/petle/chmura.pcd" "$WY/petle/podglad3d.bin" || echo "podglad 3D (petle) nieudany"; }
+# + gesty podglad na komputer (2 cm, do 2,5 mln pkt, ok. 15 MB)
+for D in "$WY" "$WY/petle"; do
+  [ -f "$D/chmura.pcd" ] || continue
+  python "$TU/l2_podglad3d.py" "$D/chmura.pcd" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
+  python "$TU/l2_podglad3d.py" "$D/chmura.pcd" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 2500000 || echo "gesty podglad 3D nieudany ($D)"
+done
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"

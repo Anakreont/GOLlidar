@@ -392,6 +392,67 @@ def korekta_z(poz, czasy, log=print, okno_wygl=20.0, v_schody=0.08, min_schody=0
     return wyn, raport
 
 
+# ---------------------------------------------------------------------------------------------- gesta chmura z surowych skanow
+def log_so3(R):
+    c = max(-1.0, min(1.0, (np.trace(R) - 1) / 2)); th = math.acos(c)
+    if th < 1e-9:
+        return np.zeros(3)
+    return th / (2 * math.sin(th)) * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+
+
+def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667)):
+    """Point-LIO zapisuje tylko przerzedzone skany (filter_size_surf 0,4 m -> ok. 240 pkt na skan, 1,6 mln na 10 min),
+    stad rzadki podglad 3D (Piotr 2.12). Tu: WSZYSTKIE punkty z surowych chmur l2.bag ustawione pozycjami z Point-LIO
+    (po petlach i korektach), pozycja interpolowana w czasie punktu (4 kawalki na chmure, obrot przez log/exp SO3),
+    woksel 2 cm. zestawy: {nazwa: lista pozycji 4x4 skanow (czasy = koniec skanu)} - jedna lektura bagu na kilka map."""
+    from rosbags.highlevel import AnyReader
+    from rosbags.typesys import Stores, get_typestore
+    from pathlib import Path
+    ext = np.asarray(ext_T)
+    dane = {k: [] for k in zestawy}; kl = {k: set() for k in zestawy}
+    wynik = {k: [] for k in zestawy}
+    kl_rot = {k: [(R[:3, :3], R[:3, 3]) for R in v] for k, v in zestawy.items()}
+    n_ch = n_pkt = 0
+    def zrzut(k):
+        if dane[k]:
+            P = woksel(np.vstack(dane[k]), wok); wynik[k].append(P); dane[k] = []
+    with AnyReader([Path(bag_l2)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
+        con = [c for c in r.connections if c.msgtype.endswith('PointCloud2')]
+        for c, t, raw in r.messages(connections=con):
+            m = r.deserialize(raw, c.msgtype)
+            st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+            pola = {f.name: f.offset for f in m.fields}
+            A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
+            P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
+            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0] if 'time' in pola else 0.0)
+            d = np.linalg.norm(P, axis=1)
+            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg)
+            P, tp = P[ok] + ext, tp[ok]
+            if len(P) == 0 or tp.max() < czasy[0] - 0.2 or tp.min() > czasy[-1] + 0.2:
+                continue
+            n_ch += 1; n_pkt += len(P)
+            gr = np.minimum(3, ((tp - tp.min()) / max(1e-6, np.ptp(tp)) * 4).astype(int))
+            for g in range(4):
+                mg = gr == g
+                if not mg.any():
+                    continue
+                tg = float(np.clip(tp[mg].mean(), czasy[0], czasy[-1]))
+                j = int(np.clip(np.searchsorted(czasy, tg), 1, len(czasy) - 1)); a = (tg - czasy[j - 1]) / max(1e-6, czasy[j] - czasy[j - 1])
+                for k in zestawy:
+                    (R0, t0), (R1, t1) = kl_rot[k][j - 1], kl_rot[k][j]
+                    R = R0 @ exp_so3(a * log_so3(R0.T @ R1)); tt = t0 + a * (t1 - t0)
+                    dane[k].append(P[mg] @ R.T + tt)
+            if n_ch % 400 == 0:
+                for k in zestawy:
+                    zrzut(k)
+    out = {}
+    for k in zestawy:
+        zrzut(k)
+        out[k] = woksel(np.vstack(wynik[k]), wok) if wynik[k] else np.zeros((0, 3))
+    log(f"gesta chmura: {n_ch} surowych chmur, {n_pkt} punktow -> " + ', '.join(f'{k} {len(v)} pkt' for k, v in out.items()))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- wejscie / wyjscie
 def czytaj_bag(sciezka):
     """Pozycje i skany z rosbaga Point-LIO. Skany w ukladzie mapy przeliczane do ukladu czujnika."""
@@ -458,6 +519,8 @@ def rysuj_trase(sciezka, poz, nowe, raport):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('bag'); ap.add_argument('wyjscie')
+    ap.add_argument('--surowe', help='l2.bag (surowe chmury L2) -> gesta chmura zamiast przerzedzonych skanow Point-LIO')
+    ap.add_argument('--gesta-bez', help='zapisz tez gesta chmure z pozycjami Point-LIO bez poprawek (mapa bez petli)')
     a = ap.parse_args()
     os.makedirs(a.wyjscie, exist_ok=True)
     poz, skany, czasy, temat = czytaj_bag(a.bag)
@@ -474,7 +537,21 @@ def main():
         for t, T in zip(czasy, nowe):
             f.write(f'{t:.3f};{T[0, 3]:.3f};{T[1, 3]:.3f};{T[2, 3]:.3f}\n')
     rysuj_trase(os.path.join(a.wyjscie, 'trasa.png'), poz, nowe, raport)
-    mapa = woksel(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]), 0.02)
+    mapa = None
+    if a.surowe and os.path.isfile(a.surowe) and os.environ.get('L2_GESTA', '1') != '0':
+        try:
+            zest = {'petle': nowe}
+            if a.gesta_bez:
+                zest['bez'] = poz
+            G = gesta_chmura(a.surowe, zest, czasy)
+            if len(G['petle']) > 1000:
+                mapa = G['petle']; raport['gesta_chmura'] = True
+            if a.gesta_bez and len(G.get('bez', [])) > 1000:
+                zapisz_pcd(a.gesta_bez, G['bez'])
+        except Exception as e:
+            print(f'gesta chmura nieudana ({e}) - zostaja skany Point-LIO')
+    if mapa is None:
+        mapa = woksel(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]), 0.02)
     zapisz_pcd(os.path.join(a.wyjscie, 'chmura.pcd'), mapa)
     with open(os.path.join(a.wyjscie, 'petle.json'), 'w', encoding='utf-8') as f:
         json.dump({k: v for k, v in raport.items() if not k.startswith('_')}, f, ensure_ascii=False, indent=1)
