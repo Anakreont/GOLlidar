@@ -908,24 +908,51 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();return}
  if(L3.klucz!=klucz){l3Czysc();L3.ren&&L3.ren.render(L3.sc,L3.cam)}   // inne nagranie: stara chmura znika od razu
- inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi lekki podgląd – do minuty)';
+ inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi podgląd – do minuty)';
  const gesty=matchMedia('(min-width:900px)').matches;   // komputer: gesty podglad (2 cm, do 2,5 mln pkt), telefon: lekki
- let b;try{const r=await fetch('api/l2_chmura?n='+encodeURIComponent(S.n)+'&w='+w+(gesty?'&g=1':''));if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}b=await r.arrayBuffer()}
+ // wczytywanie strumieniowe: punkty sa w losowej kolejnosci, wiec kazdy poczatek pliku to rownomierna probka calej chmury -
+ // po ~150 tys. pkt chmura juz sie pokazuje i da sie ja obracac, reszta dochodzi w tle az do 100 %
+ const ok=()=>S&&S.n+'|'+$('l3wer').value==klucz;
+ let r;try{r=await fetch('api/l2_chmura?n='+encodeURIComponent(S.n)+'&w='+w+(gesty?'&g=1':''));if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}}
  catch(e){inf.textContent='Nie udało się wczytać chmury: '+e.message;return}
- if(!S||S.n+'|'+$('l3wer').value!=klucz)return;
- const dv=new DataView(b);if(String.fromCharCode(...new Uint8Array(b,0,4))!='L2P1'){inf.textContent='Zły format podglądu';return}
- const n=dv.getUint32(4,true),o=[dv.getFloat32(8,true),dv.getFloat32(12,true),dv.getFloat32(16,true)],Q=new Uint16Array(b,20,n*3);
- let mx=[0,0,0];for(let i=0;i<n*3;i++){const v=Q[i];if(v>mx[i%3])mx[i%3]=v}
- const c=[o[0]+mx[0]/200,o[1]+mx[1]/200,o[2]];L3.c=c;L3.o=o;            // srodek w XY, podstawa w Z (z=0 to najnizszy punkt)
- const P=new Float32Array(n*3);for(let i=0;i<n;i++){P[3*i]=Q[3*i]/100+o[0]-c[0];P[3*i+1]=Q[3*i+1]/100+o[1]-c[1];P[3*i+2]=Q[3*i+2]/100}
- const zs=new Float32Array(n);for(let i=0;i<n;i++)zs[i]=P[3*i+2];const zz=Float32Array.from(zs).sort();
- L3.zlo=zz[Math.floor(n*.01)]||0;L3.zhi=zz[Math.floor(n*.99)]||1;L3.zmax=zz[n-1]||1;L3.ext=[mx[0]/100,mx[1]/100,mx[2]/100];
- l3Czysc();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
- L3.pkt=new T.Points(g,L3.mat);L3.sc.add(L3.pkt);L3.klucz=klucz;L3.n=n;L3.kw=null;L3.kd=[];$('l3kd').innerHTML='';l3Kondygnacje(w,klucz);
- const sf=parseFloat((S.l2.wysokosci||{}).sufit_m);   // domyslnie ciecie 25 cm pod sufitem - widac wnetrze z gory
- $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();l3Gest();L3.rozm();l3Kamera('skos');await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1);
- const wys=(S.l2.wysokosci||{});inf.innerHTML=n.toLocaleString('pl')+' pkt (podgląd, siatka '+(gesty?2:3)+' cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
-  (Object.keys(wys).length?' · '+esc(Object.entries(wys).slice(0,3).map(([a,b])=>a+' '+b).join(' · ')):'')+' · lewy – obrót, prawy/dwa palce – przesuń, kółko – zoom';}
+ if(!ok()){try{r.body.cancel()}catch(_){}return}
+ const mxH=(r.headers.get('X-L2-Max')||'').split(',').map(Number),rd=r.body.getReader();
+ let hd=new Uint8Array(20),hl=0,buf=null,got=0,n=0,o=null,c=null,P=null,ile=0,pokazane=false,tOst=0,koniec=false;
+ const przelicz=()=>{const m=Math.min(n,Math.floor(got/6));if(m<=ile)return;const Q=new Uint16Array(buf.buffer,0,m*3),dx=o[0]-c[0],dy=o[1]-c[1];
+  for(let i=ile;i<m;i++){P[3*i]=Q[3*i]/100+dx;P[3*i+1]=Q[3*i+1]/100+dy;P[3*i+2]=Q[3*i+2]/100}
+  const a=ile;ile=m;L3.zal=m;if(!pokazane)return;
+  if(L3.wyrK==L3.klucz)l3Przeksztalc(a,m);l3Kolory(a,m);const g=L3.pkt.geometry;g.attributes.position.needsUpdate=true;g.boundingSphere=null;g.boundingBox=null;l3Gest()};
+ const pokaz=()=>{   // pierwszy widok z poczatku pliku
+  let mx=mxH.length==3&&mxH.every(isFinite)?mxH:null;
+  if(!mx){mx=[0,0,0];const Q=new Uint16Array(buf.buffer,0,Math.floor(got/6)*3);for(let i=0;i<Q.length;i++){const v=Q[i];if(v>mx[i%3])mx[i%3]=v}}
+  c=[o[0]+mx[0]/200,o[1]+mx[1]/200,o[2]];L3.c=c;L3.o=o;L3.zmax=mx[2]/100||1;L3.ext=[mx[0]/100,mx[1]/100,mx[2]/100];   // srodek w XY, podstawa w Z (z=0 to najnizszy punkt)
+  P=new Float32Array(n*3);przelicz();l3Zakres(P,ile);
+  l3Czysc();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
+  L3.pkt=new T.Points(g,L3.mat);L3.pkt.frustumCulled=false;L3.sc.add(L3.pkt);L3.klucz=klucz;L3.n=n;L3.zal=ile;pokazane=true;L3.kw=null;L3.kd=[];$('l3kd').innerHTML='';l3Kondygnacje(w,klucz);
+  const sf=parseFloat((S.l2.wysokosci||{}).sufit_m);   // domyslnie ciecie 25 cm pod sufitem - widac wnetrze z gory
+  $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();l3Gest();L3.rozm();l3Kamera('skos');
+  (async()=>{await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1)})()};
+ const opis=()=>{const wys=(S.l2.wysokosci||{});inf.innerHTML=(koniec?n.toLocaleString('pl')+' pkt':'wczytuję '+Math.round(ile/n*100)+' % ('+ile.toLocaleString('pl')+' z '+n.toLocaleString('pl')+' pkt)')+' (podgląd, siatka '+(gesty?2:3)+' cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
+  (Object.keys(wys).length?' · '+esc(Object.entries(wys).slice(0,3).map(([a,b])=>a+' '+b).join(' · ')):'')+' · lewy – obrót, prawy/dwa palce – przesuń, kółko – zoom'};
+ try{for(;;){const {done,value}=await rd.read();
+  if(!ok()||(pokazane&&L3.klucz!=klucz)){try{rd.cancel()}catch(_){}return}
+  if(done)break;let v=value;
+  if(hl<20){const k=Math.min(20-hl,v.length);hd.set(v.subarray(0,k),hl);hl+=k;v=v.subarray(k);
+   if(hl==20){const dv=new DataView(hd.buffer);if(String.fromCharCode(...hd.subarray(0,4))!='L2P1'){inf.textContent='Zły format podglądu';try{rd.cancel()}catch(_){}return}
+    n=dv.getUint32(4,true);o=[dv.getFloat32(8,true),dv.getFloat32(12,true),dv.getFloat32(16,true)];buf=new Uint8Array(n*6)}}
+  if(!buf||!v.length)continue;const k=Math.min(v.length,buf.length-got);buf.set(v.subarray(0,k),got);got+=k;
+  const t=performance.now();
+  if(!pokazane){if(got/6>=Math.min(n,150000)){pokaz();opis();tOst=t}}
+  else if(t-tOst>300){przelicz();opis();tOst=t}}}
+ catch(e){if(!pokazane){inf.textContent='Nie udało się wczytać chmury: '+e.message;return}}
+ if(!buf||!n){inf.textContent='Pusta chmura';return}
+ if(!pokazane)pokaz();przelicz();koniec=true;if(ile<n){n=ile;L3.n=ile;l3Gest()}   // ucieta transmisja: pokaz to, co doszlo
+ l3Zakres();l3Kolory();opis()}
+function l3Zakres(P,m){   // 1 i 99 percentyl wysokosci (kolory) z histogramu - bez sortowania milionow punktow
+ if(!P){P=L3.pkt?L3.pkt.geometry.attributes.position.array:null;m=L3.zal||0}
+ const zm=L3.zmax||1,B=2000,h=new Uint32Array(B);if(!P||!m){L3.zlo=0;L3.zhi=zm;return}
+ for(let i=0;i<m;i++){const b=Math.min(B-1,Math.max(0,Math.floor(P[3*i+2]/zm*B)));h[b]++}
+ const q=f=>{let s=0;const cel=m*f;for(let b=0;b<B;b++){s+=h[b];if(s>=cel)return (b+.5)/B*zm}return zm};L3.zlo=q(.01);L3.zhi=q(.99)}
 // ---- 3D: pomiar dwoch punktow (cm), pomieszczenia jako podlogi, wskazanie pomieszczenia klikiem w podloge
 function l3Tryb(t){L3.tryb=L3.tryb==t?null:t;L3.A=null;$('l3mb').classList.toggle('gl',L3.tryb=='miara');$('l3pb').classList.toggle('gl',L3.tryb=='pom');
  L3.ren.domElement.style.cursor=L3.tryb?'crosshair':'';$('l3info').textContent=L3.tryb=='miara'?'📏 kliknij pierwszy punkt chmury (Esc – anuluj)':L3.tryb=='pom'?'⌖ kliknij w podłogę pomieszczenia':'lewy – obrót, prawy/dwa palce – przesuń, kółko – zoom'}
@@ -967,11 +994,11 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
    const s_=p.srodek||p.seed;if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
-function l3Czysc(){if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}L3.klucz=null}
+function l3Czysc(){if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
-function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
- for(let i=0;i<L3.n;i++){const z=P[3*i+2];let k;
+function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
+ for(let i=a;i<b;i++){const z=P[3*i+2];let k;
   if(tr=='szary'){const v=.55+.4*((z-lo)/(hi-lo));k=[v,v,v]}
   else if(tr=='pas'){const d=hi-z;k=d<0.6&&d>0.05?[.98,.45,.1]:[.55,.6,.68]}      // pas tuz pod sufitem - z niego liczone sciany rzutu
   else k=l3Paleta((z-lo)/(hi-lo));
@@ -986,15 +1013,17 @@ async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z
  l3Wyrownaj();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
- if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;const A=L3.pkt.geometry.attributes.position,o=L3.o,c=L3.c;let zm=0;
+ if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;if(l3Przeksztalc(0,L3.zal==null?L3.n:L3.zal))L3.pkt.geometry.computeBoundingSphere()}
+function l3Przeksztalc(a0,a1){   // punkty [a0,a1) - przy wczytywaniu strumieniowym takze dla punktow, ktore doszly pozniej
+ const A=L3.pkt.geometry.attributes.position,o=L3.o,c=L3.c;let zm=0;
  const ob=(L3.obrot||0)*Math.PI/180;if(ob){const co=Math.cos(ob),so=Math.sin(ob);   // wokol (0,0) ukladu chmury; punkty sa wzgledem c
-  for(let j=0;j<A.count;j++){const x=A.getX(j)+c[0],y=A.getY(j)+c[1];A.setXY(j,x*co-y*so-c[0],x*so+y*co-c[1])}zm++}
+  for(let j=a0;j<a1;j++){const x=A.getX(j)+c[0],y=A.getY(j)+c[1];A.setXY(j,x*co-y*so-c[0],x*so+y*co-c[1])}zm++}
  L3.kd.forEach((k,i)=>{if(!k.wyr||!k.wyr[0])return;const a=k.wyr[0]*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),px=k.wyr[1][0]-c[0],py=k.wyr[1][1]-c[1];
   const z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;
-  for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;const x=A.getX(j)-px,y=A.getY(j)-py;A.setXY(j,x*ca-y*sa+px,x*sa+y*ca+py);zm++}});
+  for(let j=a0;j<a1;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;const x=A.getX(j)-px,y=A.getY(j)-py;A.setXY(j,x*ca-y*sa+px,x*sa+y*ca+py);zm++}});
  L3.kd.forEach((k,i)=>{if(!k.poz)return;const[a,b,x0,y0]=k.poz,z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;   // poziomowanie
-  for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;A.setZ(j,z-(a*(A.getX(j)+c[0]-x0)+b*(A.getY(j)+c[1]-y0)));zm++}});
- if(zm){A.needsUpdate=true;L3.pkt.geometry.computeBoundingSphere()}}
+  for(let j=a0;j<a1;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;A.setZ(j,z-(a*(A.getX(j)+c[0]-x0)+b*(A.getY(j)+c[1]-y0)));zm++}});
+ if(zm)A.needsUpdate=true;return zm}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
 function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
  if(i==null){$('l3dol').value=0;$('l3gora').value=1000}
@@ -1004,7 +1033,7 @@ function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Ma
  if(i!=null){const k=L3.kd[i];L3.ctl.target.z=Math.max(0,(k.podl+Math.min(k.suf,k.podl+3))/2-o);L3.ctl.update()}}
 function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*zm,d=$('l3dol').value/1000*zm;
  L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=liczba(g,1)+' m';$('l3dv').textContent=liczba(d,1)+' m'}
-function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.round(L3.n*p/100)));$('l3gestw').textContent=p+' %'}
+function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.min(L3.zal==null?L3.n:L3.zal,Math.round(L3.n*p/100))));$('l3gestw').textContent=p+' %'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);
  if(j=='gora')L3.cam.position.set(0,-0.001,R*1.15+e[2]);else L3.cam.position.set(-R*.55,-R*.85,R*.6+e[2]);L3.cam.lookAt(t);L3.ctl.update()}

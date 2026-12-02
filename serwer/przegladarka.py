@@ -8,7 +8,7 @@ Mapy licza sie same w tle po zakonczeniu sesji (mapa/przetworz.py), mozna tez wy
 Uruchomienie:  python3 przegladarka.py [--port 8150] [--katalog ~/skany-lidar]
 Odpowiada tylko klientom z adresow prywatnych (siec domowa, localhost).
 """
-import argparse, hashlib, hmac, ipaddress, json, os, queue, re, shutil, subprocess, sys, threading, time, types
+import array, argparse, hashlib, hmac, ipaddress, json, os, queue, re, shutil, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -660,6 +660,7 @@ def licz_nakladke(n, k):
 L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.ply|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
+ZAKRES3D = {}
 PODGLAD3D = threading.Lock()   # jedno przerzedzanie chmury naraz (pamiec)
 W_L2 = {}                      # sesja -> 'czeka' | 'liczy' (mapa 3D z Unitree L2: l2.bin -> rosbag -> Point-LIO -> rzut)
 W_START_L2 = {}
@@ -1111,9 +1112,25 @@ class H(BaseHTTPRequestHandler):
                                        capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
                     if r.returncode != 0 or not os.path.isfile(pod):
                         return self._json({'blad': 'podglad 3D nieudany: ' + (r.stderr or r.stdout)[-400:]}, 500)
+            # przegladarka trzyma plik w pamieci podrecznej: ponowne otwarcie tego samego nagrania = 304 bez przesylania (ETag)
+            st = os.stat(pod); etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size)
+            if self.headers.get('If-None-Match') == etag:
+                self.send_response(304); self.send_header('ETag', etag); self.send_header('Cache-Control', 'no-cache')
+                self.end_headers(); return
             with open(pod, 'rb') as fh:
                 dane = fh.read()
-            return self._wyslij(200, 'application/octet-stream', dane, [('Cache-Control', 'no-cache')])
+            # zakres x, y, z (cm) w naglowku - strona wczytuje chmure strumieniowo i od pierwszych punktow zna srodek i wysokosc
+            if (pod, etag) not in ZAKRES3D:
+                q = array.array('H'); q.frombytes(dane[20:20 + (len(dane) - 20) // 6 * 6])
+                ZAKRES3D.clear(); ZAKRES3D[(pod, etag)] = ','.join(str(max(q[i::3], default=0)) for i in range(3))
+            self.send_response(200)
+            for a, b in (('Content-Type', 'application/octet-stream'), ('Content-Length', str(len(dane))), ('Cache-Control', 'no-cache'),
+                         ('ETag', etag), ('X-L2-Max', ZAKRES3D[(pod, etag)])):
+                self.send_header(a, b)
+            self.end_headers()
+            for i in range(0, len(dane), 1 << 20):              # po 1 MB - strona pokazuje chmure zanim dojdzie calosc
+                self.wfile.write(dane[i:i + (1 << 20)])
+            return
         if u.path == '/plik':
             f = q.get('f', '')
             if not k or not PLIK_RE.match(f):
