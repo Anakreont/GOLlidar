@@ -114,6 +114,56 @@ def sciany(k):
     return np.asarray(k.get('sciany_pkt') or [], float).reshape(-1, 2)
 
 
+def sciany_pas(P, z0, z1, kom=0.04, min_war=3):
+    """Komorki 4 cm z pionowa struktura w pasie wysokosci [z0, z1] (>= min_war zajetych warstw 10 cm) -> srodki."""
+    Q = P[(P[:, 2] > z0) & (P[:, 2] < z1)]
+    if len(Q) < 100:
+        return np.zeros((0, 2))
+    ij = np.floor(Q[:, :2] / kom).astype(np.int64); w = np.floor((Q[:, 2] - z0) / 0.10).astype(np.int64)
+    u = np.unique(np.c_[ij, w], axis=0)
+    c, n = np.unique(u[:, :2], axis=0, return_counts=True)
+    return (c[n >= min(min_war, max(1, int((z1 - z0) / 0.1) - 1))] + 0.5) * kom
+
+
+def stos_kondygnacji(wy, K):
+    """Pietro na parterze z chmury 3D: sciany parteru 0,3 m nad podloga do 0,15 m pod sufitem i dolny pas pietra
+    0,15-0,8 m (scianki kolankowe, szczyty, sciany nosne - stoja na scianach parteru). Obrys zewnetrzny obu ->
+    ICP pietro -> parter. Wynik z wyrownaniem z rzutu (wyr) i bez niego."""
+    sys.path.insert(0, TU)
+    from l2_rzut import czytaj_pcd
+    p = os.path.join(wy, 'chmura.pcd')
+    if not os.path.isfile(p) or len(K) < 2:
+        return None
+    P = czytaj_pcd(p); P = P[np.isfinite(P).all(1)]
+    try:
+        ob = float((json.load(open(os.path.join(wy, 'kondygnacje_reczne.json'))) or {}).get('obrot') or 0)
+    except (OSError, ValueError):
+        ob = 0.0
+    if ob:
+        P[:, :2] = P[:, :2] @ rot(math.radians(ob)).T
+    k0, k1 = K[0], K[1]
+    A = sciany_pas(P, k0['podl'] + 0.3, k0['suf'] - 0.15)
+    B = sciany_pas(P, k1['podl'] + 0.15, k1['podl'] + 0.8, min_war=3)
+    wyn = {'punktow_parter': len(A), 'punktow_pietro': len(B)}
+    if len(A) < 100 or len(B) < 100:
+        return wyn
+    E0 = zewnetrzne(A)
+    for nazwa, wyr in (('bez_wyrownania', None), ('z_wyrownaniem', k1.get('wyr'))):
+        Bw = B.copy()
+        if wyr:
+            d, c0 = wyr; c0 = np.asarray(c0)
+            Bw = (Bw - c0) @ rot(math.radians(d)).T + c0
+        E1 = zewnetrzne(Bw)
+        d0, _ = cKDTree(E0).query(E1)
+        R, t, med, udz = icp2d(E1, E0)
+        c = E1.mean(0); przes = (c @ R.T + t) - c
+        wyn[nazwa] = {'zgodnych_12cm_przed_proc': round(float(np.mean(d0 < 0.12)) * 100, 1),
+                      'potrzebny_obrot_st': round(math.degrees(math.atan2(R[1, 0], R[0, 0])), 2),
+                      'potrzebne_przesuniecie_cm': round(float(np.linalg.norm(przes)) * 100, 1),
+                      'zgodnych_12cm_po_proc': round(udz * 100, 1), 'mediana_po_cm': None if med is None else round(med * 100, 2)}
+    return wyn
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('katalog'); ap.add_argument('wzorzec'); ap.add_argument('sesje', nargs='+')
@@ -163,18 +213,12 @@ def main():
                     kr['podloga_fala_cm'] = f_.get('falowanie_cm'); kr['podloga_grubosc_cm'] = f_.get('grubosc_mad_cm')
                     kr['podloga_nachylenie_st'] = f_.get('nachylenie_st'); kr['sciany_p50_cm'] = s_.get('grubosc_p50_cm')
                 r['kondygnacje'].append(kr)
-            # kondygnacje na sobie: sciany zewnetrzne pietra -> parteru (te same sciany szczytowe/zewnetrzne budynku)
+            # kondygnacje na sobie (chmura 3D: sciany parteru vs dolny pas pietra)
             if len(K) >= 2:
-                W0, W1 = sciany(K[0]), sciany(K[1])
-                E0, E1 = zewnetrzne(W0), zewnetrzne(W1)
-                if len(E0) > 50 and len(E1) > 50:
-                    R, t, med, udz = icp2d(E1, E0)
-                    c = E1.mean(0); przes = (c @ R.T + t) - c
-                    r['pietro_vs_parter'] = {'obrot_st': round(math.degrees(math.atan2(R[1, 0], R[0, 0])), 2),
-                                             'przesuniecie_cm': [round(przes[0] * 100, 1), round(przes[1] * 100, 1)],
-                                             'przesuniecie_razem_cm': round(float(np.linalg.norm(przes)) * 100, 1),
-                                             'mediana_po_dopasowaniu_cm': None if med is None else round(med * 100, 2),
-                                             'zgodnych_12cm_proc': round(udz * 100, 1)}
+                try:
+                    r['pietro_vs_parter'] = stos_kondygnacji(os.path.join(a.katalog, s, '_wynik', 'l2', sub), K)
+                except Exception as e:
+                    r['pietro_vs_parter'] = {'blad': str(e)}
                 r['strop_cm'] = round((K[1]['podl'] - K[0]['suf']) * 100, 1)
             wynik.append(r)
     json.dump(wynik, open(a.wynik, 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=lambda o: None)
@@ -183,7 +227,7 @@ def main():
         z = r.get('zamkniecie') or {}
         print(f"\n=== {r['sesja']} [{r['wersja']}]  petli {r['petli']}  przechyl {r['korekta_przechylu']}  zamkniecie {z}")
         if 'pietro_vs_parter' in r:
-            print(f"   pietro vs parter (sciany zewn.): {r['pietro_vs_parter']}  strop {r.get('strop_cm')} cm")
+            print(f"   pietro vs parter: {r['pietro_vs_parter']}  strop {r.get('strop_cm')} cm")
         for k in r['kondygnacje']:
             print(f"   k{k['nr']} (dom {k.get('kond_domu')}): podl {k['podl']:+.2f} suf {k['suf']:+.2f} wys {k['wys']:.2f} "
                   f"(blad {k.get('blad_wys_cm')} cm)  fala {k.get('podloga_fala_cm')} grub {k.get('podloga_grubosc_cm')} "
