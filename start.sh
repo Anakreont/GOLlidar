@@ -16,7 +16,7 @@ zamknij_reczne() {
 
 git pull --ff-only
 zamknij_reczne
-ADRES="http://$(hostname -I | awk '{print $1}'):8080"
+ADRES="http://$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}'):8080"   # adres Wi-Fi (eth0 = tylko L2)
 
 if systemctl is-enabled --quiet skaner 2>/dev/null; then
     [ $# -gt 0 ] && echo "Uwaga: opcje $* pominiete - usluga startuje z ustawieniami z skaner.service"
