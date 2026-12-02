@@ -29,8 +29,9 @@ if [ "${L2_PETLE:-1}" = 1 ]; then
   rosbag record -O "$WY/pointlio_wynik.bag" /pointlio/odom /pointlio/cloud_registered __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
   sleep 2
 fi
-echo "== odtwarzam $BAG (tyle, ile trwalo nagranie)"
-rosbag play --quiet "$BAG" > "$WY/rosbag.log" 2>&1
+TEMPO="${L2_TEMPO:-1}"                    # L2_TEMPO=2 -> odtwarzanie 2x szybciej (Point-LIO musi nadazyc)
+echo "== odtwarzam $BAG (tempo x$TEMPO wzgledem czasu nagrania)"
+rosbag play --quiet -r "$TEMPO" "$BAG" > "$WY/rosbag.log" 2>&1
 sleep 5
 if [ -n "$RB" ]; then kill -INT $RB; wait $RB || true; fi
 kill -INT $PL; wait $PL || true         # Point-LIO zapisuje mape (scans.pcd) przy zamknieciu
