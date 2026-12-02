@@ -770,7 +770,9 @@ def stop():
         with open(os.path.join(STAN["katalog"], "info.txt"), "a") as f:
             f.write(f"koniec={datetime.now().isoformat()}\n" +
                     "".join(f"{k}_bajty={v}\n" for k, v in STAN["bajty"].items()) +
-                    f"max_przechyl={STAN['max_przechyl']:.1f}\n")
+                    f"max_przechyl={STAN['max_przechyl']:.1f}\n" +
+                    (f"l2_zgubione_pakiety={STAN.get('l2_zgubione')}\nl2_przerwy_s={STAN.get('l2_przerwy') or []}\n"
+                     if STAN["l2_pkt"] else ""))
     return True
 
 
@@ -1296,9 +1298,27 @@ def watek_l2():
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
             s.bind(("0.0.0.0", ARGS.l2_host_port))
             s.settimeout(0.5)
+            bufor = s.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+            if bufor < 2 * 1024 * 1024:                # jadro przycina do net.core.rmem_max (Pi: ~200 kB = ok. 0,5 s danych)
+                STAN["komunikat"] = (f"L2: bufor UDP tylko {bufor // 1024} kB - sudo cp ~/skaner/l2/99-gollidar-udp.conf "
+                                     "/etc/sysctl.d/ && sudo sysctl --system")
+            # 2.12: odbior w osobnym, lekkim watku (tylko recvfrom + czas maliny); zapis i podglad obok. Dawniej podglad
+            # (numpy, listy punktow) w tym samym watku wstrzymywal odbior (zator 0,48 s w nagraniu 15:04).
+            kolejka, stop_odb = collections.deque(), threading.Event()
+            def odbior():
+                while not stop_odb.is_set() and not KONIEC.is_set():
+                    try:
+                        dd, _ = s.recvfrom(65535)
+                    except socket.timeout:
+                        continue
+                    except OSError:
+                        break
+                    kolejka.append((czas_ns(), dd))
+            w_odb = threading.Thread(target=odbior, daemon=True); w_odb.start()
+            t_ost_pak, przerwy, drop0 = None, [], udp_zgubione(ARGS.l2_host_port)
             ost_start, n_ch, n_imu, t_lic = 0.0, 0, 0, time.monotonic()
             ost_imu, ost_tryb = time.monotonic(), 0.0   # IMU wylaczone w trybie pracy L2 -> wlaczamy (ramka 107)
             ost_usyp = 0.0
@@ -1336,12 +1356,17 @@ def watek_l2():
                     except OSError:
                         pass
                     ost_tryb = teraz
+                if not w_odb.is_alive():
+                    raise OSError("watek odbioru L2 zakonczony")
                 try:
-                    d, _ = s.recvfrom(65535)
-                except socket.timeout:
-                    d = b""
+                    t_odb, d = kolejka.popleft()
+                except IndexError:
+                    time.sleep(0.005); t_odb, d = None, b""
                 if d:
-                    zapisz("l2", d)
+                    zapisz("l2", d, t_odb)
+                    if STAN["nagrywa"] and t_ost_pak and t_odb - t_ost_pak > 200_000_000:   # przerwa > 0,2 s w nagraniu
+                        przerwy.append(round((t_odb - t_ost_pak) / 1e9, 2))
+                    t_ost_pak = t_odb
                     if len(d) >= 8 and d[:4] == P.NAGLOWEK:
                         typ = int.from_bytes(d[4:8], "little")
                         n_ch += typ == P.CHMURA; n_imu += typ == P.IMU
@@ -1395,10 +1420,33 @@ def watek_l2():
                     with LOCK:
                         STAN["l2_hz"], STAN["l2_imu_hz"] = n_ch / (teraz - t_lic), n_imu / (teraz - t_lic)
                         STAN["l2_pkt"] += n_ch
+                        drop = udp_zgubione(ARGS.l2_host_port)
+                        STAN["l2_zgubione"] = (drop - drop0) if (drop is not None and drop0 is not None) else None
+                        STAN["l2_przerwy"] = przerwy[-20:]; STAN["l2_kolejka"] = len(kolejka)
+                        if not STAN["nagrywa"]:
+                            przerwy.clear(); drop0 = drop
                     n_ch, n_imu, t_lic = 0, 0, teraz
         except OSError as e:
             STAN["komunikat"] = f"L2: {e}"
             time.sleep(2)
+        finally:
+            try:
+                stop_odb.set(); s.close()
+            except Exception:
+                pass
+
+
+def udp_zgubione(port):
+    """Licznik pakietow UDP odrzuconych przez jadro (pelny bufor) dla gniazda na porcie - /proc/net/udp, kolumna drops."""
+    try:
+        with open("/proc/net/udp") as f:
+            for w in f.readlines()[1:]:
+                c = w.split()
+                if int(c[1].split(":")[1], 16) == port:
+                    return int(c[-1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
 
 def miniatura(jpg, szer=480):
@@ -1949,7 +1997,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
  $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='LiDAR: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
- $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij L2 teraz':'🔊 Obudź L2 – podgląd na 3 min'}
+ $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':'')+(s.nagrywa&&(s.u2_zgub||s.u2_przerwy.length)?' · ⚠ zgubione '+(s.u2_zgub||0)+', przerwy '+s.u2_przerwy.length:''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100&&!(s.nagrywa&&s.u2_zgub)?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij L2 teraz':'🔊 Obudź L2 – podgląd na 3 min'}
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
  if(s.pitch===null&&s.l2_prz!=null){const m=s.l2_prz;kl($('prz'),m.toFixed(1)+'° L2',m>15?'zle':m>8?'uw':'ok')}else if(s.pitch===null){kl($('prz'),s.tryb_l2?'–':s.imu_wl?'BRAK':'wył.',s.imu_wl&&!s.tryb_l2?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
  $('prz2').textContent=s.max_przechyl.toFixed(1)+'°';
@@ -2027,6 +2075,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["u2_ok"] = teraz - STAN["ost"]["l2"] < 1.5
                 s["u2_wl"] = ARGS.l2 != "nie" and (s["u2_ok"] or STAN["l2_pkt"] > 0 or ARGS.l2 == "tak")
                 s["u2_hz"], s["u2_imu"] = round(STAN["l2_hz"]), round(STAN["l2_imu_hz"])
+                s["u2_zgub"], s["u2_przerwy"], s["u2_kol"] = STAN.get("l2_zgubione"), STAN.get("l2_przerwy") or [], STAN.get("l2_kolejka", 0)
                 s["u2_spi"] = bool(STAN["l2_spi"]) and not l2_ma_pracowac()
                 s["u2_budz"] = max(0, round(STAN["l2_budz_do"] - time.time()))
                 s["kam_wl"] = ARGS.kamera == "tak" or (ARGS.kamera == "auto" and (STAN["kam_ost"] > 0 or STAN["kam_blad"] not in ("", "brak python3-picamera2")))
