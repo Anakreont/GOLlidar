@@ -404,6 +404,47 @@ def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
     return wyn, kat
 
 
+POZ = {}                              # nr kondygnacji -> [a, b, x0, y0] poziomowania (z -= a(x-x0)+b(y-y0)) dla 3D
+
+
+def poziomuj(Pk, podl, suf, trl=None, min_kat=0.05, max_kat=3.0):
+    """Przechyl kondygnacji z plaskiej plaszczyzny: najpierw sufit (pas +-4 cm wokol suf), gdy za maly - podloga.
+    Dopasowanie z = a x + b y + c z odrzucaniem odstajacych (meble, skosy). Zwraca (a, b, x0, y0, kat_st, zrodlo) albo None."""
+    for zc, nazwa in ((suf, 'sufit'), (podl, 'podloga')):
+        Q = Pk[np.abs(Pk[:, 2] - zc) < 0.06]
+        from scipy.spatial import cKDTree
+        if trl is not None and len(trl) and len(Q):
+            dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Q[:, :2], distance_upper_bound=4.0)
+            Q = Q[np.isfinite(dd)]
+        if len(Q) < 2000:
+            continue
+        Q = Q[np.random.default_rng(0).choice(len(Q), min(len(Q), 60000), replace=False)]
+        x0, y0 = Q[:, 0].mean(), Q[:, 1].mean()
+        m = np.ones(len(Q), bool)
+        for it in range(3):                          # pochylona plaszczyzna wychodzi z pasa +-6 cm - dobieramy punkty
+            for _ in range(4):                       # wokol dopasowanej plaszczyzny i dopasowujemy ponownie
+                A = np.c_[Q[m, 0] - x0, Q[m, 1] - y0, np.ones(m.sum())]
+                (a, b, c), *_ = np.linalg.lstsq(A, Q[m, 2], rcond=None)
+                r = Q[:, 2] - (a * (Q[:, 0] - x0) + b * (Q[:, 1] - y0) + c)
+                m = np.abs(r) < max(0.01, 2.5 * np.std(r[m]))
+            if it < 2:
+                rp = Pk[:, 2] - (a * (Pk[:, 0] - x0) + b * (Pk[:, 1] - y0) + c)
+                Q = Pk[np.abs(rp) < 0.06]
+                if trl is not None and len(trl) and len(Q):
+                    dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Q[:, :2], distance_upper_bound=4.0)
+                    Q = Q[np.isfinite(dd)]
+                Q = Q[np.random.default_rng(1).choice(len(Q), min(len(Q), 60000), replace=False)]
+                m = np.ones(len(Q), bool)
+        ext = np.ptp(Q[m, :2], 0)
+        if m.sum() < 1500 or min(ext) < 2.0:
+            continue
+        kat = float(np.degrees(np.arctan(np.hypot(a, b))))
+        if min_kat <= kat <= max_kat:
+            return float(a), float(b), float(x0), float(y0), kat, nazwa
+        return None
+    return None
+
+
 WYR = {}                              # nr kondygnacji -> (obrot st., os [x, y]) z wyrownania do parteru (dla podgladu 3D)
 KAT_OST = [None]                      # kierunek scian ostatnio liczonej kondygnacji (rad, mod 90 st.)
 
@@ -532,7 +573,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
         for p in (r.get('pom') or {}).get('pomieszczenia', []):
             pom.append({k: (zaokr(p[k], 3) if k in ('obrys', 'srodek') else p.get(k)) for k in
                         ('nr', 'nazwa', 'typ', 'pow_m2', 'wys_m', 'kub_m3', 'ocena', 'obrys', 'srodek', 'pow_pn_iso_9836') if k in p})
-        kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'wyr': WYR.get(r['nr']), 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
+        kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'wyr': WYR.get(r['nr']), 'poz': POZ.get(r['nr']), 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
                    'min': zaokr(r['P'][:, :2].min(0), 2), 'max': zaokr(r['P'][:, :2].max(0), 2),
                    'sciany': [zaokr(pl, 3) for pl in r['sciany']], 'sciany_pkt': zaokr(r['Wp'][::2], 2), 'ciecie_1m': zaokr(B, 2),
                    'otwory': [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in o.items()} for o in r['otwory']],
@@ -617,6 +658,18 @@ def main():
                               f'(wokol {c0.round(2).tolist()})')
             except Exception as e:
                 print('wyrownanie kondygnacji pominiete:', e)
+        # Poziomowanie kondygnacji: plaski sufit (L2 widzi go najlepiej) albo podloga powinny byc poziome. Przechyl
+        # (Point-LIO, IMU niewypoziomowane na starcie) usuwamy scinajac z: z -= a(x-x0) + b(y-y0). L2_POZIOM=0 wylacza.
+        if os.environ.get('L2_POZIOM', '1') != '0':
+            try:
+                pz = poziomuj(Pk, podl, suf, TR[np.abs(TR[:, 3] - zt) < 0.6][:, 1:3] if (TR is not None and zt is not None) else None)
+                if pz:
+                    a_, b_, x0_, y0_, kat_, zr = pz
+                    Pk = Pk.copy(); Pk[:, 2] -= a_ * (Pk[:, 0] - x0_) + b_ * (Pk[:, 1] - y0_)
+                    POZ[nr] = [a_, b_, x0_, y0_]
+                    print(f'kondygnacja {nr}: wypoziomowana ({zr}) - przechyl {kat_:.2f} st.')
+            except Exception as e:
+                print('poziomowanie pominiete:', e)
         sk = skosy(Pk, podl, suf) if nr == len(KD) - 1 else None    # skosy szukamy na najwyzszej kondygnacji
         print(f'kondygnacja {nr}: podloga {podl:+.2f} m, sufit {suf:+.2f} m, wysokosc w swietle {suf - podl:.2f} m'
               + (f", skosy: pow. wg PN-ISO 9836 {sk['pow_uzytkowa_pn_iso_9836']} m2 z {sk['pow_rzutu']} m2 rzutu" if sk else ''))

@@ -132,6 +132,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
  <span class="spacer"></span>
  <div class="menu" id="mPorz"><button class="btn ciemny" onclick="this.parentNode.classList.toggle('otw')">Porządki ▾</button>
   <div class="lista">
+   <button onclick="przelD500()" id="bD500">Pokaż narzędzia D500 (2D)</button>
    <button onclick="usunPuste()">🧹 Usuń puste nagrania (bez danych)</button>
    <button onclick="zatrzymajWszystko()">⏹ Zatrzymaj wszystkie liczenia i wyczyść kolejkę</button>
    <button onclick="usunWszystkieMapy()">🔄 Przelicz wszystkie mapy od nowa</button>
@@ -215,14 +216,17 @@ function post(u,ok,body){const co=(u.match(/api\/([a-z_0-9]+)/)||[])[1];dymek('W
  return fetch(u,{method:'POST',body}).then(r=>r.json()).then(j=>{if(j.blad)dymek(j.blad,1);else{dymek(POST_OPIS[co]||'Wykonano');ok&&ok(j)}}).catch(e=>dymek('Brak połączenia z serwerem – nie wykonano',1))}
 document.addEventListener('click',e=>{if(!e.target.closest('.menu'))document.querySelectorAll('.menu').forEach(m=>m.classList.remove('otw'))});
 document.querySelectorAll('#zakl button').forEach(b=>b.onclick=()=>pokazWidok(b.dataset.w));
-function zakladki(){const cz=(S&&S.czujniki)||{d500:true,l2:false};
- document.querySelectorAll('#zakl button').forEach(b=>{let v=true;if(b.dataset.l2)v=!!cz.l2;if(b.dataset.d5)v=!!cz.d500;if(b.dataset.zaaw)v=ZAAW;b.style.display=v?'':'none'});
+function d500Wl(){try{return localStorage.getItem('lidar_d500')=='1'}catch(e){return false}}
+function przelD500(){try{localStorage.setItem('lidar_d500',d500Wl()?'':'1')}catch(e){}$('bD500').textContent=d500Wl()?'Ukryj narzędzia D500 (2D)':'Pokaż narzędzia D500 (2D)';zakladki();dymek(d500Wl()?'Narzędzia D500 widoczne':'Narzędzia D500 ukryte – zostaje tylko L2')}
+function zakladki(){const cz=(S&&S.czujniki)||{d500:false,l2:true},d5=d500Wl();   // D500 (2D) ukryty, chyba ze wlaczony w Porzadkach albo nagranie ma tylko D500
+ const tylkoD5=cz.d500&&!cz.l2;
+ document.querySelectorAll('#zakl button').forEach(b=>{let v=true;if(b.dataset.l2)v=!!cz.l2;if(b.dataset.d5)v=!!cz.d500&&(d5||tylkoD5);if(b.dataset.zaaw)v=ZAAW&&(d5||tylkoD5);if(b.id=='zaawB')v=d5||tylkoD5;b.style.display=v?'':'none'});
  $('zaawB').textContent=ZAAW?'Zaawansowane ◂':'Zaawansowane ▸';
  const akt=document.querySelector('#zakl button.akt');if(akt&&akt.style.display=='none')pokazWidok(cz.l2?'wpl2':'w2d')}
 function szuflada(){const m=matchMedia('(max-width:900px)').matches;if(m)document.body.classList.toggle('lista-otw');else{document.body.classList.toggle('bez-listy');try{localStorage.setItem('lidar_bez_listy',document.body.classList.contains('bez-listy')?'1':'')}catch(e){}
  setTimeout(()=>{if($('w2d').classList.contains('akt'))rys();if($('wpl2').classList.contains('akt'))p2Rys()},50)}}
 try{if(localStorage.getItem('lidar_bez_listy'))document.body.classList.add('bez-listy')}catch(e){}
-let ZAAW=false;
+let ZAAW=false;setTimeout(()=>{if($('bD500'))$('bD500').textContent=d500Wl()?'Ukryj narzędzia D500 (2D)':'Pokaż narzędzia D500 (2D)'},0);
 function pokazWidok(w){if(w=='zaaw'){ZAAW=!ZAAW;zakladki();return}document.querySelectorAll('#zakl button').forEach(x=>x.classList.toggle('akt',x.dataset.w==w));document.querySelectorAll('.widok').forEach(x=>x.classList.toggle('akt',x.id==w));if(w=='w2d')rys();if(w=='w3d')tryb3d();if(w=='wkaw')kawEd();if(w=='wl3')l3Wczytaj();if(w=='wpl2')p2Wczytaj()}
 // ---------------------------------------------------------------- lista
 function lista(){fetch('api/sesje').then(r=>r.json()).then(d=>{L=d;rysujListe()})}
@@ -966,7 +970,7 @@ function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometr
  $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr}))}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz}))}catch(e){return}
  l3Wyrownaj();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // pietra obrocone w rzucie do kierunku scian parteru (l2_rzut: wyrownanie kondygnacji) - to samo w chmurze 3D
@@ -974,6 +978,8 @@ function l3Wyrownaj(){   // pietra obrocone w rzucie do kierunku scian parteru (
  L3.kd.forEach((k,i)=>{if(!k.wyr||!k.wyr[0])return;const a=k.wyr[0]*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),px=k.wyr[1][0]-c[0],py=k.wyr[1][1]-c[1];
   const z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;
   for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;const x=A.getX(j)-px,y=A.getY(j)-py;A.setXY(j,x*ca-y*sa+px,x*sa+y*ca+py);zm++}});
+ L3.kd.forEach((k,i)=>{if(!k.poz)return;const[a,b,x0,y0]=k.poz,z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;   // poziomowanie
+  for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;A.setZ(j,z-(a*(A.getX(j)+c[0]-x0)+b*(A.getY(j)+c[1]-y0)));zm++}});
  if(zm){A.needsUpdate=true;L3.pkt.geometry.computeBoundingSphere()}}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
 function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
