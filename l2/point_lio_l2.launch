@@ -13,9 +13,12 @@
 	<arg name="imu_meas_acc_cov" default="0.1" />
 	<arg name="imu_meas_omg_cov" default="0.1" />
 	<arg name="match_s" default="81" />
+	<!-- przesuniecie czasu IMU wzgledem lidaru [s] (od czasu IMU odejmowane); poradnik IIT Delhi dla L2 z FAST_LIO podaje 0.085 -->
+	<arg name="time_lag" default="0.0" />
 
 	<node pkg="point_lio_unilidar" type="pointlio_mapping" name="laserMapping" output="screen">
 		<rosparam command="load" file="$(find point_lio_unilidar)/config/unilidar_l2.yaml" />
+		<param name="common/time_lag_imu_to_lidar" type="double" value="$(arg time_lag)" />
 		<param name="use_imu_as_input" type="bool" value="0"/>
 		<param name="prop_at_freq_of_imu" type="bool" value="1"/>
 		<param name="check_satu" type="bool" value="1"/>
