@@ -115,7 +115,8 @@ def adres_ip():
     while not KONIEC.is_set():
         try:
             ip = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=3).stdout.split()
-            STAN["ip"] = " ".join(a for a in ip if ":" not in a)
+            ip = [a for a in ip if ":" not in a and not a.startswith("192.168.2.")]   # 192.168.2.x = kabel do L2
+            STAN["ip"] = " ".join(ip)
         except (OSError, subprocess.SubprocessError):
             pass
         KONIEC.wait(10)

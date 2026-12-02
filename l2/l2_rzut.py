@@ -173,7 +173,16 @@ def kondygnacje(P, trasa=None):
         hh, ee = np.histogram(okno, bins=np.arange(okno.min(), okno.max() + 0.02, 0.02))
         hh = ndimage.uniform_filter1d(hh.astype(float), 3)
         pk = [i for i in range(1, len(hh) - 1) if hh[i] >= 0.4 * hh.max() and hh[i] >= hh[i - 1] and hh[i] >= hh[i + 1]]
-        podl = float(ee[pk[-1] if pk else int(np.argmax(hh))] + 0.01)   # najwyzsza duza plaszczyzna pod stopami (nizej: sufit pietra ponizej)
+        # podloga = pozioma plaszczyzna o NAJWIEKSZYM zasiegu w rzucie (lozko/stol/kanapa sa male; sufit pietra nizej
+        # widoczny przez klatke schodowa tez). Dawniej: najwyzszy duzy pik - L2 trzymany nisko bral lozko (test2 2.12: +41 cm)
+        Pw = P[(z > zl - 2.7) & (z < zl - 1.0)]
+        kand = pk or [int(np.argmax(hh))]
+        def zasieg(i):
+            zc = ee[i] + 0.01
+            m = np.abs(Pw[:, 2] - zc) < 0.03
+            return len(np.unique(np.floor(Pw[m, :2] / 0.1).astype(np.int64), axis=0)) if m.any() else 0
+        pola = [zasieg(i) for i in kand]
+        podl = float(ee[kand[int(np.argmax(pola))]] + 0.01)
         gora = (lv[j + 1] - 1.0) if j + 1 < len(lv) else z.max() + 0.01
         okno = z[(z > zl) & (z < gora)]
         suf = None
