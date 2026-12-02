@@ -327,8 +327,11 @@ def kierunek_scian(sciany, tol=0.12, min_dl=0.6):
         ix = _dp(pl, tol)
         for i, j in zip(ix[:-1], ix[1:]):
             Q = pl[i:j + 1]; L = np.hypot(*(Q[-1] - Q[0]))
-            if L < min_dl or len(Q) < 4: continue
-            C = np.cov((Q - Q.mean(0)).T); ev, evec = np.linalg.eigh(C); u = evec[:, 1]
+            if L < min_dl: continue
+            if len(Q) >= 4:
+                C = np.cov((Q - Q.mean(0)).T); ev, evec = np.linalg.eigh(C); u = evec[:, 1]
+            else:                                          # polilinia juz uproszczona (szkielet) - kierunek z koncow
+                u = (Q[-1] - Q[0]) / L
             a_.append(np.arctan2(u[1], u[0]) % (np.pi / 2)); w_.append(L)
     if not a_:
         return 0.0
@@ -397,6 +400,9 @@ def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
     return wyn, kat
 
 
+KAT_OST = [None]                      # kierunek scian ostatnio liczonej kondygnacji (rad, mod 90 st.)
+
+
 def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
     """Sciany, ciecie 1 m i otwory jednej kondygnacji (P - punkty tej kondygnacji)."""
     try:
@@ -418,13 +424,14 @@ def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
     sciany = []
     try:
         from eksport_dxf import szkielet
-        sciany = szkielet(Wp, kom=0.03)
+        sciany = szkielet(Wp, kom=0.03, katy=False)
     except Exception as e:
         print('szkielet scian pominiety:', e)
     surowe = sciany
     if sciany and os.environ.get('L2_PROSTUJ', '1') != '0':
         try:
             sciany, kat = prostuj_sciany(sciany)
+            KAT_OST[0] = kat
             print(f'sciany wyprostowane do kierunku {np.degrees(kat):.1f} st. ({len(surowe)} polilinii)')
         except Exception as e:
             print('prostowanie scian pominiete:', e); sciany = surowe
@@ -580,13 +587,36 @@ def main():
                 print(f'kondygnacja {nr}: korekta reczna podloga {podl:+.2f}, sufit {suf:+.2f} m')
             KD[nr] = (podl, suf, zt)
     wyniki = []
+    kat0 = None
     for nr, (podl, suf, zt) in enumerate(KD):
         gora = KD[nr + 1][0] - 0.05 if nr + 1 < len(KD) else np.inf
         Pk = P[(P[:, 2] > podl - 0.15) & (P[:, 2] < gora)]
+        # Wyrownanie kondygnacji: Point-LIO (bez kompasu) gubi troche kursu na schodach, wiec pietro wychodzi obrocone
+        # wzgledem parteru o kilka stopni. Sciany pieter sa rownolegle, wiec obracamy kondygnacje do kierunku scian
+        # kondygnacji 0 wokol miejsca wejscia ze schodow (punkt trasy tego poziomu najblizszy w czasie poprzedniemu).
+        if nr > 0 and kat0 is not None and zt is not None and TR is not None and os.environ.get('L2_WYROWNAJ', '1') != '0':
+            try:
+                rzut_kondygnacji(Pk, podl, suf, a.siatka, True, None); kk = KAT_OST[0]
+                d = ((kat0 - kk + np.pi / 4) % (np.pi / 2)) - np.pi / 4 if kk is not None else 0.0
+                if np.radians(0.3) < abs(d) < np.radians(12):
+                    ten = np.abs(TR[:, 3] - zt) < 0.6; pop = np.abs(TR[:, 3] - KD[nr - 1][2]) < 0.6
+                    if ten.any() and pop.any():
+                        it = np.where(ten)[0]; ip = np.where(pop)[0]
+                        j = it[np.argmin(np.abs(TR[it, 0][:, None] - TR[ip, 0][None, :]).min(1))]
+                        c0 = TR[j, 1:3].copy()
+                        c_, s_ = np.cos(d), np.sin(d); Rm = np.array([[c_, -s_], [s_, c_]])
+                        Pk = Pk.copy(); Pk[:, :2] = (Pk[:, :2] - c0) @ Rm.T + c0
+                        TR = TR.copy(); TR[ten, 1:3] = (TR[ten, 1:3] - c0) @ Rm.T + c0
+                        print(f'kondygnacja {nr}: obrocona o {np.degrees(d):+.2f} st. do kierunku scian kondygnacji 0 '
+                              f'(wokol {c0.round(2).tolist()})')
+            except Exception as e:
+                print('wyrownanie kondygnacji pominiete:', e)
         sk = skosy(Pk, podl, suf) if nr == len(KD) - 1 else None    # skosy szukamy na najwyzszej kondygnacji
         print(f'kondygnacja {nr}: podloga {podl:+.2f} m, sufit {suf:+.2f} m, wysokosc w swietle {suf - podl:.2f} m'
               + (f", skosy: pow. wg PN-ISO 9836 {sk['pow_uzytkowa_pn_iso_9836']} m2 z {sk['pow_rzutu']} m2 rzutu" if sk else ''))
         r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk)
+        if nr == 0:
+            kat0 = KAT_OST[0]
         r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt, nazwa=str((RK.get(str(nr)) or {}).get('nazwa') or ''))
         r['pom'] = None if a.bez_pomieszczen else pomieszczenia_kondygnacji(r, TR, a.znaczniki)
         wyniki.append(r)

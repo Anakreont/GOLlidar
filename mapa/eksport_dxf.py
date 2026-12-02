@@ -49,7 +49,7 @@ def odcinki(Q, os_, scal_tol=0.08, min_dl=None):
     if os_ == 0: return [((s[1], s[0]), (s[2], s[0])) for s in scal]
     return [((s[0], s[1]), (s[0], s[2])) for s in scal]
 
-def szkielet(Qd, kom=0.03, min_kf_mask=None):
+def szkielet(Qd, kom=0.03, min_kf_mask=None, katy=True):
     """Sciany jako polilinie po srodku smugi punktow: siatka -> domkniecie -> szkielet -> sledzenie -> uproszczenie."""
     ij = np.round(Qd / kom).astype(int); ij -= ij.min(0) - 3
     G = np.zeros(ij.max(0) + 4, bool); G[ij[:, 0], ij[:, 1]] = True
@@ -88,8 +88,9 @@ def szkielet(Qd, kom=0.03, min_kf_mask=None):
         a = (np.array(l) + off) * kom
         if len(a) < 2 or np.linalg.norm(a[-1] - a[0]) < 0.15 and len(a) < 8: continue
         a = approximate_polygon(a, tolerance=0.04)
-        # dociaganie do katow prostych (odchylka < 6 st.)
-        for k in range(len(a) - 1):
+        # dociaganie do katow prostych (odchylka < 6 st.) - wzgledem osi X/Y rysunku (mapa D500 jest juz obrocona do
+        # osi); L2 prostuje sciany sam do kierunku budynku (l2_rzut.prostuj_sciany) - katy=False
+        for k in range(len(a) - 1 if katy else 0):
             d = a[k + 1] - a[k]
             if abs(d[1]) < np.tan(np.radians(6)) * abs(d[0]):
                 y = (a[k, 1] + a[k + 1, 1]) / 2; a[k, 1] = a[k + 1, 1] = y
