@@ -400,6 +400,7 @@ def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
     return wyn, kat
 
 
+WYR = {}                              # nr kondygnacji -> (obrot st., os [x, y]) z wyrownania do parteru (dla podgladu 3D)
 KAT_OST = [None]                      # kierunek scian ostatnio liczonej kondygnacji (rad, mod 90 st.)
 
 
@@ -527,7 +528,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
         for p in (r.get('pom') or {}).get('pomieszczenia', []):
             pom.append({k: (zaokr(p[k], 3) if k in ('obrys', 'srodek') else p.get(k)) for k in
                         ('nr', 'nazwa', 'typ', 'pow_m2', 'wys_m', 'kub_m3', 'ocena', 'obrys', 'srodek', 'pow_pn_iso_9836') if k in p})
-        kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
+        kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'wyr': WYR.get(r['nr']), 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
                    'min': zaokr(r['P'][:, :2].min(0), 2), 'max': zaokr(r['P'][:, :2].max(0), 2),
                    'sciany': [zaokr(pl, 3) for pl in r['sciany']], 'sciany_pkt': zaokr(r['Wp'][::2], 2), 'ciecie_1m': zaokr(B, 2),
                    'otwory': [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in o.items()} for o in r['otwory']],
@@ -607,6 +608,7 @@ def main():
                         c_, s_ = np.cos(d), np.sin(d); Rm = np.array([[c_, -s_], [s_, c_]])
                         Pk = Pk.copy(); Pk[:, :2] = (Pk[:, :2] - c0) @ Rm.T + c0
                         TR = TR.copy(); TR[ten, 1:3] = (TR[ten, 1:3] - c0) @ Rm.T + c0
+                        WYR[nr] = (float(np.degrees(d)), c0.tolist())
                         print(f'kondygnacja {nr}: obrocona o {np.degrees(d):+.2f} st. do kierunku scian kondygnacji 0 '
                               f'(wokol {c0.round(2).tolist()})')
             except Exception as e:

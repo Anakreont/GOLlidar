@@ -966,8 +966,15 @@ function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometr
  $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf}))}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr}))}catch(e){return}
+ l3Wyrownaj();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
+function l3Wyrownaj(){   // pietra obrocone w rzucie do kierunku scian parteru (l2_rzut: wyrownanie kondygnacji) - to samo w chmurze 3D
+ if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;const A=L3.pkt.geometry.attributes.position,o=L3.o,c=L3.c;let zm=0;
+ L3.kd.forEach((k,i)=>{if(!k.wyr||!k.wyr[0])return;const a=k.wyr[0]*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),px=k.wyr[1][0]-c[0],py=k.wyr[1][1]-c[1];
+  const z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;
+  for(let j=0;j<A.count;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;const x=A.getX(j)-px,y=A.getY(j)-py;A.setXY(j,x*ca-y*sa+px,x*sa+y*ca+py);zm++}});
+ if(zm){A.needsUpdate=true;L3.pkt.geometry.computeBoundingSphere()}}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
 function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
  if(i==null){$('l3dol').value=0;$('l3gora').value=1000}
