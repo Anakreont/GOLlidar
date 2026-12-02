@@ -285,7 +285,8 @@ function przywrocKosz(){post('api/przywroc_kosz',j=>{alert('Przywrócono '+j.ile
 function oproznijKosz(){if(confirm('Opróżnić kosz? Tego nie da się cofnąć.'))post('api/oproznij_kosz',()=>alert('Kosz opróżniony'))}
 function czysc(){P2.d=null;P2.n=null;$('nag').innerHTML='<div class="tyt"><b>Wybierz nagranie z listy</b></div>';$('panel').innerHTML='';rys()}
 // ---------------------------------------------------------------- sesja
-function otworz(n){fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(!S||S.n!=n){MIARY=[];if(tryb=='miara'){tryb=null;pA=null}}S=d;S.n=n;M=null;wyb=null;KE.n=null;KE.P=[];if($('wkaw').classList.contains('akt'))setTimeout(kawEd,0);rysujListe();naglowek();galeria();przekroje();znaczniki();inwent();pliki();porownanie();cad();l2();if($('wl3').classList.contains('akt'))l3Wczytaj();
+let OTW=null;   // ostatnio klikniete nagranie - spoznione odpowiedzi dla wczesniejszych klikniec sa pomijane
+function otworz(n){OTW=n;fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(OTW!=n)return;if(!S||S.n!=n){MIARY=[];if(tryb=='miara'){tryb=null;pA=null}}S=d;S.n=n;M=null;wyb=null;KE.n=null;KE.P=[];if($('wkaw').classList.contains('akt'))setTimeout(kawEd,0);rysujListe();naglowek();galeria();przekroje();znaczniki();inwent();pliki();porownanie();cad();l2();if($('wl3').classList.contains('akt'))l3Wczytaj();
  document.body.classList.remove('lista-otw');const nowa=!P2.n||P2.n!=n;zakladki();
  if(S.czujniki&&S.czujniki.l2&&(!S.czujniki.d500||nowa)&&['w2d','w3d','wprz','wl2'].some(x=>$(x).classList.contains('akt')))pokazWidok('wpl2');else if($('wpl2').classList.contains('akt'))p2Wczytaj();
  fetch('api/mapa?n='+n).then(r=>r.ok?r.json():null).then(j=>{POM=j?j.pomieszczenia:null;if(j){M=j.mapa;NZ=j.nazwy||{};KO=j.kontrola||[];seg=0;
@@ -686,6 +687,7 @@ async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!(S.czujniki||{}).l2){P2.d=null;pan.innerHTML='<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';p2Rys();return}
  const w=p2W(),kl=S.n+'|'+w;if(!wymus&&P2.klucz==kl&&P2.d){p2Narzedzia();p2Panel();p2Rys();return}
  if(P2.n!=S.n){P2.k=0;P2.A=null;P2.nar='reka';P2.poly=[];P2.pomiary=[];P2.pomTryb=false;P2.selA=null}P2.n=S.n;
+ if(P2.klucz!=kl){P2.d=null;P2.klucz=null;p2Rys();pan.innerHTML='<p class="mala">Wczytuję plan…</p>'}   // inne nagranie: stary plan znika od razu
  let r,j;try{r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);j=await r.json()}catch(e){pan.innerHTML='Brak połączenia z serwerem';return}
  if(!S||S.n+'|'+p2W()!=kl)return;
  if(!r.ok){P2.d=null;P2.klucz=null;p2Rys();clearTimeout(P2.t);
@@ -899,6 +901,7 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value='petle';L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();return}
+ if(L3.klucz!=klucz){l3Czysc();L3.ren&&L3.ren.render(L3.sc,L3.cam)}   // inne nagranie: stara chmura znika od razu
  inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi lekki podgląd – do minuty)';
  const gesty=matchMedia('(min-width:900px)').matches;   // komputer: gesty podglad (2 cm, do 2,5 mln pkt), telefon: lekki
  let b;try{const r=await fetch('api/l2_chmura?n='+encodeURIComponent(S.n)+'&w='+w+(gesty?'&g=1':''));if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}b=await r.arrayBuffer()}
