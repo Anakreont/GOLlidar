@@ -200,23 +200,23 @@ def kondygnacje(P, trasa=None):
         okno = z[(z > zl) & (z < gora)]
         suf = None
         if j + 1 < len(lv) and len(trl):
-            # miedzy pietrami: spod stropu = NAJNIZSZA z duzych plaszczyzn nad glowica w zasiegu 3 m od trasy tego poziomu
-            # (wyzej w tej samej chmurze lezy wierzch podlogi pietra wyzej - tez duzy, wiec bierzemy najnizsza)
-            Pg = P[(z > zl + 0.3) & (z < gora)]
+            # miedzy pietrami: spod stropu = NAJNIZSZA plaszczyzna o zasiegu >= 60 % najwiekszej, 0,9 m nad glowica
+            # i wyzej, w zasiegu 3 m od trasy tego poziomu. L2 (pole widzenia gl. w gore) widzi sufit bardzo dobrze,
+            # podloge slabo; wierzch podlogi pietra wyzej z tej samej chmury lezy wyzej niz spod stropu (test233: -2,39 vs -2,13).
+            Pg = P[(z > zl + 0.9) & (z < gora)]
             if len(Pg) > 200:
                 from scipy.spatial import cKDTree
                 dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Pg[:, :2], distance_upper_bound=3.0)
                 if np.isfinite(dd).sum() > 200:
                     Pg = Pg[np.isfinite(dd)]
                 hh, ee = np.histogram(Pg[:, 2], bins=np.arange(Pg[:, 2].min(), Pg[:, 2].max() + 0.02, 0.02))
-                hh = ndimage.uniform_filter1d(hh.astype(float), 3)
-                pk = [i for i in range(1, len(hh) - 1) if hh[i] >= 0.25 * hh.max() and hh[i] >= hh[i - 1] and hh[i] >= hh[i + 1]]
+                pk = [i for i in range(1, len(hh) - 1) if hh[i] >= 0.08 * hh.max() and hh[i] >= hh[i - 1] and hh[i] >= hh[i + 1]]
                 if pk:
                     def zas(i):
                         m = np.abs(Pg[:, 2] - (ee[i] + 0.01)) < 0.03
                         return len(np.unique(np.floor(Pg[m, :2] / 0.1).astype(np.int64), axis=0)) if m.any() else 0
                     pz = np.array([zas(i) for i in pk])
-                    suf = float(ee[min(i for i, q in zip(pk, pz) if q >= 0.5 * pz.max())] + 0.01)
+                    suf = float(ee[min(i for i, q in zip(pk, pz) if q >= 0.6 * pz.max())] + 0.01)
         if suf is None and len(okno) > 200:
             hh, ee = np.histogram(okno, bins=np.arange(okno.min(), okno.max() + 0.02, 0.02))
             hh = ndimage.uniform_filter1d(hh.astype(float), 3)
@@ -226,6 +226,10 @@ def kondygnacje(P, trasa=None):
         if suf is None or suf - podl < 1.8:
             suf = float(np.percentile(okno, 99)) if len(okno) else podl + 2.5
         wyn.append((podl, suf, float(zl)))
+    for j in range(1, len(wyn)):                                    # podloga pietra nie nizej niz spod stropu ponizej
+        if wyn[j][0] < wyn[j - 1][1] + 0.05:
+            print(f'kondygnacja {j}: podloga {wyn[j][0]:+.2f} ponizej sufitu kondygnacji nizej {wyn[j - 1][1]:+.2f} - '
+                  f'sprawdz (korekta reczna w panelu planu)')
     return wyn or [(*poziomy(z), None)]
 
 
