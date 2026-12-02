@@ -156,6 +156,16 @@ def l2_ma_pracowac():
             or time.time() < STAN["l2_budz_do"])
 
 
+def l2_tryb_zapisany():
+    """Tryb pracy L2 do wyslania przy braku IMU: 0 (kat standardowy 180 st.) albo 1 (szeroki 192 st.) z pliku
+    l2_tryb.txt obok programu (zapisuje go l2/l2_tryb_test.py szeroki|standard). Zawsze 3D + IMU + Ethernet."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "l2_tryb.txt")) as f:
+            return int(f.read().strip()) & 1
+    except (OSError, ValueError):
+        return 0
+
+
 def tryb_l2():
     """Glownym czujnikiem jest Unitree L2: L2 wlaczony w opcjach i nie ma podlaczonego D500 (albo --l2 tak)."""
     return ARGS.l2 != "nie" and (ARGS.l2 == "tak" or not os.path.exists(ARGS.lidar))
@@ -771,7 +781,7 @@ def stop():
             f.write(f"koniec={datetime.now().isoformat()}\n" +
                     "".join(f"{k}_bajty={v}\n" for k, v in STAN["bajty"].items()) +
                     f"max_przechyl={STAN['max_przechyl']:.1f}\n" +
-                    (f"l2_zgubione_pakiety={STAN.get('l2_zgubione')}\nl2_przerwy_s={STAN.get('l2_przerwy') or []}\n"
+                    (f"l2_tryb={l2_tryb_zapisany()}\nl2_zgubione_pakiety={STAN.get('l2_zgubione')}\nl2_przerwy_s={STAN.get('l2_przerwy') or []}\n"
                      if STAN["l2_pkt"] else ""))
     return True
 
@@ -1351,7 +1361,7 @@ def watek_l2():
                     ost_usyp, ost_start = teraz, 0.0
                 if praca and time.time() - STAN["l2_chm_t"] < 1 and teraz - ost_imu > 5 and teraz - ost_tryb > 30:
                     try:                                     # chmura jest, IMU brak: tryb 0 = 3D + IMU + Ethernet
-                        s.sendto(P.tryb_pracy(0), (ARGS.l2_ip, ARGS.l2_port))
+                        s.sendto(P.tryb_pracy(l2_tryb_zapisany()), (ARGS.l2_ip, ARGS.l2_port))   # z zachowaniem kata (l2_tryb.txt)
                         STAN["komunikat"] = "L2: brak IMU - wyslano wlaczenie IMU (tryb pracy 0)"
                     except OSError:
                         pass
