@@ -83,6 +83,11 @@ def normalne(P, k=12):
     return tr, n, plas
 
 
+WSPOLNA = os.environ.get('L2_PETLE_STARE', '0') != '1'          # 0 = nowe progi i dopasowanie (2.12), 1 = jak dawniej
+OKNO_KLATKI = 2.0 if WSPOLNA else 1.0
+KANDYDATOW = 3 if WSPOLNA else 1
+
+
 def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08)):
     """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji)."""
     tr, N, plas = normalne(dst)
@@ -107,9 +112,16 @@ def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08)):
             if np.linalg.norm(dx) < 1e-5:
                 break
     P = przeksztalc(T, src)
-    d, i = tr.query(P, distance_upper_bound=0.1)
-    m = np.isfinite(d)
-    fit = float(m.mean())
+    d, i = tr.query(P, distance_upper_bound=0.5)
+    m = d < 0.1
+    if WSPOLNA:
+        # 2.12: dopasowanie na czesci wspolnej (punkty src majace dst w promieniu 0,5 m) - klatki z dwoch przejsc
+        # widza rozne fragmenty (L2 360 st., kilka metrow obok), wiec udzial wszystkich punktow zanizal wynik
+        # (16:28: 181 z 198 kandydatow odrzuconych za 'dopasowanie')
+        wsp = np.isfinite(d)
+        fit = float(m.sum() / max(1, wsp.sum())) if wsp.sum() > max(200, 0.15 * len(src)) else 0.0
+    else:
+        fit = float(m.mean())
     rmse = float(np.sqrt(np.mean(d[m] ** 2))) if m.any() else 1.0
     Ht = H[3:, 3:] / max(1, len(src))
     ev = float(np.linalg.eigvalsh(Ht)[0])
@@ -126,7 +138,8 @@ def klatki(poz, co_m=1.0, co_st=15.0):
     return out
 
 
-def chmura_klatki(k, poz, skany, czasy, okno=1.0, wok=0.08):
+def chmura_klatki(k, poz, skany, czasy, okno=None, wok=0.08):
+    okno = OKNO_KLATKI if okno is None else okno
     Tk = odwr(poz[k]); t0 = czasy[k]; czesci = []
     for s in range(len(skany)):
         if abs(czasy[s] - t0) <= okno:
@@ -189,10 +202,14 @@ def zamknij_petle(poz, skany, czasy, log=print, min_trasa=15.0, max_odl=5.0):
               if trasa[K[b]] - trasa[K[a]] > min_trasa and abs(pK[a, 2] - pK[b, 2]) < 1.5]
         if not bl:
             continue
-        a = min(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))
         kand += 1
-        T0 = odwr(poz[K[a]]) @ poz[K[b]]
-        T, fit, rmse, ev = icp(ch(K[b]), ch(K[a]), T0)
+        najl = None                                                       # kilka najblizszych klatek, najlepsze ICP
+        for a in sorted(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))[:KANDYDATOW]:
+            T0 = odwr(poz[K[a]]) @ poz[K[b]]
+            T, fit, rmse, ev = icp(ch(K[b]), ch(K[a]), T0)
+            if najl is None or (fit, -rmse) > (najl[2], -najl[3]):
+                najl = (a, T0, fit, rmse, ev, T)
+        a, T0, fit, rmse, ev, T = najl
         dT = odwr(T0) @ T
         popr_t, popr_a = np.linalg.norm(dT[:3, 3]), abs(math.degrees(kurs(dT[:3, :3])))
         if fit < 0.45 or rmse > 0.06:
