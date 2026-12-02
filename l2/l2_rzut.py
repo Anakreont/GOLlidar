@@ -140,6 +140,24 @@ def otwory(P, sciany, podl, suf, kom=0.08, tol=0.07):
     return wyn
 
 
+def odszumiaj(P, kom=0.10, min_pkt=6):
+    """Pojedyncze, odosobnione punkty (odbicia od szyb i luster, przechodzacy ludzie, 'latajace' punkty na krawedziach)
+    psuly rzut: rdzen scian przepuszczal samotna komorke (sama byla swoim maksimum) i pomieszczenia mialy kolce do pustych
+    miejsc (Piotr 2.12, test233). Woksele 10 cm: punkt zostaje, gdy w jego wokselu i 26 sasiednich jest >= min_pkt
+    punktow. Prawdziwe powierzchnie z calego nagrania sa wielokrotnie gestsze. L2_ODSZUM=0 wylacza."""
+    if len(P) == 0 or os.environ.get('L2_ODSZUM', '1') == '0':
+        return P
+    q = np.floor(P / kom).astype(np.int64); q -= q.min(0)
+    sh = q.max(0) + 3
+    if np.prod(sh.astype(float)) > 4e8:                                # chmura rozjechana - za duza siatka, bez filtra
+        return P
+    G = np.zeros(tuple(sh.tolist()), np.int32)
+    np.add.at(G, (q[:, 0] + 1, q[:, 1] + 1, q[:, 2] + 1), 1)
+    S = ndimage.uniform_filter(G.astype(np.float32), 3, mode='constant') * 27
+    ok = S[q[:, 0] + 1, q[:, 1] + 1, q[:, 2] + 1] >= min_pkt - 0.5
+    return P[ok]
+
+
 def czytaj_trase(plik):
     if not plik or not os.path.exists(plik):
         return None
@@ -540,7 +558,7 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
     # pogrubialby sciany i zmniejszal pomieszczenia)
     q = np.round(A / 0.02).astype(np.int64); q0 = q.min(0); sh = tuple((q.max(0) - q0 + 1).tolist())
     Hc = np.zeros(sh, np.int32); np.add.at(Hc, (q[:, 0] - q0[0], q[:, 1] - q0[1]), 1)
-    rdzen = (Hc > 0) & (Hc >= 0.35 * ndimage.maximum_filter(Hc, 9))
+    rdzen = (Hc >= 2) & (Hc >= 0.35 * ndimage.maximum_filter(Hc, 9))     # >= 2 pkt: samotny punkt nie jest sciana
     A = (np.argwhere(rdzen) + q0) * 0.02
     k = {'nr': r['nr'], 'chmura_cm': np.round(A * 100).astype(int).ravel().tolist(), 'lico_m': 0.04,
          'sciany': [np.asarray(pl).tolist() for pl in r['sciany']], 'trasa': tr[::3].tolist(),
@@ -614,7 +632,8 @@ def main():
     os.makedirs(a.wyjscie, exist_ok=True)
     P = czytaj_pcd(a.pcd)
     P = P[np.isfinite(P).all(1)]
-    print(f'chmura: {len(P)} punktow, zakres {np.ptp(P, 0).round(1).tolist()} m')
+    n0 = len(P); P = odszumiaj(P)
+    print(f'chmura: {len(P)} punktow (odosobnionych usunietych {n0 - len(P)}), zakres {np.ptp(P, 0).round(1).tolist()} m')
     TR = czytaj_trase(a.trasa)
     rp = os.path.join(a.wyjscie, 'kondygnacje_reczne.json')        # korekty z przegladarki (dalmierz, obrot, nazwy)
     RK = {}

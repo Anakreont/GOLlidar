@@ -77,6 +77,12 @@ def main():
     a = ap.parse_args()
     wy = a.wyjscie or os.path.join(os.path.dirname(os.path.abspath(a.pcd)), 'podglad3d.bin')
     P = czytaj_pcd(a.pcd); n0 = len(P)
+    try:                                                   # odosobnione punkty jak w rzucie (l2_rzut.odszumiaj)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from l2_rzut import odszumiaj
+        P = odszumiaj(P[np.isfinite(P).all(1)])
+    except Exception as e:
+        print(f'odszumianie pominiete: {e}')
     P, o = podglad(P, a.voxel, a.max)
     zapisz(P, o, wy)
     print(f'podglad 3D: {n0} -> {len(P)} pkt, {os.path.getsize(wy) / 1e6:.1f} MB -> {wy}')
