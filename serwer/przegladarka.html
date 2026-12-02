@@ -183,7 +183,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">gęstość <input type="range" id="l3gest" min="5" max="100" value="100" oninput="l3Gest()"> <span id="l3gestw">100 %</span></label>
-    <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label>
+    <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – L2 patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
@@ -947,7 +947,7 @@ async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  catch(e){if(!pokazane){inf.textContent='Nie udało się wczytać chmury: '+e.message;return}}
  if(!buf||!n){inf.textContent='Pusta chmura';return}
  if(!pokazane)pokaz();przelicz();koniec=true;if(ile<n){n=ile;L3.n=ile;l3Gest()}   // ucieta transmisja: pokaz to, co doszlo
- l3Zakres();l3Kolory();opis()}
+ l3Zakres();l3Kolory();opis();l3Podloga()}
 function l3Zakres(P,m){   // 1 i 99 percentyl wysokosci (kolory) z histogramu - bez sortowania milionow punktow
  if(!P){P=L3.pkt?L3.pkt.geometry.attributes.position.array:null;m=L3.zal||0}
  const zm=L3.zmax||1,B=2000,h=new Uint32Array(B);if(!P||!m){L3.zlo=0;L3.zhi=zm;return}
@@ -994,7 +994,7 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
    const s_=p.srodek||p.seed;if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
-function l3Czysc(){if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
+function l3Czysc(){if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
 function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
@@ -1010,7 +1010,7 @@ async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
   L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz}))}catch(e){return}
- l3Wyrownaj();
+ l3Wyrownaj();l3Podloga();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
  if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;if(l3Przeksztalc(0,L3.zal==null?L3.n:L3.zal))L3.pkt.geometry.computeBoundingSphere()}
@@ -1024,6 +1024,26 @@ function l3Przeksztalc(a0,a1){   // punkty [a0,a1) - przy wczytywaniu strumienio
  L3.kd.forEach((k,i)=>{if(!k.poz)return;const[a,b,x0,y0]=k.poz,z0=k.podl-0.15-o[2],nast=L3.kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;   // poziomowanie
   for(let j=a0;j<a1;j++){const z=A.getZ(j);if(z<z0||z>=z1)continue;A.setZ(j,z-(a*(A.getX(j)+c[0]-x0)+b*(A.getY(j)+c[1]-y0)));zm++}});
  if(zm)A.needsUpdate=true;return zm}
+function l3Podloga(){   // pelna podloga kondygnacji na jednym poziomie (plan.json: podl). L2 patrzy w gore, wiec podloge widzi tylko miejscami,
+ // a sufit i sciany prawie wszedzie - obrys podlogi = komorki 10 cm, nad ktorymi sa punkty tej kondygnacji (z domknieciem dziur do 40 cm)
+ const T=L3.T;if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}
+ if(!L3.pkt||!L3.kd||!L3.kd.length||L3.zal!=L3.n||!$('l3podl').checked)return;
+ const P=L3.pkt.geometry.attributes.position.array,n=L3.n,K=0.1,o2=L3.o[2];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(let i=0;i<n;i++){const x=P[3*i],y=P[3*i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ x0-=0.5;y0-=0.5;const W=Math.ceil((x1-x0+0.5)/K),H=Math.ceil((y1-y0+0.5)/K);if(W*H>4e6)return;
+ const V=[],C=[],I=[];let pow=[];
+ L3.kd.forEach((k,ki)=>{const zf=k.podl-o2,nast=L3.kd[ki+1],zt=nast?nast.podl-o2-0.05:zf+Math.max(1.5,(k.suf||k.podl+2.6)-k.podl)+0.4,zb=zf+0.3;
+  const N=new Uint16Array(W*H);for(let i=0;i<n;i++){const z=P[3*i+2];if(z<zb||z>=zt)continue;const c=Math.floor((P[3*i]-x0)/K)+W*Math.floor((P[3*i+1]-y0)/K);if(N[c]<65535)N[c]++}
+  let M=new Uint8Array(W*H);for(let c=0;c<W*H;c++)M[c]=N[c]>=3?1:0;
+  const krok=(M,rozsz)=>{const R=new Uint8Array(W*H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const c=x+W*y;
+    R[c]=rozsz?(M[c]|M[c-1]|M[c+1]|M[c-W]|M[c+W]):(M[c]&M[c-1]&M[c+1]&M[c-W]&M[c+W])}return R};
+  M=krok(krok(M,1),1);M=krok(krok(M,0),0);
+  const kol=l3Paleta((zf-L3.zlo)/((L3.zhi-L3.zlo)||1)).map(v=>v*.6);let ile=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!M[x+W*y])continue;let xe=x;while(xe+1<W&&M[xe+1+W*y])xe++;   // ciag komorek w wierszu = jeden prostokat
+   const a=x0+x*K,b=x0+(xe+1)*K,c=y0+y*K,d=c+K,v=V.length/3;V.push(a,c,zf,b,c,zf,b,d,zf,a,d,zf);for(let q=0;q<4;q++)C.push(kol[0],kol[1],kol[2]);I.push(v,v+1,v+2,v,v+2,v+3);ile+=xe-x+1;x=xe}
+  pow.push((k.nazwa||'kond. '+k.nr)+' '+liczba(ile*K*K,0)+' m²')});
+ if(!I.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(V,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);
+ L3.fl=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,clippingPlanes:[L3.gora,L3.dol]}));L3.fl.frustumCulled=false;L3.sc.add(L3.fl);L3.flPow=pow}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
 function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
  if(i==null){$('l3dol').value=0;$('l3gora').value=1000}
