@@ -436,8 +436,16 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
                 mg = gr == g
                 if not mg.any():
                     continue
-                tg = float(np.clip(tp[mg].mean(), czasy[0], czasy[-1]))
-                j = int(np.clip(np.searchsorted(czasy, tg), 1, len(czasy) - 1)); a = (tg - czasy[j - 1]) / max(1e-6, czasy[j] - czasy[j - 1])
+                tg = float(tp[mg].mean())
+                # 2.12 (20:19 Parter): chmury sprzed pierwszej pozycji Point-LIO byly przyklejane do pozycji startowej
+                # (np.clip) - obrot operatora na starcie dawal "wybuch" promieni wokol startu. Teraz: tylko w zakresie
+                # trasy, bez pierwszej sekundy (inicjalizacja Point-LIO) i bez dziur w trasie > 0,3 s.
+                if tg < czasy[0] + 1.0 or tg > czasy[-1]:
+                    continue
+                j = int(np.clip(np.searchsorted(czasy, tg), 1, len(czasy) - 1))
+                if czasy[j] - czasy[j - 1] > 0.3:
+                    continue
+                a = (tg - czasy[j - 1]) / max(1e-6, czasy[j] - czasy[j - 1])
                 for k in zestawy:
                     (R0, t0), (R1, t1) = kl_rot[k][j - 1], kl_rot[k][j]
                     R = R0 @ exp_so3(a * log_so3(R0.T @ R1)); tt = t0 + a * (t1 - t0)
