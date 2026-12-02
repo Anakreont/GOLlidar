@@ -271,7 +271,7 @@ def _plaszczyzna_pozioma(Q, pas=0.08, min_pkt=300, min_pole=2.0):
     pole = len(np.unique(np.floor(M[:, :2] / 0.1).astype(np.int64), axis=0)) * 0.01
     if pole < min_pole:
         return None
-    return float(w[0]), float(w[1]), pole
+    return float(w[0]), float(w[1]), pole, float(w[2])
 
 
 def korekta_przechylu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=4.5, max_st=3.0, wygl=5):
@@ -328,6 +328,109 @@ def korekta_przechylu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=4
               'przechyl_max_st': round(float(kat.max()), 2)}
     log(f"korekta przechylu: {len(probki)} probek (sufit+podloga {raport['z_sufitu_i_podlogi']}, sufit {raport['z_sufitu']}, "
         f"podloga {raport['z_podlogi']}), poprawka srednio {raport['przechyl_sredni_st']} st., max {raport['przechyl_max_st']} st.")
+    return wyn, raport
+
+
+def korekta_sufitu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=3.5, pas=0.35, wygl=5, min_pokrycie=0.5):
+    """Wysokosc trasy wzgledem SUFITU (2.12.2026, zalecenie 2 po walidacji domu). Sufit kondygnacji jest jedna pozioma
+    plaszczyzna i L2 widzi go caly czas; w mapie mial jednak fale 5-18 cm (podloga korytarza wyzej niz w pokojach), bo
+    korekta_z zakladala stala wysokosc glowicy nad podloga (L2 w rece - nieprawda) i tylko wygladzala w oknie czasu.
+    Co 1 s: skany z +-1,5 s w ukladzie mapy, plaszczyzna sufitu nad glowica (do 3,5 m w poziomie) -> wysokosc sufitu
+    w mapie zc(t). Poziomy odniesienia = skupiska zc (kondygnacje, >= 1 m od siebie); dz = zc - poziom, o tyle obnizany
+    skan. Podloga (gdy widoczna) rozstrzyga: sufit przesuniety, a podloga nie -> to inny sufit (podwieszany, podciag),
+    bez poprawki z sufitu. Probki dalej niz 35 cm od poziomu (skosy, schody, inne pomieszczenie) - poprawka interpolowana.
+    Zwraca (pozy, raport); raport['pokrycie'] < 0.5 -> wywolujacy uzywa korekta_z. Wylaczenie: L2_SUFIT_Z=0."""
+    from scipy.ndimage import median_filter
+    tpos = np.array([T[:3, 3] for T in poz])
+    t0, t1 = czasy[0], czasy[-1]
+    pr = []
+    tt = np.arange(t0 + okno, t1 - okno + 1e-6, co_s)
+    for tc in tt:
+        idx = np.flatnonzero(np.abs(czasy - tc) <= okno)[::2]
+        if len(idx) < 3:
+            continue
+        p0 = tpos[idx[len(idx) // 2]]
+        Q = woksel(np.vstack([przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
+        d = np.hypot(Q[:, 0], Q[:, 1])
+        s_ = _plaszczyzna_pozioma(Q[(Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg)])
+        f_ = _plaszczyzna_pozioma(Q[(Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < 4.5)])
+        ok = lambda pl: pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < 3.0
+        pr.append((tc, p0[2] + s_[3] if ok(s_) else np.nan, p0[2] + f_[3] if ok(f_) else np.nan))
+    if len(pr) < 20:
+        return poz, {'uwaga': 'za malo probek sufitu - bez korekty', 'pokrycie': 0.0}
+    A = np.array(pr); zc, zf = A[:, 1].copy(), A[:, 2]
+    # prawdziwa zmiana sufitu (podwieszany, podciag, inne pomieszczenie) to SKOK wysokosci sufitu w 1-2 s, dryf Point-LIO
+    # jest powolny - skoki 7-70 cm miedzy kolejnymi probkami odejmowane (sufit sprowadzony do jednego poziomu)
+    skoki = 0; off = 0.0; ost = None
+    for i in range(len(zc)):
+        if not np.isfinite(zc[i]):
+            continue
+        if ost is not None and A[i, 0] - A[ost, 0] <= 3.0:
+            d_ = A[i, 1] - A[ost, 1]
+            if 0.07 < abs(d_) < 2 * pas:
+                off += d_; skoki += 1
+        ost = i; zc[i] -= off
+    def poziomy(v):                                                    # skupiska wysokosci co najmniej 1 m od siebie
+        v = v[np.isfinite(v)]
+        if len(v) < 10:
+            return []
+        h, e = np.histogram(v, bins=np.arange(v.min() - 0.1, v.max() + 0.15, 0.05))
+        hs = np.convolve(h, np.ones(5), 'same'); wyn = []
+        for i in np.argsort(-hs):
+            if hs[i] < max(8, 0.08 * len(v)):
+                break
+            c = e[i] + 0.025
+            if all(abs(c - q) >= 1.0 for q in wyn):
+                wyn.append(c)
+        return [float(np.median(v[np.abs(v - c) < pas])) for c in wyn]
+    Lf = poziomy(zf)
+    df = np.full(len(A), np.nan)
+    if Lf:
+        for i in np.flatnonzero(np.isfinite(zf)):
+            d_ = min((zf[i] - q for q in Lf), key=abs)
+            if abs(d_) < pas:
+                df[i] = d_
+    fm = np.isfinite(df)
+    # poziomy sufitu: tam, gdzie widac tez podloge - po odjeciu jej przesuniecia (wspolny uklad odniesienia z podloga;
+    # inaczej sufit podwieszany w czesci pomieszczen przesuwal mediane sufitu wzgledem mediany podlogi)
+    bz = fm & np.isfinite(zc)
+    Ls = poziomy((zc - df)[bz]) if bz.sum() >= 15 else poziomy(zc)
+    if not Ls:
+        return poz, {'uwaga': 'brak plaskiego sufitu - bez korekty', 'pokrycie': 0.0}
+    ds = np.full(len(A), np.nan)
+    for i in np.flatnonzero(np.isfinite(zc)):
+        d_ = min((zc[i] - q for q in Ls), key=abs)
+        if abs(d_) < pas:
+            ds[i] = d_
+    dz = np.full(len(A), np.nan); zrodlo = np.zeros(len(A), int); inny = 0
+    for i in np.flatnonzero(fm):
+        if np.isfinite(ds[i]) and abs(ds[i] - df[i]) < 0.05:
+            dz[i] = (ds[i] + df[i]) / 2; zrodlo[i] = 2
+        else:
+            dz[i] = df[i]; zrodlo[i] = 3; inny += int(np.isfinite(ds[i]))   # sufit lokalnie inny (podwieszany) - wierzymy podlodze
+    tf = A[fm, 0]; vf = dz[fm]
+    for i in np.flatnonzero(~fm & np.isfinite(ds)):                     # sam sufit: zgodny z podloga z poblizskich chwil albo brak podlogi
+        if len(tf) and np.abs(tf - A[i, 0]).min() < 10.0:
+            if abs(ds[i] - np.interp(A[i, 0], tf, vf)) > 0.06:
+                inny += 1; continue
+        dz[i] = ds[i]; zrodlo[i] = 1
+    m = np.isfinite(dz)
+    pokrycie = float(m.mean())
+    if m.sum() < 10:
+        return poz, {'uwaga': 'za malo zgodnych probek sufitu', 'pokrycie': pokrycie}
+    dzm = dz.copy(); dzm[m] = median_filter(dz[m], wygl, mode='nearest')
+    dzs = np.interp(czasy, A[m, 0], dzm[m])
+    wyn = []
+    for T, d in zip(poz, dzs):
+        T2 = T.copy(); T2[2, 3] -= d; wyn.append(T2)
+    raport = {'probek': int(len(A)), 'pokrycie': round(pokrycie, 2), 'poziomy_sufitu': [round(q, 2) for q in sorted(Ls)],
+              'poziomy_podlogi': [round(q, 2) for q in sorted(Lf)], 'z_sufitu': int((zrodlo == 1).sum()),
+              'z_sufitu_i_podlogi': int((zrodlo == 2).sum()), 'inny_sufit': int(inny), 'skoki_sufitu': int(skoki),
+              'rozrzut_sufitu_przed_cm': round(float(np.percentile(dz[m], 95) - np.percentile(dz[m], 5)) * 100, 1),
+              'poprawka_z_srednia_cm': round(float(np.abs(dzs).mean()) * 100, 1), 'poprawka_z_max_cm': round(float(np.abs(dzs).max()) * 100, 1)}
+    log(f"korekta wysokosci z sufitu: {raport['probek']} probek, pokrycie {raport['pokrycie']}, sufit {raport['poziomy_sufitu']}, "
+        f"rozrzut przed {raport['rozrzut_sufitu_przed_cm']} cm (5-95 %), poprawka srednio {raport['poprawka_z_srednia_cm']} cm, "
+        f"max {raport['poprawka_z_max_cm']} cm; sufit+podloga {raport['z_sufitu_i_podlogi']}, sam sufit {raport['z_sufitu']}, inny sufit {inny}")
     return wyn, raport
 
 
@@ -542,7 +645,18 @@ def main():
     nowe, raport = zamknij_petle(poz, skany, czasy)
     if os.environ.get('L2_PRZECHYL', '1') != '0':
         nowe, raport['korekta_przechylu'] = korekta_przechylu(nowe, skany, czasy)
-    if os.environ.get('L2_KOREKTA_Z', '1') != '0':
+    sufit_ok = False
+    if os.environ.get('L2_SUFIT_Z', '1') != '0':                               # wysokosc wzgledem sufitu; gdy sie nie da - korekta_z
+        try:
+            n2, rs = korekta_sufitu(nowe, skany, czasy)
+            raport['korekta_sufitu'] = rs
+            if rs.get('pokrycie', 0) >= 0.5:
+                nowe = n2; sufit_ok = True
+            else:
+                print(f"korekta z sufitu: pokrycie {rs.get('pokrycie')} < 0.5 - zostaje korekta Z z trasy")
+        except Exception as e:
+            print('korekta z sufitu pominieta:', e)
+    if not sufit_ok and os.environ.get('L2_KOREKTA_Z', '1') != '0':
         nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
     with open(os.path.join(a.wyjscie, 'trasa.csv'), 'w') as f:                 # trasa po petlach i korekcie Z -> l2_rzut
         f.write('t;x;y;z\n')
