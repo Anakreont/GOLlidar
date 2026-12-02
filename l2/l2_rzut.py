@@ -407,42 +407,54 @@ def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
 POZ = {}                              # nr kondygnacji -> [a, b, x0, y0] poziomowania (z -= a(x-x0)+b(y-y0)) dla 3D
 
 
-def poziomuj(Pk, podl, suf, trl=None, min_kat=0.05, max_kat=3.0):
-    """Przechyl kondygnacji z plaskiej plaszczyzny: najpierw sufit (pas +-4 cm wokol suf), gdy za maly - podloga.
-    Dopasowanie z = a x + b y + c z odrzucaniem odstajacych (meble, skosy). Zwraca (a, b, x0, y0, kat_st, zrodlo) albo None."""
-    for zc, nazwa in ((suf, 'sufit'), (podl, 'podloga')):
-        Q = Pk[np.abs(Pk[:, 2] - zc) < 0.06]
-        from scipy.spatial import cKDTree
-        if trl is not None and len(trl) and len(Q):
-            dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Q[:, :2], distance_upper_bound=4.0)
-            Q = Q[np.isfinite(dd)]
-        if len(Q) < 2000:
-            continue
-        Q = Q[np.random.default_rng(0).choice(len(Q), min(len(Q), 60000), replace=False)]
-        x0, y0 = Q[:, 0].mean(), Q[:, 1].mean()
-        m = np.ones(len(Q), bool)
-        for it in range(3):                          # pochylona plaszczyzna wychodzi z pasa +-6 cm - dobieramy punkty
-            for _ in range(4):                       # wokol dopasowanej plaszczyzny i dopasowujemy ponownie
-                A = np.c_[Q[m, 0] - x0, Q[m, 1] - y0, np.ones(m.sum())]
-                (a, b, c), *_ = np.linalg.lstsq(A, Q[m, 2], rcond=None)
-                r = Q[:, 2] - (a * (Q[:, 0] - x0) + b * (Q[:, 1] - y0) + c)
-                m = np.abs(r) < max(0.01, 2.5 * np.std(r[m]))
-            if it < 2:
-                rp = Pk[:, 2] - (a * (Pk[:, 0] - x0) + b * (Pk[:, 1] - y0) + c)
-                Q = Pk[np.abs(rp) < 0.06]
-                if trl is not None and len(trl) and len(Q):
-                    dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Q[:, :2], distance_upper_bound=4.0)
-                    Q = Q[np.isfinite(dd)]
-                Q = Q[np.random.default_rng(1).choice(len(Q), min(len(Q), 60000), replace=False)]
-                m = np.ones(len(Q), bool)
-        ext = np.ptp(Q[m, :2], 0)
-        if m.sum() < 1500 or min(ext) < 2.0:
-            continue
-        kat = float(np.degrees(np.arctan(np.hypot(a, b))))
-        if min_kat <= kat <= max_kat:
-            return float(a), float(b), float(x0), float(y0), kat, nazwa
+def _plaszczyzna(Pk, zc, trl):
+    """Plaszczyzna z = a(x-x0) + b(y-y0) + c wokol poziomu zc (pas +-6 cm, potem dobieranie punktow wokol dopasowania)."""
+    from scipy.spatial import cKDTree
+    kd = cKDTree(trl[::max(1, len(trl) // 400)]) if trl is not None and len(trl) else None
+    def wybierz(m_):
+        Q = Pk[m_]
+        if kd is not None and len(Q):
+            dd, _ = kd.query(Q[:, :2], distance_upper_bound=4.0); Q = Q[np.isfinite(dd)]
+        return Q[np.random.default_rng(0).choice(len(Q), min(len(Q), 60000), replace=False)] if len(Q) else Q
+    Q = wybierz(np.abs(Pk[:, 2] - zc) < 0.06)
+    if len(Q) < 2000:
         return None
-    return None
+    x0, y0 = Q[:, 0].mean(), Q[:, 1].mean()
+    for it in range(3):
+        m = np.ones(len(Q), bool)
+        for _ in range(4):
+            A = np.c_[Q[m, 0] - x0, Q[m, 1] - y0, np.ones(m.sum())]
+            (a, b, c), *_ = np.linalg.lstsq(A, Q[m, 2], rcond=None)
+            r = Q[:, 2] - (a * (Q[:, 0] - x0) + b * (Q[:, 1] - y0) + c)
+            m = np.abs(r) < max(0.01, 2.5 * np.std(r[m]))
+        if it < 2:
+            Q = wybierz(np.abs(Pk[:, 2] - (a * (Pk[:, 0] - x0) + b * (Pk[:, 1] - y0) + c)) < 0.06)
+            if len(Q) < 2000:
+                return None
+    if m.sum() < 1500 or min(np.ptp(Q[m, :2], 0)) < 2.0:
+        return None
+    return float(a), float(b), float(x0), float(y0)
+
+
+def poziomuj(Pk, podl, suf, trl=None, min_kat=0.05, max_kat=3.0, zgodnosc=0.35):
+    """Przechyl kondygnacji: plaszczyzny sufitu i podlogi dopasowane osobno; poprawiamy tylko, gdy obie sa i zgadzaja
+    sie (roznica nachylen < 0,35 st.) - wtedy srednia. Na poddaszu (skosy przy plaskim sufice) albo przy falowaniu
+    podlogi sufit i podloga sie nie zgadzaja -> bez poprawki (bezpieczniej). Zwraca (a, b, x0, y0, kat_st, opis) albo None."""
+    S_ = _plaszczyzna(Pk, suf, trl); F_ = _plaszczyzna(Pk, podl, trl)
+    kat = lambda p: float(np.degrees(np.arctan(np.hypot(p[0], p[1]))))
+    if not S_ or not F_:
+        print(f'  poziomowanie: brak {"sufitu" if not S_ else "podlogi"} do porownania - bez poprawki'
+              + (f' (drugie: {kat(S_ or F_):.2f} st.)' if (S_ or F_) else ''))
+        return None
+    roz = float(np.degrees(np.arctan(np.hypot(S_[0] - F_[0], S_[1] - F_[1]))))
+    if roz > zgodnosc:
+        print(f'  poziomowanie: sufit {kat(S_):.2f} st., podloga {kat(F_):.2f} st. - niezgodne ({roz:.2f} st.), bez poprawki')
+        return None
+    a, b = (S_[0] + F_[0]) / 2, (S_[1] + F_[1]) / 2; x0, y0 = (S_[2] + F_[2]) / 2, (S_[3] + F_[3]) / 2
+    k = float(np.degrees(np.arctan(np.hypot(a, b))))
+    if not min_kat <= k <= max_kat:
+        return None
+    return a, b, x0, y0, k, f'sufit {kat(S_):.2f}, podloga {kat(F_):.2f} st.'
 
 
 WYR = {}                              # nr kondygnacji -> (obrot st., os [x, y]) z wyrownania do parteru (dla podgladu 3D)
