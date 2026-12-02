@@ -54,6 +54,7 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
      TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
      python "$TU/l2_rzut.py" "$WY/petle/chmura.pcd" "$WY/petle" $TRP $ZN; then
     echo "== wynik z petlami: $WY/petle"
+    python "$TU/l2_kontrola.py" "$WY/petle/chmura.pcd" "${TRP#--trasa }" "$WY/petle" || echo "kontrola L2 (petle) nieudana"
   else
     echo "zamykanie petli nieudane - zostaje mapa bez petli"; mkdir -p "$WY/petle"; echo "zamykanie petli nieudane - szczegoly w przebieg.log" > "$WY/petle/blad.txt"
   fi
