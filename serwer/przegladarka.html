@@ -178,7 +178,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
    <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie z L2.</div></div>
   </section>
   <section class="widok" id="wl3"><div class="plotno" id="pl3">
-   <div class="l3pas"><select class="btn" id="l3wer" onchange="l3Wczytaj()"><option value="bez">mapa bez pętli</option><option value="petle">mapa z pętlami</option></select>
+   <div class="l3pas"><select class="btn" id="l3wer" onchange="l3Wczytaj()"><option value="bez">mapa bez pętli</option><option value="petle">mapa z pętlami i poziomem</option></select>
     <select class="btn" id="l3kol" onchange="l3Kolory()"><option value="z">kolor: wysokość</option><option value="pas">kolor: pas pod sufitem</option><option value="szary">kolor: szary</option></select>
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
@@ -896,7 +896,7 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
  (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
 async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
- const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';
+ const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value='petle';L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();return}
  inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi lekki podgląd – do minuty)';
