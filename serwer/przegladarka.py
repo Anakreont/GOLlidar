@@ -1053,6 +1053,8 @@ class H(BaseHTTPRequestHandler):
             pl['liczy'] = W_L2N.get((q['n'], q.get('w') or 'bez'))
             pr = os.path.join(wy, 'pomieszczenia_poprawione.json')     # reczne poprawki pomieszczen (l2_pom_edycja.py)
             pl['pom_reczne'] = json.load(open(pr, encoding='utf-8')) if os.path.isfile(pr) else None
+            pk_ = os.path.join(wy, 'kondygnacje_reczne.json')
+            pl['kond_reczne'] = json.load(open(pk_, encoding='utf-8')) if os.path.isfile(pk_) else {}
             return self._json(pl)
         if u.path == '/api/l2_chmura':
             # lekka chmura do podgladu 3D w przegladarce (l2/l2_podglad3d.py), robiona przy pierwszym otwarciu i po przeliczeniu
@@ -1253,6 +1255,41 @@ class H(BaseHTTPRequestHandler):
                     W_L2N.pop((q['n'], w), None)
             if r.returncode != 0:
                 return self._json({'blad': (r.stderr or r.stdout).strip()[-500:]}, 500)
+            return self._json({'ok': True})
+        if u.path == '/api/l2_kond_reczne':
+            # korekta kondygnacji z dalmierza: wysokosc glowicy L2 nad podloga i wysokosc pomieszczenia -> ponowny rzut
+            w = 'petle' if q.get('w') == 'petle' else 'bez'
+            wys_ = []
+            for w_ in (('bez', 'petle') if w == 'bez' else ('petle',)):
+                wy_ = l2_wy(k, w_)
+                if os.path.isfile(os.path.join(wy_, 'chmura.pcd')):
+                    wys_.append(wy_)
+            if not wys_:
+                return self._json({'blad': 'brak chmury - policz mape L2'}, 409)
+            try:
+                kn = str(int(q.get('k', '0')))
+                rec = {}
+                for x in ('l2_wys', 'h'):
+                    v = (q.get(x) or '').replace(',', '.').strip()
+                    if v:
+                        rec[x] = float(v)
+                        if not 0.3 <= rec[x] <= 8:
+                            raise ValueError
+            except ValueError:
+                return self._json({'blad': 'zle wartosci (metry, np. 1,55 i 2,66)'}, 400)
+            for wy_ in wys_:
+                pr = os.path.join(wy_, 'kondygnacje_reczne.json')
+                d_ = json.load(open(pr, encoding='utf-8')) if os.path.exists(pr) else {}
+                if rec:
+                    d_[kn] = rec
+                else:
+                    d_.pop(kn, None)
+                json.dump(d_, open(pr, 'w', encoding='utf-8'))
+            with BLOK:
+                if (q['n'], w) in W_L2N:
+                    return self._json({'blad': 'juz liczy: ' + W_L2N[(q['n'], w)]}, 409)
+                W_L2N[(q['n'], w)] = 'rzut'
+            threading.Thread(target=l2_przelicz_rzut, args=(q['n'], k, w), daemon=True).start()
             return self._json({'ok': True})
         if u.path in ('/api/l2_przekroj', '/api/l2_przekroj_usun', '/api/l2_poziomy', '/api/l2_model3d', '/api/l2_rzut'):
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)

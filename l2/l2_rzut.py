@@ -175,14 +175,27 @@ def kondygnacje(P, trasa=None):
         pk = [i for i in range(1, len(hh) - 1) if hh[i] >= 0.4 * hh.max() and hh[i] >= hh[i - 1] and hh[i] >= hh[i + 1]]
         # podloga = pozioma plaszczyzna o NAJWIEKSZYM zasiegu w rzucie (lozko/stol/kanapa sa male; sufit pietra nizej
         # widoczny przez klatke schodowa tez). Dawniej: najwyzszy duzy pik - L2 trzymany nisko bral lozko (test2 2.12: +41 cm)
+        # 2.12 (parter + poddasze jednym nagraniem): tylko punkty w zasiegu 3 m od trasy NA TYM poziomie (L2 slabo widzi
+        # podloge tuz pod soba, ale widzi ja kilka metrow dalej), a z plaszczyzn o duzym zasiegu (>= 50 % najwiekszej)
+        # NAJWYZSZA - sufit pietra nizej (z tej samej chmury) lezy pod podloga, lozko ma maly zasieg.
         Pw = P[(z > zl - 2.7) & (z < zl - 1.0)]
+        trl = trasa[np.abs(zt - zl) < 0.6][:, 1:3]
+        if len(trl) and len(Pw):
+            from scipy.spatial import cKDTree
+            dd, _ = cKDTree(trl[::max(1, len(trl) // 400)]).query(Pw[:, :2], distance_upper_bound=3.0)
+            if np.isfinite(dd).sum() > 200:
+                Pw = Pw[np.isfinite(dd)]
+        hh, ee = np.histogram(Pw[:, 2], bins=np.arange(Pw[:, 2].min(), Pw[:, 2].max() + 0.02, 0.02))
+        hh = ndimage.uniform_filter1d(hh.astype(float), 3)
+        pk = [i for i in range(1, len(hh) - 1) if hh[i] >= 0.25 * hh.max() and hh[i] >= hh[i - 1] and hh[i] >= hh[i + 1]]
         kand = pk or [int(np.argmax(hh))]
         def zasieg(i):
             zc = ee[i] + 0.01
             m = np.abs(Pw[:, 2] - zc) < 0.03
             return len(np.unique(np.floor(Pw[m, :2] / 0.1).astype(np.int64), axis=0)) if m.any() else 0
-        pola = [zasieg(i) for i in kand]
-        podl = float(ee[kand[int(np.argmax(pola))]] + 0.01)
+        pola = np.array([zasieg(i) for i in kand])
+        duze = [i for i, pl in zip(kand, pola) if pl >= 0.5 * pola.max()]
+        podl = float(ee[max(duze)] + 0.01)
         gora = (lv[j + 1] - 1.0) if j + 1 < len(lv) else z.max() + 0.01
         okno = z[(z > zl) & (z < gora)]
         suf = None
@@ -423,6 +436,24 @@ def main():
     print(f'chmura: {len(P)} punktow, zakres {np.ptp(P, 0).round(1).tolist()} m')
     TR = czytaj_trase(a.trasa)
     KD = kondygnacje(P, TR)
+    rp = os.path.join(a.wyjscie, 'kondygnacje_reczne.json')        # korekta z przegladarki (dalmierz)
+    if os.path.exists(rp):
+        import json as _j
+        try:
+            RK = _j.load(open(rp, encoding='utf-8'))
+        except ValueError:
+            RK = {}
+        for nr, (podl, suf, zt) in enumerate(list(KD)):
+            r_ = RK.get(str(nr)) or {}
+            if r_.get('l2_wys') and zt is not None:
+                podl = zt - float(r_['l2_wys'])                         # glowica L2 tyle nad podloga
+            if r_.get('podl') is not None:
+                podl = float(r_['podl'])
+            if r_.get('h'):
+                suf = podl + float(r_['h'])                             # wysokosc pomieszczenia z dalmierza
+            if (podl, suf) != KD[nr][:2]:
+                print(f'kondygnacja {nr}: korekta reczna podloga {podl:+.2f}, sufit {suf:+.2f} m')
+            KD[nr] = (podl, suf, zt)
     wyniki = []
     for nr, (podl, suf, zt) in enumerate(KD):
         gora = KD[nr + 1][0] - 0.05 if nr + 1 < len(KD) else np.inf

@@ -789,12 +789,19 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
  const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5)}
+function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');
+ post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&l2_wys='+g('p2kl2')+'&h='+g('p2kh'),()=>{dymek(usun?'Korekta usunięta – przeliczam rzut (ok. 1 min)':'Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.'));if(!(h>0))return;
  const kl=P2.klucz+'|'+P2.k;dymek('Liczę cięcie '+liczba(h)+' m…');
  fetch('api/l2_ciecie?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&h='+h+'&grub='+(P2.grub/100)).then(r=>r.json()).then(j=>{
   if(j.blad){dymek('Błąd: '+j.blad);return}P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+liczba(j.h)+' m nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
  let h='<h3>Kondygnacja '+k.nr+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
+ const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null;
+ h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">korekta z dalmierza'+(KR.l2_wys||KR.h?' <b>(włączona)</b>':'')+':</span>'+
+  (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="0.01" min="0.3" max="3" placeholder="'+liczba(zt-k.podl)+'" value="'+(KR.l2_wys||'')+'" style="width:64px"> m':'')+
+  ' wys. pomieszczenia <input id="p2kh" type="number" step="0.01" min="1" max="8" placeholder="'+liczba(k.wys)+'" value="'+(KR.h||'')+'" style="width:64px"> m'+
+  ' <button class="btn" onclick="p2Kond()">Zastosuj i przelicz</button>'+(KR.l2_wys||KR.h?'<button class="btn" onclick="p2Kond(1)">Usuń korektę</button>':'')+'</div>';
  const cH=P2.cie&&P2.cie.kl==P2.klucz+'|'+P2.k?P2.cie.h:1;
  h+='<div class="p2it"><span class="sp mala">wysokość cięcia rzutu (czerwone punkty) nad podłogą</span><input id="p2cieh" type="number" min="0.05" max="5" step="0.05" value="'+cH.toFixed(2)+'" style="width:64px" onkeydown="if(event.key==\'Enter\')p2Ciecie()"> m <button class="btn" onclick="p2Ciecie()">Pokaż</button><button class="btn" title="pobierz DXF cięcia na tej wysokości" onclick="l2Gen(\'poziomy\',{h:$(\'p2cieh\').value})">DXF</button></div>';
  const P=(d.przekroje||[]);
