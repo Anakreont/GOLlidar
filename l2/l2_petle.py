@@ -229,6 +229,91 @@ def zamknij_petle(poz, skany, czasy, log=print, min_trasa=15.0, max_odl=5.0):
     return wyn, raport
 
 
+# ---------------------------------------------------------------------------------------------- przechyl z sufitu/podlogi
+def _plaszczyzna_pozioma(Q, pas=0.08, min_pkt=300, min_pole=2.0):
+    """Najwieksza prawie pozioma plaszczyzna w Q (uklad mapy, wzgledem czujnika): pik histogramu z, pas +-8 cm,
+    dopasowanie z = a x + b y + c z odrzucaniem odstajacych. Zwraca (a, b, pole_m2) albo None."""
+    if len(Q) < min_pkt:
+        return None
+    h, e = np.histogram(Q[:, 2], bins=np.arange(Q[:, 2].min(), Q[:, 2].max() + 0.02, 0.02))
+    if len(h) < 3:
+        return None
+    h = np.convolve(h, [1, 2, 1], 'same')
+    zc = e[int(np.argmax(h))] + 0.01
+    M = Q[np.abs(Q[:, 2] - zc) < pas]
+    if len(M) < min_pkt:
+        return None
+    A = np.c_[M[:, 0], M[:, 1], np.ones(len(M))]
+    for _ in range(4):
+        w, *_ = np.linalg.lstsq(A, M[:, 2], rcond=None)
+        r = M[:, 2] - A @ w
+        ok = np.abs(r) < max(0.02, 2.5 * 1.4826 * np.median(np.abs(r)))
+        if ok.sum() < min_pkt:
+            return None
+        A, M = A[ok], M[ok]
+    pole = len(np.unique(np.floor(M[:, :2] / 0.1).astype(np.int64), axis=0)) * 0.01
+    if pole < min_pole:
+        return None
+    return float(w[0]), float(w[1]), pole
+
+
+def korekta_przechylu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=4.5, max_st=3.0, wygl=5):
+    """Dryf przechylu (roll/pitch) Point-LIO: sufit (L2 widzi go najlepiej) i podloga w otoczeniu operatora powinny byc
+    poziome. Co 1 s: skany z +-1,5 s w ukladzie mapy, plaszczyzna sufitu (0,4-3 m nad glowica) i podlogi (0,8-2,4 m
+    pod nia, 1-4,5 m od niej), ich spadek = blad przechylu w tej chwili. Sufit i podloga musza sie zgadzac (< 0,5 st.),
+    inaczej brany sufit (podloga czesto zaslonieta meblami). Skosy dachu (> 3 st.) i schody pomijane. Szereg
+    wygladzany (mediana z 5), interpolowany na kazdy skan; skan obracany wokol wlasnego srodka (pozycja bez zmian).
+    Wylaczenie: L2_PRZECHYL=0."""
+    tpos = np.array([T[:3, 3] for T in poz])
+    t0, t1 = czasy[0], czasy[-1]
+    probki = []
+    for tc in np.arange(t0 + okno, t1 - okno + 1e-6, co_s):
+        idx = np.flatnonzero(np.abs(czasy - tc) <= okno)[::2]
+        if len(idx) < 3:
+            continue
+        p0 = tpos[idx[len(idx) // 2]]
+        Q = woksel(np.vstack([przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
+        d = np.hypot(Q[:, 0], Q[:, 1])
+        wyn = []
+        for m, waga in (((Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg), 1.0),
+                        ((Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < zasieg), 0.7)):
+            pl = _plaszczyzna_pozioma(Q[m])
+            if pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < max_st:
+                wyn.append((pl[0], pl[1], pl[2] * waga))
+            else:
+                wyn.append(None)
+        suf, podl = wyn
+        if suf and podl:
+            if math.degrees(math.hypot(suf[0] - podl[0], suf[1] - podl[1])) < 0.5:
+                W = suf[2] + podl[2]
+                probki.append((tc, (suf[0] * suf[2] + podl[0] * podl[2]) / W, (suf[1] * suf[2] + podl[1] * podl[2]) / W, 2))
+            else:
+                probki.append((tc, suf[0], suf[1], 1))
+        elif suf:
+            probki.append((tc, suf[0], suf[1], 1))
+        elif podl:
+            probki.append((tc, podl[0], podl[1], 0))
+    if len(probki) < 10:
+        return poz, {'uwaga': f'za malo plaskich sufitow/podlog ({len(probki)}) - bez korekty przechylu'}
+    A = np.array(probki)
+    from scipy.ndimage import median_filter
+    ax = median_filter(A[:, 1], wygl, mode='nearest'); ay = median_filter(A[:, 2], wygl, mode='nearest')
+    gx, gy = np.interp(czasy, A[:, 0], ax), np.interp(czasy, A[:, 0], ay)
+    wyn = []
+    for T, a, b in zip(poz, gx, gy):
+        n = np.array([-a, -b, 1.0]); n /= np.linalg.norm(n)            # normalna plaszczyzny -> pion
+        k = np.cross(n, [0, 0, 1.0]); s = np.linalg.norm(k)
+        Rc = exp_so3(k / s * math.asin(min(1.0, s))) if s > 1e-9 else np.eye(3)
+        T2 = T.copy(); T2[:3, :3] = Rc @ T[:3, :3]; wyn.append(T2)
+    kat = np.degrees(np.arctan(np.hypot(gx, gy)))
+    raport = {'probek': len(probki), 'z_sufitu_i_podlogi': int((A[:, 3] == 2).sum()), 'z_sufitu': int((A[:, 3] == 1).sum()),
+              'z_podlogi': int((A[:, 3] == 0).sum()), 'przechyl_sredni_st': round(float(kat.mean()), 2),
+              'przechyl_max_st': round(float(kat.max()), 2)}
+    log(f"korekta przechylu: {len(probki)} probek (sufit+podloga {raport['z_sufitu_i_podlogi']}, sufit {raport['z_sufitu']}, "
+        f"podloga {raport['z_podlogi']}), poprawka srednio {raport['przechyl_sredni_st']} st., max {raport['przechyl_max_st']} st.")
+    return wyn, raport
+
+
 # ---------------------------------------------------------------------------------------------- korekta Z z trasy
 def korekta_z(poz, czasy, log=print, okno_wygl=20.0, v_schody=0.08, min_schody=0.5, min_odc=10.0, max_dz=1.0):
     """Dryf w pionie z trasy: na jednej kondygnacji glowica L2 jest na stalej wysokosci nad podloga (plecak; L2 w reku
@@ -363,6 +448,8 @@ def main():
     if len(poz) < 20:
         raise SystemExit('za malo skanow w nagraniu wyniku Point-LIO')
     nowe, raport = zamknij_petle(poz, skany, czasy)
+    if os.environ.get('L2_PRZECHYL', '1') != '0':
+        nowe, raport['korekta_przechylu'] = korekta_przechylu(nowe, skany, czasy)
     if os.environ.get('L2_KOREKTA_Z', '1') != '0':
         nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
     with open(os.path.join(a.wyjscie, 'trasa.csv'), 'w') as f:                 # trasa po petlach i korekcie Z -> l2_rzut
