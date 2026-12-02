@@ -2,7 +2,9 @@
 
 Ramka: naglowek 55 AA 05 0A | typ uint32 | rozmiar calej ramki uint32 | dane | crc32(dane) uint32 |
        msg_type_check uint32 | 2 B rezerwy | 00 FF.  Little-endian.
-Typy: 102 chmura (300 punktow), 103 skan 2D, 104 IMU, 105 wersja, 106 znacznik czasu, 108 konfiguracja IP.
+Typy: 100 polecenie, 101 potwierdzenie (ACK), 102 chmura (300 punktow), 103 skan 2D, 104 IMU, 105 wersja,
+       106 znacznik czasu, 107 tryb pracy, 108 konfiguracja IP.
+Sprawdzone na prawdziwym L2 (2.12.2026): ramki 100, 107, 108 przyjmowane (ACK 101, status 1), chmura 1044 B.
 Przeliczenie odleglosci na XYZ jak w unilidar_driver (github.com/discodyer/unilidar_driver,
 unitree_lidar_utilities.h: parseFromPacketToPointCloud).
 
@@ -11,7 +13,8 @@ Fabryczne adresy: L2 192.168.1.62:6101 -> komputer 192.168.1.2:6201 (UDP).
 import struct, zlib
 
 NAGLOWEK = b'\x55\xaa\x05\x0a'
-CHMURA, SKAN2D, IMU, WERSJA, CZAS, IP = 102, 103, 104, 105, 106, 108
+CHMURA, SKAN2D, IMU, WERSJA, CZAS, TRYB, IP = 102, 103, 104, 105, 106, 107, 108
+ACK = 101
 POLECENIE = 100
 PORT_L2, PORT_HOST = 6101, 6201
 
@@ -26,6 +29,13 @@ def ramka(typ, dane):
 def start_obrotu():
     """Polecenie uzytkownika: STANDBY = 0 (start pracy / obrotu)."""
     return ramka(POLECENIE, struct.pack('<II', 2, 0))
+
+
+def tryb_pracy(tryb=0):
+    """Ramka 107: tryb pracy (bity: 0 FOV szeroki, 1 tryb 2D, 2 IMU WYLACZONE, 3 UART zamiast Ethernetu,
+    4 po wlaczeniu czekaj na start). 0 = 3D, IMU wlaczone, Ethernet, start po wlaczeniu zasilania.
+    Fabrycznie L2 Piotra mial IMU wylaczone (2.12.2026) - po wyslaniu 0 IMU ruszylo od razu (252 pakiety/s)."""
+    return ramka(TRYB, struct.pack('<I', tryb))
 
 
 def ustaw_ip(lidar_ip, host_ip, maska='255.255.255.0', brama='0.0.0.0', port_l2=PORT_L2, port_host=PORT_HOST):

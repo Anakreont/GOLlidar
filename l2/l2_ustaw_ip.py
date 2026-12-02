@@ -49,6 +49,7 @@ def main():
     print(f'Wysylam: L2 {a.stary_l2} -> nowy adres {a.nowy_l2}, dane do {a.nowy_host}')
     for _ in range(3):
         s.sendto(P.ustaw_ip(a.nowy_l2, a.nowy_host), (a.stary_l2, P.PORT_L2)); time.sleep(0.3)
+    s.sendto(P.tryb_pracy(0), (a.stary_l2, P.PORT_L2))     # 3D + IMU + Ethernet (fabrycznie IMU bywa wylaczone)
     print('Gotowe. Wylacz i wlacz zasilanie L2, potem ustaw na malinie eth0 na', a.nowy_host + '/24 (opis w pliku).')
     return 0
 

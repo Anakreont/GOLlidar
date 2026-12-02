@@ -1282,6 +1282,7 @@ def watek_l2():
             s.bind(("0.0.0.0", ARGS.l2_host_port))
             s.settimeout(0.5)
             ost_start, n_ch, n_imu, t_lic = 0.0, 0, 0, time.monotonic()
+            ost_imu, ost_tryb = time.monotonic(), 0.0   # IMU wylaczone w trybie pracy L2 -> wlaczamy (ramka 107)
             try:
                 import numpy as np
             except ImportError:
@@ -1295,6 +1296,13 @@ def watek_l2():
                     except OSError:
                         pass                                 # brak trasy do L2 (kabel odlaczony) - probujemy dalej
                     ost_start = teraz
+                if time.time() - STAN["ost"]["l2"] < 1 and teraz - ost_imu > 5 and teraz - ost_tryb > 30:
+                    try:                                     # chmura jest, IMU brak: tryb 0 = 3D + IMU + Ethernet
+                        s.sendto(P.tryb_pracy(0), (ARGS.l2_ip, ARGS.l2_port))
+                        STAN["komunikat"] = "L2: brak IMU - wyslano wlaczenie IMU (tryb pracy 0)"
+                    except OSError:
+                        pass
+                    ost_tryb = teraz
                 try:
                     d, _ = s.recvfrom(65535)
                 except socket.timeout:
@@ -1304,6 +1312,8 @@ def watek_l2():
                     if len(d) >= 8 and d[:4] == P.NAGLOWEK:
                         typ = int.from_bytes(d[4:8], "little")
                         n_ch += typ == P.CHMURA; n_imu += typ == P.IMU
+                        if typ == P.IMU:
+                            ost_imu = teraz
                         n_pak += 1
                         try:
                             if typ == P.CHMURA and np is not None and tryb_l2() and STAN["pmr_faza"] == 1 \
