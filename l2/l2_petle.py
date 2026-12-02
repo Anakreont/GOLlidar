@@ -544,8 +544,10 @@ def main():
             if a.gesta_bez:
                 zest['bez'] = poz
             G = gesta_chmura(a.surowe, zest, czasy)
+            # gesta chmura tylko do podgladu 3D i pobrania: progi rzutu (kondygnacje, sciany, pomieszczenia) sa dobrane do
+            # przerzedzonych skanow Point-LIO - na 10 mln pkt z 16:28 parter dostal sufit -2,65 zamiast -2,2 (test 2.12)
             if len(G['petle']) > 1000:
-                mapa = G['petle']; raport['gesta_chmura'] = True
+                zapisz_pcd(os.path.join(a.wyjscie, 'chmura_gesta.pcd'), G['petle']); raport['gesta_chmura_pkt'] = len(G['petle'])
             if a.gesta_bez and len(G.get('bez', [])) > 1000:
                 zapisz_pcd(a.gesta_bez, G['bez'])
         except Exception as e:

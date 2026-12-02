@@ -807,7 +807,7 @@ def stan_l2(n, k):
         st = W_L2.get(n); t0 = W_START_L2.get(n)
     jest = (lambda p: os.path.exists(os.path.join(wy, p)))
     pliki = sorted('_wynik/l2/' + p for p in os.listdir(wy)
-                   if p in ('rzut.png', 'rzut.dxf', 'wysokosci.txt', 'chmura.pcd', 'przebieg.log', 'blad.txt', 'pointlio.log', 'otwory.csv',
+                   if p in ('rzut.png', 'rzut.dxf', 'wysokosci.txt', 'chmura.pcd', 'chmura_gesta.pcd', 'przebieg.log', 'blad.txt', 'pointlio.log', 'otwory.csv',
                             'kontrola_l2.txt', 'skosy.json', 'trasa.csv', 'pomieszczenia.csv', 'pomieszczenia.png')
                    or re.fullmatch(L2_WYNIKI_NARZ, p)) if os.path.isdir(wy) else []
     if not st:
@@ -1063,6 +1063,8 @@ class H(BaseHTTPRequestHandler):
             wy = os.path.join(k, '_wynik', 'l2', 'petle' if q.get('w') == 'petle' else '')
             gesty = q.get('g') == '1'                                  # komputer: 2 cm, do 2,5 mln pkt (suwak gestosci)
             pcd, pod = os.path.join(wy, 'chmura.pcd'), os.path.join(wy, 'podglad3d_gesty.bin' if gesty else 'podglad3d.bin')
+            if os.path.isfile(os.path.join(wy, 'chmura_gesta.pcd')):     # wszystkie punkty L2 (l2_petle --surowe)
+                pcd = os.path.join(wy, 'chmura_gesta.pcd')
             if not os.path.isfile(pcd):
                 return self._json({'blad': 'brak chmury - policz mape L2'}, 404)
             with PODGLAD3D:
