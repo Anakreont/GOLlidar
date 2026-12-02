@@ -50,6 +50,14 @@ def main():
     R = wczytaj(kat)
     ch = [(t, P.chmura(d, np)) for t, typ, d in R if typ == P.CHMURA]
     im = [(t, P.imu(d)) for t, typ, d in R if typ == P.IMU]
+    # L2 budzony przy START (usypianie poza nagrywaniem): pierwsze sekundy to rozruch glowicy - pomijamy
+    # wszystko do 2 s po pierwszym pakiecie chmury (Point-LIO zaczyna od spokojnych danych)
+    if ch:
+        t_od = ch[0][0] + float(os.environ.get('L2_POMIN_START', '2.0'))
+        n0 = len(ch)
+        ch = [x for x in ch if x[0] >= t_od]; im = [x for x in im if x[0] >= t_od]
+        if n0 - len(ch):
+            print(f'L2: pominiety rozruch - {n0 - len(ch)} pakietow chmury z pierwszych sekund')
     if len(ch) < 50:
         raise SystemExit(f'za malo pakietow chmury w l2.bin ({len(ch)}) - czy L2 wysylal dane?')
     print(f'L2: {len(ch)} pakietow chmury, {len(im)} IMU')

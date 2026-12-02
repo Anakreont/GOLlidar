@@ -1311,6 +1311,10 @@ def watek_l2():
                 teraz = time.monotonic()
                 praca = l2_ma_pracowac()
                 if praca:
+                    if STAN["l2_spi"] or (STAN["nagrywa"] and time.time() - STAN["l2_chm_t"] > 2):
+                        STAN["komunikat"] = "L2 się rozkręca – stój chwilę w miejscu"
+                    elif STAN["komunikat"].startswith("L2 się rozkręca"):
+                        STAN["komunikat"] = ""
                     STAN["l2_spi"] = False
                     if time.time() - STAN["l2_chm_t"] > 3 and teraz - ost_start > 5:
                         try:                                 # L2 uspiony / po wlaczeniu: polecenie startu pracy
