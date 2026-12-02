@@ -713,6 +713,8 @@ def l2_wy(k, w=None):
 def l2_przelicz_rzut(n, k, w):
     """l2_rzut.py na gotowej chmurze (np. starsze wyniki bez plan.json albo po zmianie algorytmu rzutu)."""
     wy = l2_wy(k, w); tr = os.path.join(k, '_wynik', 'l2', 'trasa.csv'); zn = os.path.join(k, 'znaczniki.txt')
+    if w == 'petle' and os.path.isfile(os.path.join(wy, 'trasa.csv')):    # trasa po petlach i korekcie Z (l2_petle.py)
+        tr = os.path.join(wy, 'trasa.csv')
     cmd = [sys.executable, os.path.join(REPO, 'l2', 'l2_rzut.py'), os.path.join(wy, 'chmura.pcd'), wy]
     if os.path.isfile(tr):
         cmd += ['--trasa', tr]

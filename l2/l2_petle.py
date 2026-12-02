@@ -14,8 +14,9 @@ Kroki:
     (dlugi gladki korytarz - ICP nie wie, gdzie jest wzdluz),
  5. graf pozycji 4 stopnie swobody (x, y, z, kurs): przechyly zostaja z Point-LIO (IMU zna kierunek grawitacji),
     odporna funkcja straty - pojedyncza falszywa petla nie wykrzywia calej mapy,
- 6. poprawka rozlozona na wszystkie skany (interpolacja miedzy klatkami) -> nowa chmura.
-Wynik: chmura.pcd (mapa z petlami), petle.json (liczby, poprawki), trasa.png (przed / po + petle).
+ 6. poprawka rozlozona na wszystkie skany (interpolacja miedzy klatkami) -> nowa chmura,
+ 7. korekta dryfu w pionie z trasy (korekta_z, L2_KOREKTA_Z=0 wylacza) - podloga kondygnacji plaska.
+Wynik: chmura.pcd (mapa z petlami), trasa.csv (po poprawkach), petle.json (liczby, poprawki), trasa.png (przed / po + petle).
 Mapa bez petli (scans.pcd z Point-LIO) zostaje osobno - w przegladarce wybiera sie lepsza (porownanie z CAD).
 """
 import argparse, json, math, os, sys
@@ -228,6 +229,67 @@ def zamknij_petle(poz, skany, czasy, log=print, min_trasa=15.0, max_odl=5.0):
     return wyn, raport
 
 
+# ---------------------------------------------------------------------------------------------- korekta Z z trasy
+def korekta_z(poz, czasy, log=print, okno_wygl=20.0, v_schody=0.08, min_schody=0.5, min_odc=10.0, max_dz=1.0):
+    """Dryf w pionie z trasy: na jednej kondygnacji glowica L2 jest na stalej wysokosci nad podloga (plecak; L2 w reku
+    - w przyblizeniu), wiec powolne zmiany wysokosci trasy w obrebie kondygnacji to dryf Point-LIO, nie teren.
+    Odcinki plaskie (poza schodami) laczone w poziomy (< 1 m roznicy), poziom odniesienia = mediana wysokosci;
+    dz(t) = wygladzona (20 s) roznica, na schodach interpolowana w czasie. Kazdy skan przesuwany o -dz.
+    Wylaczenie: L2_KOREKTA_Z=0. Uwaga: splaszcza tez prawdziwe stopnie w podlodze i teren na zewnatrz."""
+    from scipy.ndimage import median_filter, uniform_filter1d, label
+    t0 = czasy[0]; z = np.array([T[2, 3] for T in poz])
+    if czasy[-1] - t0 < 60:
+        return poz, {'uwaga': 'nagranie krotsze niz 60 s - bez korekty Z'}
+    tg = np.arange(t0, czasy[-1], 0.1); zg = np.interp(tg, czasy, z)
+    zs = median_filter(zg, 31, mode='nearest')                                   # 3 s - bez kolysania glowy
+    k = 25; v = np.zeros_like(zs); v[k:-k] = (zs[2 * k:] - zs[:-2 * k]) / 5.0     # predkosc pionowa z +-2,5 s
+    ruch = np.abs(v) > v_schody
+    schody = np.zeros_like(ruch)
+    lab, n = label(ruch)
+    for i in range(1, n + 1):
+        idx = np.flatnonzero(lab == i)
+        if np.ptp(zs[idx]) >= min_schody:
+            a, b = max(0, idx[0] - 20), min(len(zs), idx[-1] + 21)                 # +-2 s zapasu
+            schody[a:b] = True
+    plas, n = label(~schody)
+    poziomy, przyp = [], np.full(len(zs), -1)
+    for i in range(1, n + 1):
+        idx = np.flatnonzero(plas == i)
+        if len(idx) * 0.1 < min_odc:
+            continue
+        m = float(np.median(zs[idx]))
+        j = next((j for j, p in enumerate(poziomy) if abs(p['z'] - m) < 1.0), None)
+        if j is None:
+            poziomy.append({'z': m, 'idx': []}); j = len(poziomy) - 1
+        poziomy[j]['idx'].append(idx); przyp[idx] = j
+    if not poziomy:
+        return poz, {'uwaga': 'brak plaskich odcinkow trasy - bez korekty Z'}
+    for p in poziomy:
+        p['ref'] = float(np.median(zs[np.concatenate(p['idx'])]))
+    dz = np.full(len(zs), np.nan); ok = przyp >= 0
+    dz[ok] = zs[ok] - np.array([poziomy[j]['ref'] for j in przyp[ok]])
+    w = int(okno_wygl / 0.1) | 1
+    for i in range(1, n + 1):                                                    # wygladzanie w obrebie odcinka
+        idx = np.flatnonzero((plas == i) & ok)
+        if len(idx) > 3:
+            d = median_filter(dz[idx], min(w, len(idx) | 1), mode='nearest')
+            dz[idx] = uniform_filter1d(d, min(w, len(idx)), mode='nearest')
+    dz = np.interp(tg, tg[ok], dz[ok])                                           # schody i krotkie odcinki
+    dz = np.clip(dz, -max_dz, max_dz)
+    dzs = np.interp(czasy, tg, dz)
+    wyn = []
+    for T, d in zip(poz, dzs):
+        T2 = T.copy(); T2[2, 3] -= d; wyn.append(T2)
+    zakres = [round(float((zs[np.concatenate(p['idx'])].max() - zs[np.concatenate(p['idx'])].min()) * 100)) for p in poziomy]
+    raport = {'poziomow': len(poziomy), 'poziomy_z': [round(p['ref'], 2) for p in poziomy],
+              'rozrzut_wysokosci_przed_cm': zakres, 'poprawka_z_max_cm': round(float(np.abs(dzs).max()) * 100, 1),
+              'poprawka_z_srednia_cm': round(float(np.abs(dzs).mean()) * 100, 1),
+              'schody_s': round(float(schody.sum()) * 0.1)}
+    log(f"korekta Z: {len(poziomy)} poziom(y) {raport['poziomy_z']}, rozrzut przed {zakres} cm, "
+        f"poprawka srednio {raport['poprawka_z_srednia_cm']} cm, max {raport['poprawka_z_max_cm']} cm, schody {raport['schody_s']} s")
+    return wyn, raport
+
+
 # ---------------------------------------------------------------------------------------------- wejscie / wyjscie
 def czytaj_bag(sciezka):
     """Pozycje i skany z rosbaga Point-LIO. Skany w ukladzie mapy przeliczane do ukladu czujnika."""
@@ -301,6 +363,12 @@ def main():
     if len(poz) < 20:
         raise SystemExit('za malo skanow w nagraniu wyniku Point-LIO')
     nowe, raport = zamknij_petle(poz, skany, czasy)
+    if os.environ.get('L2_KOREKTA_Z', '1') != '0':
+        nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
+    with open(os.path.join(a.wyjscie, 'trasa.csv'), 'w') as f:                 # trasa po petlach i korekcie Z -> l2_rzut
+        f.write('t;x;y;z\n')
+        for t, T in zip(czasy, nowe):
+            f.write(f'{t:.3f};{T[0, 3]:.3f};{T[1, 3]:.3f};{T[2, 3]:.3f}\n')
     rysuj_trase(os.path.join(a.wyjscie, 'trasa.png'), poz, nowe, raport)
     mapa = woksel(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]), 0.02)
     zapisz_pcd(os.path.join(a.wyjscie, 'chmura.pcd'), mapa)

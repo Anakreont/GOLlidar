@@ -49,7 +49,10 @@ if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.cs
 # druga wersja mapy: z zamknieciem petli (mapa bez petli zostaje w $WY, z petlami w $WY/petle) - blad nie psuje wyniku
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   echo "== zamykanie petli"
-  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" && python "$TU/l2_rzut.py" "$WY/petle/chmura.pcd" "$WY/petle" $TR $ZN; then
+  # petle/trasa.csv = trasa po petlach i korekcie Z (dryf w pionie) - kondygnacje liczone z niej
+  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" && \
+     TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
+     python "$TU/l2_rzut.py" "$WY/petle/chmura.pcd" "$WY/petle" $TRP $ZN; then
     echo "== wynik z petlami: $WY/petle"
   else
     echo "zamykanie petli nieudane - zostaje mapa bez petli"; mkdir -p "$WY/petle"; echo "zamykanie petli nieudane - szczegoly w przebieg.log" > "$WY/petle/blad.txt"
