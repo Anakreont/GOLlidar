@@ -58,7 +58,11 @@ def main():
     tl = [c['t'] for _, c in ch] + [v[1] for _, v in im]
     o = np.argsort(tl); tp, tl = np.array(tp)[o], np.array(tl)[o]
     na_pi, a = zegar(tp, tl)
-    print(f'L2: skala zegara {(a - 1) * 1e6:+.0f} ppm, czas nagrania {tl[-1] - tl[0]:.0f} s')
+    print(f'L2: skala zegara {(a - 1) * 1e6:+.0f} ppm (x{a:.4f}), czas nagrania {(tl[-1] - tl[0]) * a:.0f} s '
+          f'(wg zegara L2 {tl[-1] - tl[0]:.0f} s)')
+    # Prawdziwy L2 (2.12.2026): znaczniki czasu chmury i IMU oraz tstep w pakiecie ida ~2x szybciej niz zegar
+    # maliny (pakiety co 2,33 ms wg L2, faktycznie co 4,65 ms = 64 tys. pkt/s). Czasy bezwzgledne przelicza
+    # regresja (a), czasy punktow wewnatrz chmury (deskew w Point-LIO) trzeba pomnozyc przez a.
     t0 = float(na_pi(tl[0]))
 
     from rosbags.rosbag1 import Writer
@@ -102,7 +106,7 @@ def main():
                 m = len(c['x'])
                 a_['x'][i:i + m], a_['y'][i:i + m], a_['z'][i:i + m] = c['x'], c['y'], c['z']
                 a_['intensity'][i:i + m] = c['i']; a_['ring'][i:i + m] = 1
-                a_['time'][i:i + m] = (c['t'] - tc) + c['dt']
+                a_['time'][i:i + m] = ((c['t'] - tc) + c['dt']) * a   # zegar L2 idzie ~2x szybciej niz rzeczywisty (2.12.2026)
                 i += m
             tt = float(na_pi(tc))
             msg = PC2(header=Hdr(seq=n_ch, stamp=czas(tt), frame_id='unilidar_lidar'), height=1, width=n, fields=pola,
