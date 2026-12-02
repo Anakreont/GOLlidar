@@ -1266,24 +1266,37 @@ class H(BaseHTTPRequestHandler):
                     wys_.append(wy_)
             if not wys_:
                 return self._json({'blad': 'brak chmury - policz mape L2'}, 409)
+            co = q.get('co', 'kond')                # kond (dalmierz) | obrot (calego rzutu, st.) | nazwa (kondygnacji)
             try:
                 kn = str(int(q.get('k', '0')))
                 rec = {}
-                for x in ('l2_wys', 'h'):
-                    v = (q.get(x) or '').replace(',', '.').strip()
-                    if v:
-                        rec[x] = float(v)
-                        if not 0.3 <= rec[x] <= 8:
-                            raise ValueError
+                if co == 'kond':
+                    for x in ('l2_wys', 'h'):
+                        v = (q.get(x) or '').replace(',', '.').strip()
+                        if v:
+                            rec[x] = float(v)
+                            if not 0.3 <= rec[x] <= 8:
+                                raise ValueError
+                elif co == 'obrot':
+                    ob = float((q.get('obrot') or '0').replace(',', '.')) % 360
+                    ob = ob - 360 if ob > 180 else ob
             except ValueError:
-                return self._json({'blad': 'zle wartosci (metry, np. 1,55 i 2,66)'}, 400)
+                return self._json({'blad': 'zle wartosci (metry, np. 1,55 i 2,66; obrot w stopniach)'}, 400)
             for wy_ in wys_:
                 pr = os.path.join(wy_, 'kondygnacje_reczne.json')
                 d_ = json.load(open(pr, encoding='utf-8')) if os.path.exists(pr) else {}
-                if rec:
-                    d_[kn] = rec
+                if co == 'obrot':
+                    d_['obrot'] = round(ob, 3)
+                elif co == 'nazwa':
+                    e_ = d_.get(kn) or {}; e_['nazwa'] = (q.get('nazwa') or '').strip()[:40]
+                    d_[kn] = e_
                 else:
-                    d_.pop(kn, None)
+                    e_ = {x: v for x, v in (d_.get(kn) or {}).items() if x not in ('l2_wys', 'h')}
+                    e_.update(rec)
+                    if e_:
+                        d_[kn] = e_
+                    else:
+                        d_.pop(kn, None)
                 json.dump(d_, open(pr, 'w', encoding='utf-8'))
             with BLOK:
                 if (q['n'], w) in W_L2N:

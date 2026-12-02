@@ -693,7 +693,7 @@ function p2K(){return P2.d?P2.d.kondygnacje[P2.k]:null}
 P2.zw=matchMedia('(max-width:1200px)').matches;
 function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
 function p2Narzedzia(){const d=P2.d;let h='';
- if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">kond. '+k.nr+'</button>').join('')+'</span>';
+ if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
  h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button>';
  if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
   .map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('');
@@ -789,6 +789,15 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
  const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5)}
+function p2Ob(d){const e=$('p2ob');e.value=(((+e.value||0)+d+540)%360-180).toFixed(1)}
+function p2ObAuto(){const k=p2K();if(!k)return;let H=new Array(90).fill(0);(k.sciany||[]).forEach(pl=>{for(let i=1;i<pl.length;i++){const dx=pl[i][0]-pl[i-1][0],dy=pl[i][1]-pl[i-1][1],L=Math.hypot(dx,dy);
+  if(L<0.3)continue;let a=Math.atan2(dy,dx)*180/Math.PI;a=((a%90)+90)%90;H[Math.floor(a)%90]+=L}});
+ let b=0;for(let i=0;i<90;i++)if(H[i]>H[b])b=i;let kat=b+0.5;const r=kat>45?90-kat:-kat;       // obrot sprowadzajacy sciany do osi
+ const e=$('p2ob');e.value=((((+e.value||0)+r)+540)%360-180).toFixed(1);dymek('Proponowany obrót '+liczba(+e.value,1)+'° – kliknij „Zapisz obrót”')}
+function p2KZap(co){let u='api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&co='+co;
+ if(co=='obrot'){if(!confirm('Obrót przelicza rzut (ok. 1 min). Ręczne poprawki pomieszczeń i przekroje narysowane przed obrotem trzeba będzie zrobić od nowa. Dalej?'))return;u+='&obrot='+encodeURIComponent($('p2ob').value)}
+ else u+='&nazwa='+encodeURIComponent($('p2knaz').value);
+ post(u,()=>{dymek('Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');
  post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&l2_wys='+g('p2kl2')+'&h='+g('p2kh'),()=>{dymek(usun?'Korekta usunięta – przeliczam rzut (ok. 1 min)':'Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.'));if(!(h>0))return;
@@ -796,8 +805,12 @@ function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.')
  fetch('api/l2_ciecie?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&h='+h+'&grub='+(P2.grub/100)).then(r=>r.json()).then(j=>{
   if(j.blad){dymek('Błąd: '+j.blad);return}P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+liczba(j.h)+' m nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
- let h='<h3>Kondygnacja '+k.nr+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
- const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null;
+ let h='<h3>'+esc(k.nazwa||'Kondygnacja '+k.nr)+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
+ const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null,OB=+((d.kond_reczne||{}).obrot||0);
+ h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">nazwa kondygnacji</span><input id="p2knaz" type="text" maxlength="40" placeholder="np. PARTER" value="'+esc(KR.nazwa||k.nazwa||'')+'" style="width:130px"> <button class="btn" onclick="p2KZap(\'nazwa\')">Zapisz</button></div>'+
+  '<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">obrót rzutu (cały budynek'+(OB?', teraz '+liczba(OB,1)+'°':'')+')</span>'+
+  '<button class="btn" onclick="p2Ob(-90)">⟲90°</button><button class="btn" onclick="p2Ob(-1)">⟲1°</button><button class="btn" onclick="p2Ob(1)">⟳1°</button><button class="btn" onclick="p2Ob(90)">⟳90°</button>'+
+  '<input id="p2ob" type="number" step="0.1" value="'+OB.toFixed(1)+'" style="width:64px">° <button class="btn" title="ściany równolegle do osi rysunku" onclick="p2ObAuto()">Wyrównaj do osi</button><button class="btn gl" onclick="p2KZap(\'obrot\')">Zapisz obrót</button></div>';
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">korekta z dalmierza'+(KR.l2_wys||KR.h?' <b>(włączona)</b>':'')+':</span>'+
   (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="0.01" min="0.3" max="3" placeholder="'+liczba(zt-k.podl)+'" value="'+(KR.l2_wys||'')+'" style="width:64px"> m':'')+
   ' wys. pomieszczenia <input id="p2kh" type="number" step="0.01" min="1" max="8" placeholder="'+liczba(k.wys)+'" value="'+(KR.h||'')+'" style="width:64px"> m'+
@@ -953,9 +966,9 @@ function l3Kolory(){if(!L3.pkt)return;const tr=$('l3kol').value,P=L3.pkt.geometr
  $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,podl:k.podl,suf:k.suf}))}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf}))}catch(e){return}
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
-function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">kond. '+k.nr+'</button>')).join('')+'</span>'}
+function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
 function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Math.max(0,Math.min(1000,Math.round(v/zm*1000)));
  if(i==null){$('l3dol').value=0;$('l3gora').value=1000}
  else{const k=L3.kd[i],nast=L3.kd[i+1];$('l3dol').value=sl(k.podl-0.15-o);

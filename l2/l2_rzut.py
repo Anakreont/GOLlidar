@@ -520,7 +520,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
         for p in (r.get('pom') or {}).get('pomieszczenia', []):
             pom.append({k: (zaokr(p[k], 3) if k in ('obrys', 'srodek') else p.get(k)) for k in
                         ('nr', 'nazwa', 'typ', 'pow_m2', 'wys_m', 'kub_m3', 'ocena', 'obrys', 'srodek', 'pow_pn_iso_9836') if k in p})
-        kd.append({'nr': r['nr'], 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
+        kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
                    'min': zaokr(r['P'][:, :2].min(0), 2), 'max': zaokr(r['P'][:, :2].max(0), 2),
                    'sciany': [zaokr(pl, 3) for pl in r['sciany']], 'sciany_pkt': zaokr(r['Wp'][::2], 2), 'ciecie_1m': zaokr(B, 2),
                    'otwory': [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in o.items()} for o in r['otwory']],
@@ -551,14 +551,23 @@ def main():
     P = P[np.isfinite(P).all(1)]
     print(f'chmura: {len(P)} punktow, zakres {np.ptp(P, 0).round(1).tolist()} m')
     TR = czytaj_trase(a.trasa)
-    KD = kondygnacje(P, TR)
-    rp = os.path.join(a.wyjscie, 'kondygnacje_reczne.json')        # korekta z przegladarki (dalmierz)
+    rp = os.path.join(a.wyjscie, 'kondygnacje_reczne.json')        # korekty z przegladarki (dalmierz, obrot, nazwy)
+    RK = {}
     if os.path.exists(rp):
         import json as _j
         try:
             RK = _j.load(open(rp, encoding='utf-8'))
         except ValueError:
             RK = {}
+    OBROT = float(RK.get('obrot') or 0.0)
+    if OBROT:                                                       # obrot calego rzutu wokol (0,0) - plan.json, DXF i trasa razem
+        c_, s_ = np.cos(np.radians(OBROT)), np.sin(np.radians(OBROT)); Rm = np.array([[c_, -s_], [s_, c_]])
+        P[:, :2] = P[:, :2] @ Rm.T
+        if TR is not None:
+            TR = TR.copy(); TR[:, 1:3] = TR[:, 1:3] @ Rm.T
+        print(f'rzut obrocony o {OBROT:+.2f} st.')
+    KD = kondygnacje(P, TR)
+    if RK:
         for nr, (podl, suf, zt) in enumerate(list(KD)):
             r_ = RK.get(str(nr)) or {}
             if r_.get('l2_wys') and zt is not None:
@@ -578,7 +587,7 @@ def main():
         print(f'kondygnacja {nr}: podloga {podl:+.2f} m, sufit {suf:+.2f} m, wysokosc w swietle {suf - podl:.2f} m'
               + (f", skosy: pow. wg PN-ISO 9836 {sk['pow_uzytkowa_pn_iso_9836']} m2 z {sk['pow_rzutu']} m2 rzutu" if sk else ''))
         r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk)
-        r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt)
+        r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt, nazwa=str((RK.get(str(nr)) or {}).get('nazwa') or ''))
         r['pom'] = None if a.bez_pomieszczen else pomieszczenia_kondygnacji(r, TR, a.znaczniki)
         wyniki.append(r)
     import json
@@ -642,7 +651,7 @@ def main():
                 o_ = np.asarray(p['obrys']); ax.fill(o_[:, 0] + dx, o_[:, 1], alpha=0.18, color='tab:green', lw=0)
                 ax.text(p['srodek'][0] + dx, p['srodek'][1], (f"{p['nr']} {p['nazwa']}\n{p['pow_m2']:.2f} m²" +
                         (f"\nPN-ISO {p['pow_pn_iso_9836']:.2f}" if 'pow_pn_iso_9836' in p else '')).replace('.', ','), ha='center', va='center', fontsize=8)
-        opis = f"kondygnacja {r['nr']}: h {r['wys']:.2f} m" + (f" | PN-ISO 9836: {r['sk']['pow_uzytkowa_pn_iso_9836']:.2f} m²" if r['sk'] else '')
+        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": h {r['wys']:.2f} m" + (f" | PN-ISO 9836: {r['sk']['pow_uzytkowa_pn_iso_9836']:.2f} m²" if r['sk'] else '')
         ax.text(r['P'][:, 0].min() + dx, r['P'][:, 1].max() + 0.5, opis.replace('.', ','), fontsize=10, color='g')
     ax.set_aspect('equal'); ax.grid(alpha=.3); ax.legend(loc='upper right', markerscale=10)
     ax.set_title(f'{os.path.basename(a.pcd)}: {len(wyniki)} kondygnacji')
@@ -690,7 +699,7 @@ def main():
                 for c in r['sk']['kontury'][prog]:
                     msp.add_lwpolyline([(float(x_ + dx), float(y)) for x_, y in c[::2]], dxfattribs={'layer': war, 'linetype': 'DASHED'})
         m0 = r['P'][:, :2].min(0)
-        opis = f"kondygnacja {r['nr']}: wysokosc w swietle {r['wys']:.2f} m"
+        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys']:.2f} m"
         if r['sk']:
             s_ = r['sk']
             opis += (f"; pod skosami: >=2,20 m {s_['pow_100']:.2f} m2, 1,40-2,20 m {s_['pow_50']:.2f} m2 (50 %), <1,40 m {s_['pow_pominieta']:.2f} m2; "
