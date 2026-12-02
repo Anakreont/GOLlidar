@@ -306,6 +306,97 @@ def skosy(P, podl, suf, kom=0.10):
             'kontury': kont}
 
 
+def _dp(pts, tol, i0=0):
+    """Douglas-Peucker: indeksy zostawionych wierzcholkow."""
+    if len(pts) < 3:
+        return [i0, i0 + len(pts) - 1]
+    a, b = pts[0], pts[-1]; ab = b - a; L = np.hypot(*ab); r = pts - a
+    d = np.abs(ab[0] * r[:, 1] - ab[1] * r[:, 0]) / L if L > 1e-9 else np.hypot(r[:, 0], r[:, 1])
+    i = int(np.argmax(d))
+    if d[i] <= tol:
+        return [i0, i0 + len(pts) - 1]
+    return _dp(pts[:i + 1], tol, i0)[:-1] + _dp(pts[i:], tol, i0 + i)
+
+
+def kierunek_scian(sciany, tol=0.12, min_dl=0.6):
+    """Dominujacy kierunek scian (rad, modulo 90 st.): kierunki glowne (PCA) punktow dlugich odcinkow polilinii."""
+    a_, w_ = [], []
+    for pl in sciany:
+        pl = np.asarray(pl, float)
+        if len(pl) < 3: continue
+        ix = _dp(pl, tol)
+        for i, j in zip(ix[:-1], ix[1:]):
+            Q = pl[i:j + 1]; L = np.hypot(*(Q[-1] - Q[0]))
+            if L < min_dl or len(Q) < 4: continue
+            C = np.cov((Q - Q.mean(0)).T); ev, evec = np.linalg.eigh(C); u = evec[:, 1]
+            a_.append(np.arctan2(u[1], u[0]) % (np.pi / 2)); w_.append(L)
+    if not a_:
+        return 0.0
+    h, e = np.histogram(a_, bins=90, range=(0, np.pi / 2), weights=w_)
+    h = np.convolve(np.r_[h[-3:], h, h[:3]], np.ones(5), 'same')[3:-3]
+    k = int(np.argmax(h)); m = (np.abs(((np.array(a_) - (e[k] + e[1] / 2) + np.pi / 4) % (np.pi / 2)) - np.pi / 4) < np.radians(4))
+    if m.any():                                            # srednia wazona w otoczeniu piku (bez skoku przez 0/90)
+        d = ((np.array(a_)[m] - e[k] + np.pi / 4) % (np.pi / 2)) - np.pi / 4
+        return float((e[k] + np.average(d, weights=np.array(w_)[m])) % (np.pi / 2))
+    return float(e[k] + e[1] / 2)
+
+
+def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
+    """Prostowanie scian rzutu L2 do dwoch glownych kierunkow budynku: polilinia dzielona na odcinki (Douglas-Peucker
+    10 cm), odcinek bliski kierunkowi (+-15 st.) -> prosta o kierunku dokladnie rownoleglym/prostopadlym, polozona
+    w sredniej punktow odcinka (odporne na szum), wierzcholki = przeciecia sasiednich prostych (narozniki proste).
+    Odcinki ukosne (wykusz, skos) zostaja jak byly."""
+    if kat is None:
+        kat = kierunek_scian(sciany)
+    kier = [np.array([np.cos(kat), np.sin(kat)]), np.array([-np.sin(kat), np.cos(kat)])]
+    wyn = []
+    for pl in sciany:
+        pl = np.asarray(pl, float)
+        if len(pl) < 2:
+            continue
+        ix = _dp(pl, tol)
+        lin = []                                    # (punkt na prostej, kierunek, poczatek, koniec)
+        for i, j in zip(ix[:-1], ix[1:]):
+            Q = pl[i:j + 1]; a, b = Q[0], Q[-1]; d = b - a; L = np.hypot(*d)
+            if L < 1e-6: continue
+            u = d / L; best = None
+            for v in kier:
+                c = abs(float(u @ v))
+                if c >= np.cos(max_odch) and (best is None or c > best[0]):
+                    best = (c, v if u @ v > 0 else -v)
+            if best:
+                u = best[1]; m = Q.mean(0)
+            else:
+                m = (a + b) / 2
+            lin.append((m, u, a, b))
+        if not lin:
+            continue
+        rz = lambda m, u, x: m + u * float((x - m) @ u)
+        pkt = [rz(lin[0][0], lin[0][1], lin[0][2])]
+        for (m1, u1, a1, b1), (m2, u2, a2, b2) in zip(lin[:-1], lin[1:]):
+            M = np.array([u1, -u2]).T
+            if abs(np.linalg.det(M)) > 0.25:            # rozne kierunki - naroznik w przecieciu prostych
+                t = np.linalg.solve(M, m2 - m1); X = m1 + u1 * t[0]
+                if np.hypot(*(X - b1)) < 0.4:
+                    pkt.append(X); continue
+            pkt.append(rz(m1, u1, b1)); pkt.append(rz(m2, u2, a2))   # rownolegle (uskok) albo daleko
+        pkt.append(rz(lin[-1][0], lin[-1][1], lin[-1][3]))
+        P_ = [pkt[0]]
+        for x in pkt[1:]:
+            if np.hypot(*(x - P_[-1])) > 0.01:
+                P_.append(x)
+        Z = [P_[0]]                                     # wierzcholki na prostej (2 odcinki tej samej sciany) - usun
+        for i in range(1, len(P_) - 1):
+            a, b, c = Z[-1], P_[i], P_[i + 1]; ac = c - a; L = np.hypot(*ac)
+            if L > 1e-9 and abs(ac[0] * (b - a)[1] - ac[1] * (b - a)[0]) / L < 0.01 and (b - a) @ (c - b) > 0:
+                continue
+            Z.append(b)
+        Z.append(P_[-1])
+        if len(Z) >= 2:
+            wyn.append(np.array(Z))
+    return wyn, kat
+
+
 def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
     """Sciany, ciecie 1 m i otwory jednej kondygnacji (P - punkty tej kondygnacji)."""
     try:
@@ -330,8 +421,15 @@ def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
         sciany = szkielet(Wp, kom=0.03)
     except Exception as e:
         print('szkielet scian pominiety:', e)
-    ot = [] if bez_otworow else otwory(P, sciany, podl, suf)
-    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'otwory': ot}
+    surowe = sciany
+    if sciany and os.environ.get('L2_PROSTUJ', '1') != '0':
+        try:
+            sciany, kat = prostuj_sciany(sciany)
+            print(f'sciany wyprostowane do kierunku {np.degrees(kat):.1f} st. ({len(surowe)} polilinii)')
+        except Exception as e:
+            print('prostowanie scian pominiete:', e); sciany = surowe
+    ot = [] if bez_otworow else otwory(P, surowe, podl, suf)
+    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'sciany_surowe': surowe, 'otwory': ot}
 
 
 def sale_l2(plik_zn, trasa, zt):
