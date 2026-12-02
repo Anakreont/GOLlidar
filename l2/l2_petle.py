@@ -332,12 +332,14 @@ def korekta_przechylu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=4
 
 
 # ---------------------------------------------------------------------------------------------- korekta Z z trasy
-def korekta_z(poz, czasy, log=print, okno_wygl=20.0, v_schody=0.08, min_schody=0.5, min_odc=10.0, max_dz=1.0):
+def korekta_z(poz, czasy, log=print, okno_wygl=float(os.environ.get("L2_KOREKTA_Z_OKNO", "90")), v_schody=0.08, min_schody=0.5, min_odc=10.0, max_dz=1.0):
     """Dryf w pionie z trasy: na jednej kondygnacji glowica L2 jest na stalej wysokosci nad podloga (plecak; L2 w reku
     - w przyblizeniu), wiec powolne zmiany wysokosci trasy w obrebie kondygnacji to dryf Point-LIO, nie teren.
     Odcinki plaskie (poza schodami) laczone w poziomy (< 1 m roznicy), poziom odniesienia = mediana wysokosci;
     dz(t) = wygladzona (20 s) roznica, na schodach interpolowana w czasie. Kazdy skan przesuwany o -dz.
-    Wylaczenie: L2_KOREKTA_Z=0. Uwaga: splaszcza tez prawdziwe stopnie w podlodze i teren na zewnatrz."""
+    Wylaczenie: L2_KOREKTA_Z=0. Uwaga: splaszcza tez prawdziwe stopnie w podlodze i teren na zewnatrz.
+    2.12 (20:19, L2 w rece): okno 20 s lapalo ruchy reki (pokoj/korytarz) jako dryf -> podloga w korytarzu wyzej,
+    w pokojach nizej. Okno 90 s (L2_KOREKTA_Z_OKNO) zostawia tylko powolny dryf Point-LIO."""
     from scipy.ndimage import median_filter, uniform_filter1d, label
     t0 = czasy[0]; z = np.array([T[2, 3] for T in poz])
     if czasy[-1] - t0 < 60:
