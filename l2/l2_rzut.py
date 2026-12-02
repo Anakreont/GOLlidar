@@ -529,13 +529,13 @@ def poziomuj(Pk, podl, suf, trl=None, min_kat=0.05, max_kat=3.0, zgodnosc=0.35):
     podlogi sufit i podloga sie nie zgadzaja -> bez poprawki (bezpieczniej). Zwraca (a, b, x0, y0, kat_st, opis) albo None."""
     S_ = _plaszczyzna(Pk, suf, trl); F_ = _plaszczyzna(Pk, podl, trl)
     kat = lambda p: float(np.degrees(np.arctan(np.hypot(p[0], p[1]))))
-    if not S_ or not F_:
-        print(f'  poziomowanie: brak {"sufitu" if not S_ else "podlogi"} do porownania - bez poprawki'
-              + (f' (drugie: {kat(S_ or F_):.2f} st.)' if (S_ or F_) else ''))
-        return None
-    roz = float(np.degrees(np.arctan(np.hypot(S_[0] - F_[0], S_[1] - F_[1]))))
-    if roz > zgodnosc:
-        print(f'  poziomowanie: sufit {kat(S_):.2f} st., podloga {kat(F_):.2f} st. - niezgodne ({roz:.2f} st.), bez poprawki')
+    roz = float(np.degrees(np.arctan(np.hypot(S_[0] - F_[0], S_[1] - F_[1])))) if (S_ and F_) else None
+    if not S_ or not F_ or roz > zgodnosc:
+        # 2.12.2026 (zalecenie 1-2): odniesieniem jest SUFIT - L2 widzi go wszedzie, podloge slabo i z fala. Gdy podlogi
+        # brak albo sie nie zgadza, poziomujemy samym sufitem (dopasowanie wymaga plaskiej czesci >= 2 m w obu kierunkach).
+        if S_ and min_kat <= kat(S_) <= max_kat and os.environ.get('L2_POZIOM_SUFIT', '1') != '0':
+            return S_[0], S_[1], S_[2], S_[3], kat(S_), (f'sam sufit {kat(S_):.2f} st.' + (f', podloga {kat(F_):.2f} st. niezgodna' if F_ else ', podlogi brak'))
+        print('  poziomowanie: ' + ('brak sufitu' if not S_ else f'sufit {kat(S_):.2f} st. poza zakresem') + ' - bez poprawki')
         return None
     a, b = (S_[0] + F_[0]) / 2, (S_[1] + F_[1]) / 2; x0, y0 = (S_[2] + F_[2]) / 2, (S_[3] + F_[3]) / 2
     k = float(np.degrees(np.arctan(np.hypot(a, b))))
