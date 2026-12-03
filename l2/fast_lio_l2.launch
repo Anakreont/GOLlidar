@@ -1,0 +1,32 @@
+<launch>
+	<!-- GOLlidar: FAST-LIO2 dla Unitree L2 (porownanie z Point-LIO; l2_mapa.sh z L2_SLAM=fastlio). Chmura z l2_bag.py ma pola
+	     x, y, z, intensity, ring, time [s] - czytana jak Velodyne (lidar_type 2) z czasem punktow w sekundach.
+	     Filtr 0,2 m, strefa martwa 0,5 m i polozenie IMU jak w point_lio_l2.launch / unilidar_l2.yaml. -->
+	<arg name="filter_size_surf" default="0.2" />
+	<arg name="filter_size_map" default="0.2" />
+	<arg name="blind" default="0.5" />
+	<arg name="max_iteration" default="4" />
+	<arg name="acc_cov" default="0.1" />
+	<arg name="gyr_cov" default="0.1" />
+	<arg name="time_lag" default="0.0" />
+	<rosparam>
+common: {lid_topic: "/unilidar/cloud", imu_topic: "/unilidar/imu", time_sync_en: false}
+preprocess: {lidar_type: 2, scan_line: 18, scan_rate: 10, timestamp_unit: 0}
+mapping: {b_acc_cov: 0.0001, b_gyr_cov: 0.0001, fov_degree: 180, det_range: 100.0, extrinsic_est_en: false,
+          extrinsic_T: [0.007698, 0.014655, -0.00667], extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]}
+publish: {path_en: false, scan_publish_en: true, dense_publish_en: false, scan_bodyframe_pub_en: false}
+pcd_save: {pcd_save_en: true, interval: -1}
+</rosparam>
+	<param name="common/time_offset_lidar_to_imu" type="double" value="$(arg time_lag)" />
+	<param name="preprocess/blind" type="double" value="$(arg blind)" />
+	<param name="mapping/acc_cov" type="double" value="$(arg acc_cov)" />
+	<param name="mapping/gyr_cov" type="double" value="$(arg gyr_cov)" />
+	<param name="feature_extract_enable" type="bool" value="0" />
+	<param name="point_filter_num" type="int" value="1" />
+	<param name="max_iteration" type="int" value="$(arg max_iteration)" />
+	<param name="filter_size_surf" type="double" value="$(arg filter_size_surf)" />
+	<param name="filter_size_map" type="double" value="$(arg filter_size_map)" />
+	<param name="cube_side_length" type="double" value="1000" />
+	<param name="runtime_pos_log_enable" type="bool" value="0" />
+	<node pkg="fast_lio" type="fastlio_mapping" name="laserMapping" output="screen" />
+</launch>

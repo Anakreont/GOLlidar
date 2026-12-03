@@ -20,17 +20,24 @@ source "$WS/devel/setup.bash"
 # wlasny wolny port ROS na kazde liczenie (2.12: dwa liczenia na wspolnym 11411 psuly sobie nawzajem Point-LIO)
 PORT_ROS=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 export ROS_MASTER_URI=http://localhost:$PORT_ROS ROS_HOSTNAME=localhost
-PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; rm -f "$PCD"
+# program liczacy trase: Point-LIO (domyslnie) albo FAST-LIO2 (L2_SLAM=fastlio, po l2/instaluj_fastlio.sh) - reszta bez zmian
+SLAM="${L2_SLAM:-pointlio}"
+if [ "$SLAM" = fastlio ]; then
+  PCD="$WS/src/FAST_LIO/PCD/scans.pcd"; LAUNCH="$TU/fast_lio_l2.launch"; TEMATY="/Odometry /cloud_registered"
+else
+  PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; LAUNCH="$TU/point_lio_l2.launch"; TEMATY="/pointlio/odom /pointlio/cloud_registered"
+fi
+rm -f "$PCD"
 roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
 sleep 4
 # parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
-echo "== Point-LIO: ${L2_PL:-parametry domyslne}"
-roslaunch "$TU/point_lio_l2.launch" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
+echo "== $SLAM: ${L2_PL:-parametry domyslne}"
+roslaunch "$LAUNCH" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
 sleep 4
 # zapis wyniku Point-LIO (trasa + skany w ukladzie mapy) do zamykania petli (l2_petle.py); kasowany po uzyciu
 RB=""
 if [ "${L2_PETLE:-1}" = 1 ]; then
-  rosbag record -O "$WY/pointlio_wynik.bag" /pointlio/odom /pointlio/cloud_registered __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
+  rosbag record -O "$WY/pointlio_wynik.bag" $TEMATY __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
   sleep 2
 fi
 TEMPO="${L2_TEMPO:-1}"                    # L2_TEMPO=2 -> odtwarzanie 2x szybciej (Point-LIO musi nadazyc)
