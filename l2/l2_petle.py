@@ -434,6 +434,109 @@ def korekta_sufitu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=3.5,
     return wyn, raport
 
 
+def korekta_poziomu(poz, skany, czasy, log=print, co_s=1.0, okno=1.5, zasieg=3.5, min_pokrycie=0.5):
+    """Wysokosc trasy z LOKALNYCH odleglosci czujnika od podlogi i sufitu (3.12.2026, po uwadze Piotra "poziom trzyma
+    slabo": nagranie 07:41 - sufit i podloga parteru wznosily sie o 48 cm na 8 m przy schodach).
+    korekta_sufitu porownywala wysokosc sufitu W MAPIE z poziomem kondygnacji i poprawiala tylko odchylki do 35 cm; skoki
+    7-70 cm brala za inny sufit. Przy dryfie SLAM 0,5-1,2 m (schody) duza czesc probek zostawala bez poprawki.
+    Tu dryf mapy nie ma znaczenia: co 1 s z punktow +-1,5 s mierzona jest odleglosc czujnika od plaskiej podlogi (hf) i od
+    plaskiego sufitu (hc) - obie sa pomiarem lokalnym. Kondygnacja = skupisko wysokosci trasy; jej wysokosc w swietle
+    H = najczestsza suma hc + hf. Prawdziwa wysokosc czujnika nad podloga kondygnacji: hf (gdy podloga widoczna i sufit
+    potwierdza: hc + hf = H), H - hc (sam sufit) albo hf (sama podloga); probka przyjmowana, gdy zgadza sie z poprzednia
+    (czlowiek nie zmienia wysokosci glowicy o wiecej niz ok. 25 cm/s; sufit podwieszany, stol czy lozko daja skok).
+    Poprawka = wysokosc trasy - (poziom podlogi kondygnacji + wysokosc czujnika nad podloga); miedzy probkami i na schodach
+    interpolowana. Zwraca (pozy, raport) jak korekta_sufitu. Wylaczenie: L2_POZIOM_LOK=0."""
+    from scipy.ndimage import median_filter
+    tpos = np.array([T[:3, 3] for T in poz])
+    t0, t1 = czasy[0], czasy[-1]
+    pr = []
+    for tc in np.arange(t0 + okno, t1 - okno + 1e-6, co_s):
+        idx = np.flatnonzero(np.abs(czasy - tc) <= okno)[::2]
+        if len(idx) < 3:
+            continue
+        p0 = tpos[idx[len(idx) // 2]]
+        Q = woksel(np.vstack([przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
+        d = np.hypot(Q[:, 0], Q[:, 1])
+        s_ = _plaszczyzna_pozioma(Q[(Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg)])
+        f_ = _plaszczyzna_pozioma(Q[(Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < 4.5)])
+        ok = lambda pl: pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < 4.0
+        pr.append((czasy[idx[len(idx) // 2]], p0[2], s_[3] if ok(s_) else np.nan, -f_[3] if ok(f_) else np.nan))
+    if len(pr) < 20:
+        return poz, {'uwaga': 'za malo probek - bez korekty poziomu', 'pokrycie': 0.0}
+    A = np.array(pr); tt, zt, hc, hf = A.T
+    # kondygnacje: skupiska wysokosci trasy (>= 1,8 m od siebie), przypisanie do najblizszego
+    h, e = np.histogram(zt, bins=np.arange(zt.min() - 0.5, zt.max() + 0.75, 0.25))
+    hs = np.convolve(h, np.ones(5), 'same'); lv = []
+    for i in np.argsort(-hs):
+        if hs[i] < max(8, 0.10 * len(zt)):
+            break
+        c = float(np.median(zt[np.abs(zt - (e[i] + 0.125)) < 0.75]))
+        if all(abs(c - q) >= 1.8 for q in lv):
+            lv.append(c)
+    if not lv:
+        return poz, {'uwaga': 'brak poziomow trasy', 'pokrycie': 0.0}
+    lv = np.array(sorted(lv)); kd = np.argmin(np.abs(zt[:, None] - lv[None, :]), 1)
+    kd = np.where(np.abs(zt - lv[kd]) < 1.3, kd, -1)                    # schody: daleko od kazdego poziomu
+    dz = np.full(len(A), np.nan); zrodlo = np.zeros(len(A), int); opis = []
+    for k in range(len(lv)):
+        m = kd == k
+        oba = m & np.isfinite(hc) & np.isfinite(hf)
+        if oba.sum() >= 5:
+            Hh, He = np.histogram((hc + hf)[oba], bins=np.arange(1.8, 4.5, 0.04))
+            Hs = np.convolve(Hh, np.ones(3), 'same'); Hk = He[int(np.argmax(Hs))] + 0.02
+            Hk = float(np.median((hc + hf)[oba & (np.abs(hc + hf - Hk) < 0.08)]))
+        else:
+            Hk = None
+        # wysokosc czujnika nad podloga: kandydaci kazdej probki
+        hz = np.full(len(A), np.nan); pew = np.zeros(len(A), int)
+        for i in np.flatnonzero(m):
+            if np.isfinite(hc[i]) and np.isfinite(hf[i]) and Hk is not None and abs(hc[i] + hf[i] - Hk) < 0.06:
+                hz[i] = (hf[i] + Hk - hc[i]) / 2; pew[i] = 2                # podloga i zwykly sufit - pewne
+            elif np.isfinite(hf[i]):
+                hz[i] = hf[i]; pew[i] = 1
+            elif np.isfinite(hc[i]) and Hk is not None:
+                hz[i] = Hk - hc[i]; pew[i] = 1
+        if Hk is None:                                                   # podlogi prawie nie widac (L2 w rece): sam sufit -
+            hz[:] = np.nan; pew[:] = 0                                   # wysokosc liczona od sufitu (znak bez znaczenia)
+            ms = m & np.isfinite(hc); hz[ms] = -hc[ms]; pew[ms] = 1
+        # probki pewne przyjmowane zawsze; niepewne tylko gdy zgodne z sasiednia przyjeta (ciaglosc wysokosci glowicy)
+        przyj = pew == 2
+        if przyj.sum() < 3:                                              # brak pewnych: mediana jako punkt zaczepienia
+            if np.isfinite(hz[m]).sum() < 5:
+                continue
+            med = float(np.nanmedian(hz[m])); przyj = m & np.isfinite(hz) & (np.abs(hz - med) < 0.15)
+        for kier in (1, -1):
+            ost = None
+            for i in (np.flatnonzero(m) if kier == 1 else np.flatnonzero(m)[::-1]):
+                if przyj[i]:
+                    ost = i; continue
+                if ost is not None and pew[i] == 1 and abs(hz[i] - hz[ost]) < 0.08 + 0.05 * abs(tt[i] - tt[ost]) and abs(tt[i] - tt[ost]) < 8.0:
+                    przyj[i] = True; ost = i
+        if przyj.sum() < 3:
+            continue
+        # poziom podlogi kondygnacji w mapie: mediana (wysokosc trasy - wysokosc nad podloga) - sam wybor poziomu
+        # odniesienia nie zmienia ksztaltu mapy, tylko jej polozenie w pionie
+        Lf = float(np.median((zt - hz)[przyj]))
+        dz[przyj] = (zt - hz - Lf)[przyj]; zrodlo[przyj] = pew[przyj]
+        opis.append({'trasa_z': round(float(lv[k]), 2), 'podloga': round(Lf, 2), 'H': None if Hk is None else round(Hk, 3),
+                     'probek': int(m.sum()), 'przyjetych': int(przyj.sum()), 'pewnych': int((pew[m] == 2).sum())})
+    m = np.isfinite(dz)
+    pokrycie = float(m.sum() / max(1, (kd >= 0).sum()))
+    if m.sum() < 10:
+        return poz, {'uwaga': 'za malo zgodnych probek', 'pokrycie': pokrycie}
+    dzm = dz.copy(); dzm[m] = median_filter(dz[m], 3, mode='nearest')
+    dzs = np.interp(czasy, tt[m], dzm[m])
+    wyn = []
+    for T, d_ in zip(poz, dzs):
+        T2 = T.copy(); T2[2, 3] -= d_; wyn.append(T2)
+    raport = {'probek': int(len(A)), 'pokrycie': round(pokrycie, 2), 'kondygnacje': opis,
+              'rozrzut_przed_cm': round(float(np.percentile(dz[m], 95) - np.percentile(dz[m], 5)) * 100, 1),
+              'poprawka_z_srednia_cm': round(float(np.abs(dzs).mean()) * 100, 1), 'poprawka_z_max_cm': round(float(np.abs(dzs).max()) * 100, 1)}
+    log(f"korekta poziomu (lokalna): {raport['probek']} probek, pokrycie {raport['pokrycie']}, kondygnacje {opis}, "
+        f"rozrzut przed {raport['rozrzut_przed_cm']} cm, poprawka srednio {raport['poprawka_z_srednia_cm']} cm, max {raport['poprawka_z_max_cm']} cm")
+    return wyn, raport
+
+
 # ---------------------------------------------------------------------------------------------- korekta Z z trasy
 def korekta_z(poz, czasy, log=print, okno_wygl=float(os.environ.get("L2_KOREKTA_Z_OKNO", "90")), v_schody=0.08, min_schody=0.5, min_odc=10.0, max_dz=1.0):
     """Dryf w pionie z trasy: na jednej kondygnacji glowica L2 jest na stalej wysokosci nad podloga (plecak; L2 w reku
@@ -798,7 +901,17 @@ def main():
     if os.environ.get('L2_PRZECHYL', '1') != '0':
         nowe, raport['korekta_przechylu'] = korekta_przechylu(nowe, skany, czasy)
     sufit_ok = False
-    if os.environ.get('L2_SUFIT_Z', '1') != '0':                               # wysokosc wzgledem sufitu; gdy sie nie da - korekta_z
+    if os.environ.get('L2_POZIOM_LOK', '1') != '0':                            # wysokosc z lokalnych odleglosci od podlogi / sufitu
+        try:
+            n2, rs = korekta_poziomu(nowe, skany, czasy)
+            raport['korekta_poziomu'] = rs
+            if rs.get('pokrycie', 0) >= 0.5:
+                nowe = n2; sufit_ok = True
+            else:
+                print(f"korekta poziomu: pokrycie {rs.get('pokrycie')} < 0.5 - dawna korekta z sufitu")
+        except Exception as e:
+            print('korekta poziomu pominieta:', e)
+    if not sufit_ok and os.environ.get('L2_SUFIT_Z', '1') != '0':                               # wysokosc wzgledem sufitu; gdy sie nie da - korekta_z
         try:
             n2, rs = korekta_sufitu(nowe, skany, czasy)
             raport['korekta_sufitu'] = rs
