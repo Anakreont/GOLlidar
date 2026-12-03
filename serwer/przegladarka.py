@@ -1480,6 +1480,8 @@ class H(BaseHTTPRequestHandler):
                 except ValueError:
                     return self._json({'blad': 'zla wysokosc'}, 400)
                 arg = ['poziomy', wy, '--h', f'{h:.2f}']
+                if re.fullmatch(r'\d{1,2}:\d+(\.\d+)?(,\d{1,2}:\d+(\.\d+)?)*', q.get('hk', '')):     # wlasna wysokosc ciecia kazdej kondygnacji
+                    arg += ['--hk', q['hk']]
             else:
                 arg = ['model3d', wy]
             with BLOK:

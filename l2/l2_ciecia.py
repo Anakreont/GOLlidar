@@ -92,29 +92,42 @@ def linie(Q, kom=0.02):
 
 
 # ---------------------------------------------------------------- ciecie poziome
-def poziomy(wy, h=1.0, grub=0.05):
+def poziomy(wy, h=1.0, grub=0.05, hk=None):
+    """DXF ciecia poziomego. 3.12.2026 (uwagi Piotra): (1) w pliku sa TE SAME linie scian co na planie w przegladarce
+    (warstwa SCIANY z plan.json, okna i drzwi) - dawniej tylko linie 'po srodku smugi' punktow ciecia, inne niz na
+    ekranie; te linie pomocnicze zostaja na wylaczonej warstwie CIECIE_LINIE_POMOCNICZE; (2) kazda kondygnacja ma
+    wlasna wysokosc ciecia: hk = {nr kondygnacji: wysokosc}, pozostale biora h."""
     P = chmura(wy); PL = plan(wy)
     from dxf_wspolne import podzialka
-    war = f'CIECIE_{int(round(h * 100)):03d}'
-    d = nowy_dxf(((war, 1), (war + '_PUNKTY', 8), ('OPIS', 3), ('SKALA', 7)))
+    hk = hk or {}
+    d = nowy_dxf((('SCIANY', 5), ('OKNA', 4), ('DRZWI', 3), ('CIECIE_PUNKTY', 8), ('CIECIE_LINIE_POMOCNICZE', 1), ('OPIS', 3), ('SKALA', 7)))
+    try:
+        d.layers.get('CIECIE_LINIE_POMOCNICZE').off()
+    except Exception:
+        pass
     msp = d.modelspace(); ile = 0
     for k in PL['kondygnacje']:
-        z = k['podl'] + h
+        hh = float(hk.get(k['nr'], h)); z = k['podl'] + hh
         Q = P[(P[:, 2] > z - grub / 2) & (P[:, 2] < z + grub / 2), :2].astype(float)
         mn, mx = np.array(k['min']), np.array(k['max'])
         Q = Q[((Q >= mn - 0.2) & (Q <= mx + 0.2)).all(1)]
         dx = k['dx']
+        for pl in k.get('sciany', []):                         # te same linie co warstwa "Sciany (auto)" na planie
+            if len(pl) >= 2:
+                msp.add_lwpolyline([(float(x + dx), float(y)) for x, y in pl], dxfattribs={'layer': 'SCIANY'}); ile += 1
+        for o in k.get('otwory', []):
+            msp.add_line((o['x0'] + dx, o['y0']), (o['x1'] + dx, o['y1']), dxfattribs={'layer': 'OKNA' if o.get('typ') == 'okno' else 'DRZWI'})
         for pl in linie(Q):
-            msp.add_lwpolyline([(float(x + dx), float(y)) for x, y in pl], dxfattribs={'layer': war}); ile += 1
+            msp.add_lwpolyline([(float(x + dx), float(y)) for x, y in pl], dxfattribs={'layer': 'CIECIE_LINIE_POMOCNICZE'})
         if len(Q):
             ij = np.unique(np.round(Q / 0.02).astype(np.int64), axis=0) * 0.02
             for x, y in ij:
-                msp.add_point((float(x + dx), float(y)), dxfattribs={'layer': war + '_PUNKTY'})
-        msp.add_text(f"kondygnacja {k['nr']}: ciecie {h:.2f} m nad podloga (z = {z:.2f})".replace('.', ','), height=0.3,
+                msp.add_point((float(x + dx), float(y)), dxfattribs={'layer': 'CIECIE_PUNKTY'})
+        msp.add_text(f"kondygnacja {k['nr']}: ciecie {hh:.2f} m nad podloga (z = {z:.2f})".replace('.', ','), height=0.3,
                      dxfattribs={'layer': 'OPIS'}).set_placement((mn[0] + dx, mx[1] + 0.8))
         podzialka(msp, float(mn[0] + dx), float(mn[1]) - 1.5)
     plik = os.path.join(wy, f'ciecie_{int(round(h * 100)):03d}.dxf'); d.saveas(plik)
-    print(f'zapisano {plik}: {ile} polilinii')
+    print(f'zapisano {plik}: {ile} linii scian')
     L = przekroje(wy)
     if L:                                     # te same oznaczenia przekrojow co na rzucie
         rzut_z_przekrojami(wy, PL, L)
@@ -316,11 +329,12 @@ def main():
     for x in ('ax', 'ay', 'bx', 'by'):
         ap.add_argument('--' + x, type=float)
     ap.add_argument('--kond', type=int); ap.add_argument('--nazwa')
+    ap.add_argument('--hk', help='wysokosci ciecia kondygnacji: 0:2.6,1:0.5')
     a = ap.parse_args()
     if a.nazwa and not (a.nazwa.isalnum() and len(a.nazwa) <= 4):
         raise SystemExit('nazwa przekroju: litery/cyfry, do 4 znakow')
     if a.co == 'poziomy':
-        poziomy(a.wynik, a.h, a.grub or 0.05)
+        poziomy(a.wynik, a.h, a.grub or 0.05, {int(x.split(':')[0]): float(x.split(':')[1]) for x in a.hk.split(',')} if a.hk else None)
     elif a.co == 'pionowy':
         pionowy(a.wynik, (a.ax, a.ay), (a.bx, a.by), a.kond, a.nazwa, a.grub or 0.10)
     elif a.co == 'usun':
