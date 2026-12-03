@@ -884,9 +884,9 @@ def stan_l2(n, k):
             for l in open(os.path.join(wp, 'wysokosci.txt'), encoding='utf-8', errors='replace'):
                 if '=' in l:
                     a_, b_ = l.strip().split('=', 1); petle['wysokosci'][a_] = b_
-    wybor = 'bez'
+    wybor = 'petle'      # domyslnie mapa z petlami i korekta wysokosci od sufitu (jak w 3D); wybor uzytkownika w wybor.txt ma pierwszenstwo
     try:
-        wybor = open(os.path.join(wy, 'wybor.txt')).read().strip() or 'bez'
+        wybor = open(os.path.join(wy, 'wybor.txt')).read().strip() or 'petle'
     except OSError:
         pass
     kontrola = None

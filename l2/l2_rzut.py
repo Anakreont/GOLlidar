@@ -234,11 +234,18 @@ def kondygnacje(P, trasa=None):
         return [(podl, suf, None)]
     zt = trasa[:, 3]
     h, e = np.histogram(zt, bins=np.arange(zt.min() - 0.25, zt.max() + 0.35, 0.1))
-    h = ndimage.uniform_filter1d(h.astype(float), 3)
-    piki = [i for i in range(len(h)) if h[i] >= 0.05 * len(zt) and h[i] == h[max(0, i - 6):i + 7].max()]
+    # 3.12.2026: trasa bez korekty dryfuje w pionie (nagranie 07:41: 1 m w 80 s na dolnym poziomie) - poziom rozmywa sie
+    # na wiele przedzialow i zaden nie mial 5 % probek. Dlatego: wygladzenie 0,7 m, a prog liczony z +-0,5 m wokol piku.
+    hs = ndimage.uniform_filter1d(h.astype(float), 7, mode='constant')
+    okol = ndimage.uniform_filter1d(h.astype(float), 11, mode='constant') * 11
+    piki = [i for i in range(len(h)) if okol[i] >= 0.10 * len(zt) and hs[i] > 0 and hs[i] == hs[max(0, i - 6):i + 7].max()]
+    h = hs
     lv = []
     for i in sorted(piki, key=lambda i: -h[i]):                  # poziomy operatora co najmniej 1,5 m od siebie
         zc = e[i] + 0.05
+        blisko = zt[np.abs(zt - zc) < 0.5]                       # pik szerokiego wygladzenia bywa przesuniety - srodek z probek
+        if len(blisko):
+            zc = float(np.median(blisko))
         if all(abs(zc - q) > 1.5 for q in lv):
             lv.append(zc)
     lv.sort()
