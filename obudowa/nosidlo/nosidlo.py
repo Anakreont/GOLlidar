@@ -69,14 +69,15 @@ def pas_geom(y0, zs):
 _g = pas_geom(0.0, 0.0)
 OPT_NAD_PAS = _g[4][0] + 47.0 * _g[3][0]   # srodek optyczny nad dolem pasa
 PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne plyty)
-RURA, RURA_SC = 30.0, 2.0      # profil zamkniety 30 x 30 x 2 (wewnatrz 26: przejdzie wtyk M12 kabla Livoxa)
-RURA_Y0 = 203.0                # nad puszka (gora puszki 200)
-RURA_Y1 = PAS_Y0 + PAS_M[PAS_K] + 50.0   # gora profilu: nitonakretki pasa 10 i 50 mm pod gora (rozstaw 40 = 4 otwory pasa)
-RURA_NIT_PAS = (RURA_Y1 - 50.0, RURA_Y1 - 10.0)
-RURA_KABEL = RURA_Y1 - 58.0 - 10.0 * (len(PAS_M) - 5) - 15.0
-PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0   # pas waski jak rura, potem lagodnie (dwa luki) do 80 przed gieciem
-KAB_A, KAB_B, KAB_C = 70.0, 60.0, 160.0   # ksztalt kabla w zlozeniu (tylko rysunek)
-RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5: srubami stozkowymi od plecow w nitonakretki w przedniej sciance profilu
+# maszt: plaskownik Al wyciety na CNC (bez profilu i nitonakretek) - otwory gwintowane M5 w plaskowniku
+MASZT_W, MASZT_GR = 50.0, 8.0  # 50 x 8: ugiecie ok. 0,5 mm, drgania ok. 20 Hz (obliczenie w README)
+RURA = MASZT_GR                # grubosc masztu (pas Livoxa lezy na tylnej stronie masztu)
+RURA_Y0 = 203.0                # dol masztu, nad puszka (gora puszki 200)
+RURA_Y1 = PAS_Y0 - 50.0 + PAS_PROSTY - 10.0   # gora masztu: 10 mm pod gieciem przy najnizszym polozeniu pasa
+RURA_NIT_PAS = (PAS_Y0 + PAS_M[PAS_K], PAS_Y0 + PAS_M[PAS_K + 4])   # 2 otwory gwintowane M5 pod pas (rozstaw 40)
+ZIP = [(W / 2 + dx, y) for y in (232.0, 268.0) for dx in (1.0, 13.0)]   # kolejnosc: (y232,x1),(y232,x13),(y268,x1),(y268,x13)  # otwory O4 na opaski kabla (dolna czesc masztu)
+PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0
+RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5 x 10 stozkowe od plecow przez plyte w gwint masztu
 
 # uchwyt baterii Parkside X20V (parkside_holder.stl: 79 x 69,8 x 20, 2 otwory O5,3 co 35 mm wzdluz wsuwania)
 UCHW_Y = 55.0
@@ -122,7 +123,7 @@ def azur(ob):
     """Otwory odciazajace: siatka trojkatna, kola O26 i O14 w wolnych miejscach."""
     zakaz = [szczelina(x, y).buffer(14) for x, y in SZCZ]
     zakaz += [Point(x, y).buffer(d / 2 + 8) for x, y, d, _ in OTW]
-    zakaz.append(sbox(W / 2 - 30, RURA_Y0 - 4, W / 2 + 30, H))                  # pod masztem pelna blacha
+    zakaz.append(sbox(W / 2 - MASZT_W / 2 - 4, RURA_Y0 - 4, W / 2 + MASZT_W / 2 + 4, H))   # pod masztem pelna blacha
     zakaz.append(sbox(UCHW_X[0] - 12, UCHW_Y - 14, UCHW_X[1] + 12, UCHW_Y + 14))  # pod srubami uchwytu
     zakaz += [f.buffer(8) for f in fasolki_uchwytu()]
     wolne = ob.buffer(-9).difference(unary_union(zakaz))
@@ -242,6 +243,27 @@ def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
         msp.add_text('4x %%c3,4 (M3) Livox 36 x 48', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + PAS_CZ))
 
 
+GRAWER = 'GOLlidar'
+
+
+def grawer_poly(txt=GRAWER, wys=11.0):
+    """Napis jako kontury (bez czcionek w DXF): uklad lokalny masztu, napis wzdluz masztu, lewa polowa, ponizej pasa."""
+    from matplotlib.textpath import TextPath
+    from matplotlib.font_manager import FontProperties
+    tp = TextPath((0, 0), txt, size=wys, prop=FontProperties(family='DejaVu Sans', weight='bold'))
+    polys = [Polygon(p).buffer(0) for p in tp.to_polygons(closed_only=True) if len(p) > 2]
+    # litery z dziurami: parzysto-nieparzysta suma
+    wynik = Polygon()
+    for p in sorted(polys, key=lambda q: -q.area):
+        wynik = wynik.symmetric_difference(p)
+    wynik = wynik.simplify(0.06)
+    from shapely import affinity
+    x0, y0, x1, y1 = wynik.bounds
+    wynik = affinity.translate(wynik, -(x0 + x1) / 2, -(y0 + y1) / 2)
+    wynik = affinity.rotate(wynik, 90, origin=(0, 0))               # czytany od dolu do gory
+    return affinity.translate(wynik, 12.0, 60.0)                     # srodek napisu: 12 mm od lewej krawedzi, 60 mm od dolu
+
+
 def zapisz_cnc(ob, kola):
     """Pliki do wyceny/ciecia (np. sklep.nesta.pl): jedna czesc w pliku, tylko kontury ciecia jako LINE/ARC/CIRCLE,
     warstwa 0, mm, bez tekstow i bez linii giecia (giecie opisane w README)."""
@@ -264,6 +286,48 @@ def zapisz_cnc(ob, kola):
     for sy in (-1, 1):
         for sx in (-1, 1): msp.add_circle((PAS_W / 2 + sx * 18, PAS_CZ + sy * 24), 1.7)
     doc.saveas(os.path.join(TU, f'CNC_pas_livox_Al{PAS_GR:g}.dxf'))
+    # maszt: uklad lokalny (0,0) = lewy dolny rog, x wzdluz szerokosci, y wzdluz dlugosci
+    doc, msp = nowy()
+    L = RURA_Y1 - RURA_Y0
+    o = sbox(0, 0, MASZT_W, L).buffer(-6, join_style=2).buffer(6, quad_segs=24)
+    kontur(msp, luki(o.exterior.coords))
+    for y in RURA_OTW: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.1)          # O4,2 pod gwint M5
+    for y in RURA_NIT_PAS: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.1)
+    for x, y in ZIP: msp.add_circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.0)
+    doc.saveas(os.path.join(TU, f'CNC_maszt_Al{MASZT_GR:g}.dxf'))
+    # ta sama czesc + grawer na osobnej warstwie GRAWER (kontury liter, bez czcionki) - tylko jesli zaklad ma grawerowanie
+    doc.layers.add('GRAWER', color=1)
+    g = grawer_poly()
+    for p in (g.geoms if hasattr(g, 'geoms') else [g]):
+        for ring in [p.exterior] + list(p.interiors):
+            pts = []
+            for q in list(ring.coords)[:-1]:
+                if not pts or math.dist(q, pts[-1]) >= 0.3: pts.append(q)
+            if len(pts) > 2 and math.dist(pts[0], pts[-1]) < 0.3: pts.pop()
+            msp.add_lwpolyline(pts, close=True, dxfattribs={'layer': 'GRAWER'})
+    doc.saveas(os.path.join(TU, f'CNC_maszt_Al{MASZT_GR:g}_z_grawerem.dxf'))
+    rys_maszt(o, g)
+
+
+def rys_maszt(o, g):
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, Polygon as MPoly
+    L = RURA_Y1 - RURA_Y0
+    fig, ax = plt.subplots(figsize=(4.2, 9), dpi=140); ax.set_aspect('equal'); ax.axis('off')
+    ax.add_patch(MPoly(np.asarray(o.exterior.coords), closed=True, fc='#d9dde2', ec='k', lw=1.2))
+    for p in (g.geoms if hasattr(g, 'geoms') else [g]):
+        ax.add_patch(MPoly(np.asarray(p.exterior.coords), closed=True, fc='#555', ec='none'))
+        for r in p.interiors: ax.add_patch(MPoly(np.asarray(r.coords), closed=True, fc='#d9dde2', ec='none'))
+    for y in RURA_OTW: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.1, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'M5 · {y - RURA_Y0:.0f} (do płyty)', fontsize=6.5, va='center')
+    for y in RURA_NIT_PAS: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.1, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'M5 · {y - RURA_Y0:.0f} (pas Livoxa)', fontsize=6.5, va='center')
+    for x, y in ZIP: ax.add_patch(Circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.0, fc='w', ec='steelblue'))
+    ax.text(MASZT_W + 3, ZIP[0][1] - RURA_Y0, '2 × Ø4 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
+    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0, '2 × Ø4 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
+    ax.annotate('', (0, -8), (MASZT_W, -8), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(MASZT_W / 2, -13, f'{MASZT_W:g}', ha='center', fontsize=7)
+    ax.annotate('', (-8, 0), (-8, L), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(-14, L / 2, f'{L:.0f}', rotation=90, va='center', fontsize=7)
+    ax.text(0, L + 12, f'MASZT  Al {MASZT_GR:g} mm (płaskownik z CNC)\notwory Ø4,2 → gwint M5, grawer od tyłu', fontsize=8, weight='bold')
+    ax.set_xlim(-22, MASZT_W + 75); ax.set_ylim(-20, L + 30)
+    fig.savefig(os.path.join(TU, 'maszt_rysunek.png'), bbox_inches='tight', facecolor='w'); plt.close(fig)
 
 
 def zapisz_dxf(ob, kola):
@@ -497,8 +561,8 @@ def rysunek(ob, kola, plik):
         ax.add_patch(Circle((x, y), d / 2, fc='w', ec='darkgreen', lw=1.1)); ax.plot([x - 4, x + 4], [y, y], 'k', lw=0.3); ax.plot([x, x], [y - 4, y + 4], 'k', lw=0.3)
     # obrysy elementow (linie przerywane)
     st = dict(fill=False, ls='--', lw=0.9)
-    ax.add_patch(Rectangle((W / 2 - RURA / 2, RURA_Y0), RURA, H + 8 - RURA_Y0, ec='darkorange', **st))
-    ax.text(W / 2 + 19, 262, f'profil 30×30×2\nL = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5 w nito-\nnakrętki\n(kabel Livoxa\nw środku)', ha='left', va='center', fontsize=6.5, color='darkorange')
+    ax.add_patch(Rectangle((W / 2 - MASZT_W / 2, RURA_Y0), MASZT_W, H + 8 - RURA_Y0, ec='darkorange', **st))
+    ax.text(W / 2 + MASZT_W / 2 + 3, 262, f'maszt: płaskownik\n{MASZT_W:g}×{MASZT_GR:g}, L = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5×10 stożk.\nw gwint masztu', ha='left', va='center', fontsize=6.5, color='darkorange')
     ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, ec='purple', **st))
     ax.text(W / 2, (BY0 + BY1) / 2 - 8, 'puszka 180 × 92 × 33 (druk)\nmalina · przetwornica · kamera · GPS · czujnik temp.', ha='center', va='center', fontsize=7, color='purple')
     hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5
@@ -611,38 +675,40 @@ def main():
     plyta = przekroj(lekka, GR)
     pas, sr, t, nrm = pas_bryla()
     liv = livox_bryla(sr, t, nrm)
-    rura = kost(W / 2 - RURA / 2, RURA_Y0, GR, W / 2 + RURA / 2, RURA_Y1, GR + RURA) \
-        - kost(W / 2 - RURA / 2 + RURA_SC, RURA_Y0 - 1, GR + RURA_SC, W / 2 + RURA / 2 - RURA_SC, RURA_Y1 + 1, GR + RURA - RURA_SC) \
-        - walec(W / 2, RURA_KABEL, GR + RURA - RURA_SC - 1, GR + RURA + 1, 10)
-    # kabel Livoxa: czujnik obrocony zlaczem do konca polki (w dol-do tylu); kabel zwisa za masztem
-    # i wchodzi otworem O20 (z przelotka) w tylnej sciance profilu ponizej pasa, w profilu w dol do puszki
+    rura = kost(W / 2 - MASZT_W / 2, RURA_Y0, GR, W / 2 + MASZT_W / 2, RURA_Y1, GR + MASZT_GR)
+    for x, y in ZIP: rura -= walec(x, y, GR - 1, GR + MASZT_GR + 1, 2)
+    # kabel Livoxa: zlacze w strone giecia, kabel w dol po tylnej stronie masztu obok pasa, na opaskach, do wyciecia w puszce
     ty_, tz_ = t; ny_, nz_ = nrm
     tv, nv = np.array([0, ty_, tz_]), np.array([0, ny_, nz_])
-    kz = PAS_KIER                        # zlacze: przy giecu do przodu - w strone giecia (w dol-do tylu)
+    kz = PAS_KIER
     c0 = np.array(sr) + kz * 32.5 * tv + 17.3 * nv
     c1 = c0 + kz * 45 * tv
-    zh = c1[2] + 60
-    M = np.array([W / 2, RURA_KABEL + 100, zh])
-    E_ = np.array([W / 2, RURA_KABEL, GR + RURA + 1])
-    bez = lambda p0, k1, k2, p3, n: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3 for u in np.linspace(0, 1, n)]
-    P = [c0] + bez(c1, c1 + kz * KAB_A * tv, E_ + [0, KAB_C, KAB_B], E_, 40)
+    zk = GR + MASZT_GR + 3.6
+    xg = W / 2 + 15 + 4                        # obok pasa (pas 30 mm w osi)
+    xd = W / 2 + 7                             # dolna czesc: nad wycieciem puszki
+    bz = lambda p0, k1, k2, p3, n=40: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3
+                                       for u in np.linspace(0, 1, n)]
+    D = np.array([xg, 470.0, zk + 45]); dd = np.array([0, -1.0, -0.6]); dd /= np.linalg.norm(dd)
+    E2 = np.array([xg, 340.0, zk]); F = np.array([xd, 260.0, zk]); G = np.array([xd, 196.0, zk])
+    P = [c0] + bz(c1, c1 + 60 * kz * tv, D - 30 * dd, D)[:-1] + bz(D, D + 30 * dd, E2 + [0, 90, 0], E2)[:-1] \
+        + bz(E2, E2 - [0, 40, 0], F + [0, 40, 0], F)[:-1] + bz(F, F - [0, 20, 0], G + [0, 20, 0], G, 8)
     wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))
     kabel = wt
     for a_, b_ in zip(P[1:-1], P[2:]):
         kabel += m3.Manifold.hull(m3.Manifold.sphere(3.5, 16).translate(list(a_)) + m3.Manifold.sphere(3.5, 16).translate(list(b_)))
-    zat = kost(W / 2 - 15, RURA_Y1, GR, W / 2 + 15, RURA_Y1 + 4, GR + RURA)
+    zat = kost(0, 0, 0, 0.01, 0.01, 0.01)
     for q in P[1:]:
         v = q - np.array(sr); h = v @ nv; r = np.linalg.norm(v - h * nv)
         if r > 33 and h + 3.5 > 47 - r * math.tan(math.radians(7)):
             print('UWAGA kabel w polu widzenia', round(r), round(h))
-    # najmniejszy promien giecia kabla
     Q = np.array(P[1:]); pr = []
     for i in range(1, len(Q) - 1):
         a_, b_, c_ = Q[i - 1], Q[i], Q[i + 1]
         A = np.linalg.norm(b_ - a_); B = np.linalg.norm(c_ - b_); C = np.linalg.norm(c_ - a_)
         pole = np.linalg.norm(np.cross(b_ - a_, c_ - a_)) / 2
         if pole > 1e-6: pr.append(A * B * C / (4 * pole))
-    print(f'kabel: najmniejszy promien giecia ok. {min(pr):.0f} mm, odstaje za masztem {max(q[2] for q in P) - GR - RURA:.0f} mm')
+    imin = int(np.argmin(pr)); print('najciasniej przy', np.round(Q[imin + 1], 1))
+    print(f'kabel: najmniejszy promien giecia ok. {min(pr):.0f} mm, odstaje za masztem {max(q[2] for q in P) - GR - MASZT_GR:.0f} mm')
     # operator (orientacyjnie): plecy 20 mm przed plyta (panel szelek), czubek glowy na GLOWA
     gy = H + (GLOWA - WYS_PLYTY) - 120
     glowa = m3.Manifold.sphere(1.0, 64).scale([80, 120, 100]).translate([W / 2, gy, -20 - 100])
@@ -662,9 +728,8 @@ def main():
     for az, n in ((-52, 'nosidlo_3d.png'), (-90, 'nosidlo_bok.png')):
         render(ob3 + (czl if az == -90 else []), os.path.join(TU, n), az=az, el=(16 if az != -90 else 0), px=1400)
     top = max(v[:, 1].max() for v, _, _ in (ob3[2],))
-    zatyczka(os.path.join(TU, 'zatyczka_profilu.stl'))
     opt = (sr[1] + nrm[0] * 47, sr[2] + nrm[1] * 47)
-    print(f'od ziemi: srodek optyczny {WYS_PLYTY + opt[0] - H:.0f}, gora czujnika {WYS_PLYTY + top - H:.0f} mm; rura {RURA_Y1 - RURA_Y0:.0f} mm, masa rury {(RURA**2 - (RURA - 2*RURA_SC)**2) * (RURA_Y1 - RURA_Y0) * 2.7e-3:.0f} g')
+    print(f'od ziemi: srodek optyczny {WYS_PLYTY + opt[0] - H:.0f}, gora czujnika {WYS_PLYTY + top - H:.0f} mm; maszt {MASZT_W:g} x {MASZT_GR:g} x {RURA_Y1 - RURA_Y0:.0f} mm, masa {MASZT_W * MASZT_GR * (RURA_Y1 - RURA_Y0) * 2.7e-3:.0f} g')
     print(f'Livox: srodek podstawy {sr[1] - H:.0f} mm nad gorna krawedzia plyty i {sr[2]:.0f} mm za plyta; srodek optyczny {opt[0] - H:.0f} mm nad plyta, {opt[1]:.0f} mm za plyta; najwyzszy punkt {top - H:.0f} mm; rozwiniecie pasa {PAS_DL:.1f}')
 
 
