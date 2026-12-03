@@ -778,12 +778,12 @@ P2.zw=matchMedia('(max-width:1200px)').matches;
 function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
 function p2Narzedzia(){const d=P2.d;let h='';
  if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
- h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys()">🔍</button>';
+ h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
  if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_obrys','✏ Obrysuj'],['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
   .map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('');
  $('p2nar').innerHTML=h;
  const sh=' · Shift – prosto (wzdłuż / w poprzek ścian) · Esc – anuluj';
- const PT={p_obrys:P2.poly.length?'kliknij kolejne narożniki po licu ścian; zakończ: klik w pierwszy punkt, dwuklik albo Enter · Esc – anuluj':'✏ klikaj narożniki pomieszczenia po licu ścian – program wyprostuje obrys i dosunie boki do ścian',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
+ const PT={p_obrys:P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter · kursor łapie ściany (zielony znacznik), Alt – bez łapania · Esc – anuluj':'✏ klikaj narożniki pomieszczenia – kursor łapie linie ścian, po zamknięciu program wyprostuje obrys i dosunie boki do lica',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
   p_podziel:P2.A?'kliknij koniec linii podziału'+sh:'✂ kliknij początek linii podziału pomieszczenia',p_polacz:P2.selA?'kliknij drugie pomieszczenie do połączenia':'⊕ kliknij pierwsze pomieszczenie',
   p_usun:'🗑 kliknij pomieszczenie albo dorysowaną ścianę do usunięcia',p_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
  if(PT[P2.nar]){$('p2podp').textContent=PT[P2.nar];$('cp2').style.cursor='crosshair';return}
@@ -802,6 +802,15 @@ async function p2Pom(op,par,txt){const k=p2K();dymek(txt||'Liczę pomieszczenia�
 // pomieszczenie obrysowane recznie: narozniki po licu scian -> serwer prostuje do kierunku scian i dosuwa boki do lica
 async function p2ObrysZamknij(){const p=P2.poly.slice();P2.poly=[];p2Narzedzia();p2Rys();if(p.length<3){dymek('Obrys: co najmniej 3 narożniki',1);return}
  await p2Pom('obrys',{pts:p.map(q=>q[0].toFixed(3)+','+q[1].toFixed(3)).join(';')},'Prostuję obrys i liczę pomieszczenie…')}
+// przyciaganie kursora (3.12.2026, Piotr: "dociagania nie widze"): przy narzedziach klikanych punkt lapie naroznik linii
+// sciany (do 13 px) albo sama linie sciany (do 11 px); Alt wylacza. Zielony znacznik pokazuje, co zlapal.
+const P2SNAP=['miara','pole','p_obrys','p_sciana','p_podziel'];
+function p2Snap(x,y){const k=p2K();if(!k)return null;const[px,py]=p2E(x,y);let naj=null,dm=11,nar=null,dn=13;
+ (k.sciany||[]).forEach(pl=>{for(let i=0;i<pl.length;i++){const[a,b]=p2E(pl[i][0],pl[i][1]),d=Math.hypot(a-px,b-py);if(d<dn){dn=d;nar=[pl[i][0],pl[i][1]]}
+  if(i){const p=pl[i-1],q=pl[i],vx=q[0]-p[0],vy=q[1]-p[1],L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-p[0])*vx+(y-p[1])*vy)/L2)),sx=p[0]+t*vx,sy=p[1]+t*vy,[u,v]=p2E(sx,sy),d2=Math.hypot(u-px,v-py);if(d2<dm){dm=d2;naj=[sx,sy]}}}});
+ return nar?{p:nar,typ:'naroznik'}:naj?{p:naj,typ:'sciana'}:null}
+function p2SnapRys(g){const sn=P2.snap;if(!sn||!P2SNAP.includes(P2.nar))return;const[a,b]=p2E(sn.p[0],sn.p[1]);g.save();g.strokeStyle='#16a34a';g.fillStyle='rgba(22,163,74,.25)';g.lineWidth=2;
+ if(sn.typ=='naroznik'){g.fillRect(a-6,b-6,12,12);g.strokeRect(a-6,b-6,12,12)}else{g.beginPath();g.arc(a,b,6,0,7);g.fill();g.stroke()}g.restore()}
 // lupa pod kursorem (narzedzia klikane): 4x powiekszony wycinek planu z krzyzem - latwiej trafic w lico sciany / naroznik
 function p2Lupa(g){if(P2.lupa===false||P2.nar=='reka'||!P2.kur)return;const k=p2K();if(!k)return;const c=$('cp2').getBoundingClientRect(),Z=4,R=62,[kx,ky]=p2E(P2.kur[0],P2.kur[1]);
  let cx=kx+R+26,cy=ky-R-26;if(cx+R>c.width-4)cx=kx-R-26;if(cy-R<4)cy=ky+R+26;
@@ -896,7 +905,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(P2.poly.length){const pts=kur?P2.poly.concat([kur]):P2.poly;wiel(pts,pts.length>2,'#ea580c');if(pts.length>2){const[A,O]=p2Pole(pts),[x,y]=kur?E(kur[0],kur[1]):[0,0];napis(liczba(A)+' m² · obw. '+liczba(O)+' m',x+60,y-12,'#111827')}}
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
- const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5);p2Roza(g);p2Lupa(g)}
+ const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5);p2Roza(g);p2SnapRys(g);p2Lupa(g)}
 // ---- ustawienia budynku z Planu (3.12.2026, Piotr): polnoc ustawiana roza wiatrow, temperatury w tabeli pomieszczen
 function p2Ust(){return (P2.d&&P2.d.ustawienia)||{}}
 function p2UstZapisz(kom){const U=p2Ust();return fetch('api/l2_ustaw?n='+encodeURIComponent(S.n)+'&w='+p2W(),{method:'POST',body:JSON.stringify(U)}).then(r=>r.json()).then(j=>{if(j.blad){dymek(j.blad,1);return}if(P2.d)P2.d.ustawienia=j.ustawienia;dymek(kom)}).catch(()=>dymek('Brak połączenia z serwerem – nie zapisano',1))}
@@ -1003,6 +1012,7 @@ function p2Foto(z){const o=$('p2img');o.innerHTML=(z.plik?'<img src="'+plik(z.pl
 function p2Idz(i){const z=P2.d.znaczniki[i];if(!z)return;if((z.k||0)!=P2.k){P2.k=z.k||0;p2Narzedzia();p2Panel()}P2.w.x=z.x;P2.w.y=z.y;P2.w.s=Math.max(P2.w.s,60);p2Rys();p2Foto(z)}
 function p2Usun(nz){if(confirm('Usunąć przekrój '+nz+'–'+nz+'?'))post('api/l2_przekroj_usun?n='+S.n+'&w='+p2W()+'&nazwa='+nz,()=>p2Wczytaj(1))}
 async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
+ if(P2SNAP.includes(P2.nar)&&!P2.alt){const sn=p2Snap(x,y);if(sn)[x,y]=sn.p}
  if(P2.nar.startsWith('p_')){const n=P2.nar;
   if(n=='p_dodaj'){await p2Pom('dodaj',{x:x.toFixed(3),y:y.toFixed(3)});return}
   if(n=='p_obrys'){if(P2.poly.length>=3){const[a,b]=p2E(P2.poly[0][0],P2.poly[0][1]);if(Math.hypot(a-px,b-py)<12){await p2ObrysZamknij();return}}P2.poly.push([x,y]);p2Narzedzia();p2Rys();return}
@@ -1029,7 +1039,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
 (function(){const c=$('cp2');const pt=new Map();let st=null,ruch=false,pinch=null;
  c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.offsetX,e.offsetY]);ruch=false;st={x:e.offsetX,y:e.offsetY,wx:P2.w.x,wy:P2.w.y,roza:p2RozaTraf(e.offsetX,e.offsetY)};
   if(pt.size==2){const[a,b]=[...pt.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:P2.w.s}}});
- c.addEventListener('pointermove',e=>{P2.shift=e.shiftKey;if(P2.nar!='reka'){P2.kur=p2S(e.offsetX,e.offsetY);p2Rys()}if(!pt.has(e.pointerId)){if(P2.nar=='reka')c.style.cursor=p2RozaTraf(e.offsetX,e.offsetY)?'pointer':'grab';return}pt.set(e.pointerId,[e.offsetX,e.offsetY]);
+ c.addEventListener('pointermove',e=>{P2.shift=e.shiftKey;P2.alt=e.altKey;if(P2.nar!='reka'){P2.kur=p2S(e.offsetX,e.offsetY);P2.snap=P2SNAP.includes(P2.nar)&&!e.altKey?p2Snap(P2.kur[0],P2.kur[1]):null;if(P2.snap)P2.kur=P2.snap.p.slice();p2Rys()}if(!pt.has(e.pointerId)){if(P2.nar=='reka')c.style.cursor=p2RozaTraf(e.offsetX,e.offsetY)?'pointer':'grab';return}pt.set(e.pointerId,[e.offsetX,e.offsetY]);
   if(st&&st.roza&&pt.size==1){ruch=true;p2RozaCiagnij(e.offsetX,e.offsetY,e.shiftKey);return}
   if(pt.size==2&&pinch){const[a,b]=[...pt.values()];P2.w.s=Math.max(2,Math.min(800,pinch.s*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d));ruch=true;p2Rys();return}
   if(Math.hypot(e.offsetX-st.x,e.offsetY-st.y)>5)ruch=true;if(ruch){P2.w.x=st.wx-(e.offsetX-st.x)/P2.w.s;P2.w.y=st.wy+(e.offsetY-st.y)/P2.w.s;p2Rys()}});
