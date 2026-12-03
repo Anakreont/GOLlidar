@@ -708,6 +708,17 @@ def pracownik_l2():
             W_L2.pop(n, None)
 
 
+USTAW = 'budynek_ustawienia.json'      # polnoc (azymut osi +Y planu), temperatury pomieszczen - ustawiane na Planie
+
+
+def ustawienia(wy):
+    try:
+        d = json.load(open(os.path.join(wy, USTAW), encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def l2_wy(k, w=None):
     return os.path.join(k, '_wynik', 'l2', 'petle') if w == 'petle' else os.path.join(k, '_wynik', 'l2')
 
@@ -734,12 +745,15 @@ def obroc_zapisane(wy, delta):
                 return [R(v[0], v[1]) + R(v[2], v[3]) for v in o]
             return [chodz(v) for v in o]
         return o
-    for n in ('przekroje.json', 'pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json'):
+    for n in ('przekroje.json', 'pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json', USTAW):
         p = os.path.join(wy, n)
         if os.path.isfile(p):
             try:
                 d = json.load(open(p, encoding='utf-8'))
-                json.dump(chodz(d), open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+                d = chodz(d)
+                if n == USTAW and isinstance(d, dict) and d.get('polnoc') is not None:
+                    d['polnoc'] = round((float(d['polnoc']) + delta) % 360.0, 1)     # plan obrocony w lewo o delta: os +Y planu patrzy o delta dalej w prawo
+                json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
             except (OSError, ValueError):
                 pass
     for n in ('chmura_xyz.npy', 'pom_dane.npz'):                      # pamiec podreczna w starym ukladzie
@@ -1184,6 +1198,7 @@ class H(BaseHTTPRequestHandler):
             pl['pom_reczne'] = json.load(open(pr, encoding='utf-8')) if os.path.isfile(pr) else None
             pk_ = os.path.join(wy, 'kondygnacje_reczne.json')
             pl['kond_reczne'] = json.load(open(pk_, encoding='utf-8')) if os.path.isfile(pk_) else {}
+            pl['ustawienia'] = ustawienia(wy)
             return self._json(pl)
         if u.path == '/api/l2_chmura':
             # lekka chmura do podgladu 3D w przegladarce (l2/l2_podglad3d.py), robiona przy pierwszym otwarciu i po przeliczeniu
@@ -1519,15 +1534,35 @@ class H(BaseHTTPRequestHandler):
             if r.returncode != 0:
                 return self._json({'blad': (r.stderr or r.stdout)[-600:]}, 500)
             return self._json({'ok': True, 'wynik': r.stdout.strip()[-400:]})
+        if u.path == '/api/l2_ustaw':
+            # ustawienia budynku z Planu: polnoc (roza wiatrow), temperatura domyslna i temperatury pomieszczen
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isdir(wy):
+                return self._json({'blad': 'brak mapy L2'}, 409)
+            dl = int(self.headers.get('Content-Length') or 0)
+            try:
+                d = json.loads(self.rfile.read(min(dl, 200000)) or b'{}')
+                u_ = {}
+                if d.get('polnoc') is not None:
+                    u_['polnoc'] = round(float(d['polnoc']) % 360.0, 1)
+                if d.get('temp_dom') is not None:
+                    u_['temp_dom'] = min(35.0, max(0.0, float(d['temp_dom'])))
+                u_['temp'] = [{'k': int(t['k']), 'srodek': [round(float(t['srodek'][0]), 3), round(float(t['srodek'][1]), 3)],
+                               't': min(35.0, max(0.0, float(t['t'])))} for t in (d.get('temp') or [])[:1000]]
+            except (ValueError, TypeError, KeyError, IndexError):
+                return self._json({'blad': 'zle ustawienia (polnoc w stopniach, temperatury w st. C)'}, 400)
+            json.dump(u_, open(os.path.join(wy, USTAW), 'w', encoding='utf-8'), ensure_ascii=False)
+            return self._json({'ok': True, 'ustawienia': u_})
         if u.path == '/api/l2_termocad':
             # plik gbXML do importu w ArCADia-TERMOCAD z planu tej wersji mapy (l2/l2_gbxml.py; budowa jak SP162_TERMOCAD.xml)
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isfile(os.path.join(wy, 'plan.json')):
                 return self._json({'blad': 'brak planu - policz mape L2 albo przelicz rzut z chmury'}, 409)
             try:
-                polnoc = float(q.get('polnoc', '0').replace(',', '.')) % 360.0
+                us_ = ustawienia(wy)                        # polnoc i temperatury z Planu; parametry z adresu tylko gdy ich tam nie ma
+                polnoc = float(us_['polnoc'] if us_.get('polnoc') is not None else q.get('polnoc', '0').replace(',', '.')) % 360.0
                 gr = min(1.5, max(0.05, float(q.get('gr', '0.40').replace(',', '.'))))
-                temp = min(30.0, max(0.0, float(q.get('temp', '20').replace(',', '.'))))
+                temp = min(35.0, max(0.0, float(us_['temp_dom'] if us_.get('temp_dom') is not None else q.get('temp', '20').replace(',', '.'))))
                 grd = min(1.0, max(0.05, float(q.get('grd', '0.30').replace(',', '.'))))
                 kol = float(q.get('kol', '0').replace(',', '.') or 0); sko = float(q.get('skos', '0').replace(',', '.') or 0)
             except ValueError:
@@ -1537,6 +1572,8 @@ class H(BaseHTTPRequestHandler):
             bud = str(inf.get('budynek') or q['n'])[:80]
             arg = [sys.executable, os.path.join(REPO, 'l2', 'l2_gbxml.py'), os.path.join(wy, 'plan.json'), os.path.join(wy, nazwa_pl),
                    '--polnoc', f'{polnoc:.1f}', '--gr-zewn', f'{gr:.2f}', '--temp', f'{temp:.1f}', '--nazwa', bud, '--adres', bud, '--gr-dach', f'{grd:.2f}']
+            if os.path.isfile(os.path.join(wy, USTAW)):
+                arg += ['--ustawienia', os.path.join(wy, USTAW)]
             if 0.2 <= kol <= 2.5: arg += ['--kolankowa', f'{kol:.2f}']   # poddasze: wymiary z tasmy zamiast ze skanu
             if 0.5 <= sko <= 8.0: arg += ['--skos', f'{sko:.2f}']
             try:

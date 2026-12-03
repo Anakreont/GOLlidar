@@ -15,7 +15,7 @@ o --polnoc (azymut osi +Y planu, stopnie od polnocy w prawo). Przegrody dostaja 
 z warstwami "do uzupelnienia" - skaner nie widzi materialu.
 Czego ta wersja NIE robi: skosow dachu (dach jako plaski strop nad najwyzsza kondygnacja), podlog nad przejazdem / wykuszy
 (wypisywane jako uwaga), drzwi wewnetrznych."""
-import argparse, json, math, sys, datetime
+import argparse, json, math, os, sys, datetime
 import numpy as np
 from shapely.geometry import Polygon, Point, LineString, box
 from shapely.ops import unary_union
@@ -346,8 +346,9 @@ PRZEGRODY = {   # kod: (nazwa, U, [(material, grubosc m, lambda, gestosc, cp)]) 
 OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SW2': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DS2': (0.10, 0.10), 'DZ1': (0.13, 0.04)}
 
 
-def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print, prostuj_obrysy=True, zwroc_model=False, gr_dach=0.30, skosy=True, kolankowa=None, skos=None):
+def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print, prostuj_obrysy=True, zwroc_model=False, gr_dach=0.30, skosy=True, kolankowa=None, skos=None, temp_pom=None):
     j, kond = wczytaj(plik)
+    temp_pom = temp_pom or []                 # [{'k': nr kondygnacji, 'srodek': [x, y], 't': st. C}] - z Planu w przegladarce
     # ---------------------------------------------------------------- pomieszczenia i poziomy
     K = []
     for ki, k in enumerate(kond):
@@ -358,7 +359,8 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             w = wielokat(p['obrys'])
             if w.is_empty or w.area < 1.0:
                 continue
-            pok.append({'nr': p.get('nr'), 'nazwa': p.get('nazwa') or '', 'w': w, 'pow': float(p.get('pow_m2') or w.area),
+            tp = [float(t['t']) for t in temp_pom if int(t.get('k', -99)) == int(k.get('nr', ki)) and w.buffer(0.02).contains(Point(t['srodek'][0], t['srodek'][1]))]
+            pok.append({'nr': p.get('nr'), 'nazwa': p.get('nazwa') or '', 'w': w, 'pow': float(p.get('pow_m2') or w.area), 'temp': tp[-1] if tp else None,
                         'wys': float(p.get('wys_m') or k['wys']), 'kub': float(p.get('kub_m3') or 0) or None})
         z0 = float(k['podl'])
         K.append({'k': k, 'pok': pok, 'z0': z0, 'nazwa': k.get('nazwa') or f"Kondygnacja {ki}", 'ki': ki})
@@ -573,7 +575,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             D(f"    <Name>{esc(p['etyk'])}</Name>")
             D(f"    <Description>{esc(p['nazwa'] or p['etyk'])}</Description>")
             D(f"    <Area>{p['pow']:.2f}</Area>")
-            D(f'    <Temperature unit="C">{temp:.1f}</Temperature>')
+            D(f'    <Temperature unit="C">{(p["temp"] if p.get("temp") is not None else temp):.1f}</Temperature>')
             D(f"    <Volume>{p.get('kub') or p['pow'] * p['wys']:.2f}</Volume>")
             D('    <PlanarGeometry>' + petla([(a, b, z0) for a, b in c]) + '</PlanarGeometry>')
             sh = [petla([(a, b, z0) for a, b in c[::-1]]), petla([(a, b, z1) for a, b in c])]
@@ -652,6 +654,13 @@ if __name__ == '__main__':
     ap.add_argument('--kolankowa', type=float, default=None, help='wysokosc scianki kolankowej od srodka [m] (z pomiaru; domyslnie ze skanu)')
     ap.add_argument('--skos', type=float, default=None, help='dlugosc skosu od scianki kolankowej do plaskiego sufitu, od srodka [m]')
     ap.add_argument('--bez-skosow', action='store_true', help='dach plaski nad najwyzsza kondygnacja')
+    ap.add_argument('--ustawienia', help='budynek_ustawienia.json z przegladarki: temperatury pomieszczen (polnoc i temp. domyslna podaje serwer)')
     ap.add_argument('--temp', type=float, default=20.0); ap.add_argument('--nazwa', default='Budynek'); ap.add_argument('--adres', default=''); ap.add_argument('--miasto', default='')
     a = ap.parse_args()
-    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto, prostuj_obrysy=not a.bez_prostowania, gr_dach=a.gr_dach, skosy=not a.bez_skosow, kolankowa=a.kolankowa, skos=a.skos)
+    tp_ = []
+    if a.ustawienia and os.path.isfile(a.ustawienia):
+        try:
+            tp_ = (json.load(open(a.ustawienia, encoding='utf-8')) or {}).get('temp') or []
+        except ValueError:
+            tp_ = []
+    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto, prostuj_obrysy=not a.bez_prostowania, gr_dach=a.gr_dach, skosy=not a.bez_skosow, kolankowa=a.kolankowa, skos=a.skos, temp_pom=tp_)
