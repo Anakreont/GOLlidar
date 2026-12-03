@@ -491,6 +491,196 @@ def prostuj_sciany(sciany, kat=None, tol=0.10, max_odch=np.radians(15)):
     return wyn, kat
 
 
+# ---------------------------------------------------------------------------------------------- sciany jako proste
+# 3.12.2026 (prosba Piotra: "sciany, jedna prosta na sciane"): dotad szkielet rastra + prostowanie kazdej polilinii osobno
+# dawal 150-260 krotkich odcinkow na kondygnacje. Tu proste wyznaczane globalnie z punktow scian. L2_SCIANY_PROSTE=0
+# przywraca dawna metode.
+def kierunek_punktow(W):
+    """Dominujacy kierunek scian z samych punktow (modulo 90 st.): kat, przy ktorym histogramy wspolrzednych sa najostrzejsze."""
+    best = None
+    X = W - W.mean(0)
+    for zakres, krok in (((0.0, 90.0), 1.0), (None, 0.1)):
+        if zakres is None:
+            zakres = (best[1] - 1.0, best[1] + 1.0)
+        for a in np.arange(zakres[0], zakres[1] + 1e-9, krok):
+            c, s = np.cos(np.radians(a)), np.sin(np.radians(a)); sc = 0.0
+            for u in (X @ [c, s], X @ [-s, c]):
+                h, _ = np.histogram(u, bins=np.arange(u.min(), u.max() + 0.04, 0.04)); sc += float((h.astype(float) ** 2).sum())
+            if best is None or sc > best[0]:
+                best = (sc, a)
+    return np.radians(best[1] % 90.0)
+
+
+def _proste_jeden_kierunek(W, kat=None, kom=0.02, min_dl=0.40, przerwa=0.16, pas=3, log=print):
+    """W: punkty scian (N x 2, komorki rastra 2 cm). Zwraca (odcinki [(a, b)], kat, pokrycie):
+    - uklad obrocony do kierunku scian; w kazdym pasie 3 wierszy rastra (6 cm) ciagi zajetych komorek wzdluz sciany
+      (przerwy do 16 cm domykane) dluzsze niz 40 cm = kandydaci; sciana prostopadla daje ciag o dlugosci swojej
+      grubosci, wiec odpada;
+    - kandydaci z sasiednich wierszy pokrywajacy sie wzdluz sciany = ta sama sciana -> jedna prosta w medianie
+      punktow (dwa lica cienkiej sciany, odlegle o >= 8 cm, zostaja osobno);
+    - konce odcinkow dociagane do prostopadlych scian w zasiegu 25 cm (narozniki pod katem prostym).
+    Punkty niepokryte (sciany ukosne) zostaja do dotychczasowej metody."""
+    W = np.asarray(W, float)
+    if kat is None:
+        kat = kierunek_punktow(W)
+    c, s = np.cos(kat), np.sin(kat); R = np.array([[c, s], [-s, c]])        # swiat -> uklad scian
+    U = W @ R.T
+    o = U.min(0) - 0.5
+    ij = np.floor((U - o) / kom).astype(int); sh = ij.max(0) + 26
+    G = np.zeros(sh, bool); G[ij[:, 0], ij[:, 1]] = True
+    seg = []                                                               # (os, wspolrzedna poprzeczna, s0, s1)
+    npr = int(round(przerwa / kom)); nmin = int(round(min_dl / kom))
+    for os_ in (0, 1):                                                     # os_=0: sciany wzdluz osi 1 (stale x'), os_=1: wzdluz osi 0
+        A = G if os_ == 0 else G.T
+        B = ndimage.maximum_filter1d(A.astype(np.uint8), pas, axis=0).astype(bool)      # pas 3 wierszy
+        B = ndimage.binary_closing(B, np.ones((1, npr + 1)))                             # domkniecie przerw wzdluz sciany
+        lab, n = ndimage.label(B, structure=[[0, 0, 0], [1, 1, 1], [0, 0, 0]])           # ciagi w wierszach
+        if not n:
+            continue
+        obj = ndimage.find_objects(lab)
+        kand = []
+        for k, sl in enumerate(obj):
+            r = sl[0].start; a, b = sl[1].start, sl[1].stop
+            if b - a >= nmin:
+                zaj = int(A[max(0, r - 1):r + 2, a:b].any(0).sum())
+                if zaj < 0.55 * (b - a):
+                    continue
+                # sciana jest CIENKA: obok niej (6-14 cm) przynajmniej z jednej strony ma byc pusto. Rozsiane plamy
+                # (skosy, meble, kuchnia) maja podobne zapelnienie we wszystkich wierszach - odpadaja.
+                g1 = A[max(0, r - 7):max(0, r - 3), a:b]; g2 = A[r + 4:r + 8, a:b]
+                bok = min(g1.mean() if g1.size else 0.0, g2.mean() if g2.size else 0.0)
+                srodek = A[max(0, r - 1):r + 2, a:b].mean()
+                if srodek >= 3.0 * bok and bok < 0.12:
+                    kand.append((r, a, b, zaj))
+        kand.sort(key=lambda t: -t[3])
+        uzyte = np.zeros(len(kand), bool)
+        for i, (r, a, b, zaj) in enumerate(kand):                          # najdluzsze najpierw; sasiednie wiersze = ta sama sciana
+            if uzyte[i]:
+                continue
+            uzyte[i] = True; a0, b0 = a, b; wiersze = [r]
+            for j in range(i + 1, len(kand)):
+                if uzyte[j]:
+                    continue
+                r2, a2, b2, _ = kand[j]
+                if abs(r2 - r) <= 3 and min(b0, b2) - max(a0, a2) > 0.5 * min(b0 - a0, b2 - a2):
+                    uzyte[j] = True; wiersze.append(r2)
+                    if abs(r2 - r) <= 1:
+                        a0, b0 = min(a0, a2), max(b0, b2)
+            r0, r1 = min(wiersze) - 1, max(wiersze) + 2
+            ii, jj = np.nonzero(A[max(0, r0):r1, a0:b0])
+            if len(ii) < nmin // 2:
+                continue
+            # polozenie poprzeczne: mediana zajetych komorek liczona w kolumnach (kazdy cm sciany wazy tyle samo)
+            poz = (np.median(ii) + max(0, r0) + 0.5) * kom + o[os_]
+            seg.append([os_, float(poz), float(a0 * kom + o[1 - os_]), float(b0 * kom + o[1 - os_])])
+    # dociaganie koncow do scian prostopadlych (narozniki, polaczenia T)
+    for sg in seg:
+        for kon in (2, 3):
+            e = sg[kon]; best = None
+            for t in seg:
+                if t[0] == sg[0]:
+                    continue
+                d = t[1] - e                                               # prostopadla lezy na wspolrzednej t[1] wzdluz naszej osi
+                if abs(d) <= 0.25 and t[2] - 0.25 <= sg[1] <= t[3] + 0.25:
+                    if best is None or abs(d) < abs(best):
+                        best = d
+            if best is not None:
+                sg[kon] = e + best
+    for sg in seg:                                                         # i przedluzenie prostopadlej, jesli nie siega naroznika
+        for t in seg:
+            if t[0] == sg[0]:
+                continue
+            for kon in (2, 3):
+                if abs(sg[kon] - t[1]) < 1e-6:
+                    if sg[1] < t[2] and t[2] - sg[1] <= 0.25: t[2] = sg[1]
+                    if sg[1] > t[3] and sg[1] - t[3] <= 0.25: t[3] = sg[1]
+    out = []
+    for os_, poz, s0, s1 in seg:
+        if s1 - s0 < min_dl * 0.8:
+            continue
+        a = np.array([poz, s0]) if os_ == 0 else np.array([s0, poz]); b = np.array([poz, s1]) if os_ == 0 else np.array([s1, poz])
+        out.append((a @ R, b @ R))                                         # uklad scian -> swiat (R ortogonalna: odwrotna = transpozycja)
+    # pokrycie: jaki ulamek punktow lezy do 6 cm od ktoregos odcinka
+    pok = np.zeros(len(W), bool)
+    for os_, poz, s0, s1 in seg:
+        pok |= (np.abs(U[:, os_] - poz) < 0.06) & (U[:, 1 - os_] > s0 - 0.05) & (U[:, 1 - os_] < s1 + 0.05)
+    return out, kat, pok
+
+
+def _liniowe(R, promien=0.25, stosunek=12.0):
+    """Punkty, ktorych otoczenie (25 cm) jest wydluzone - leza na scianie, a nie w rozsianej plamie."""
+    from scipy.spatial import cKDTree
+    if len(R) < 20:
+        return np.zeros(len(R), bool)
+    kd = cKDTree(R); ok = np.zeros(len(R), bool)
+    for i, nb in enumerate(kd.query_ball_point(R, promien)):
+        if len(nb) >= 8:
+            ev = np.linalg.eigvalsh(np.cov((R[nb] - R[nb].mean(0)).T))
+            ok[i] = ev[1] > stosunek * max(ev[0], 1e-8)
+    return ok
+
+
+def _odl_od_odcinkow(P, odc):
+    d = np.full(len(P), np.inf)
+    for a, b in odc:
+        ab = b - a; L2 = float(ab @ ab)
+        t = np.clip(((P - a) @ ab) / max(L2, 1e-12), 0, 1)
+        d = np.minimum(d, np.hypot(*(P - (a + t[:, None] * ab)).T))
+    return d
+
+
+def sciany_proste(W, kat=None, log=print, **kw):
+    """Jedna prosta na sciane. Najpierw glowny kierunek budynku; potem - jesli zostaly niepokryte punkty ukladajace sie
+    w linie o innym kierunku (drugie skrzydlo budynku, sciana ukosna, mapa lekko wygieta) - kolejne przebiegi na tych
+    punktach z ich wlasnym kierunkiem. Krotkie 'schodki' pierwszego przebiegu lezace na dluzszym odcinku innego kierunku
+    sa usuwane."""
+    W = np.asarray(W, float)
+    out, kat, pok = _proste_jeden_kierunek(W, kat, **kw)
+    grupy = [(kat, out)]
+    for _ in range(2):
+        # kandydaci: punkty niepokryte oraz pokryte tylko krotkimi schodkami (ta sama sciana widziana pod zlym katem)
+        krotkie = [(a, b) for a, b in out if np.hypot(*(b - a)) < 1.5]
+        dlugie = [(a, b) for a, b in out if np.hypot(*(b - a)) >= 1.5]
+        przy_dlugich = _odl_od_odcinkow(W, dlugie) < 0.06 if dlugie else np.zeros(len(W), bool)
+        m2 = ~przy_dlugich
+        R = W[m2]; lin = _liniowe(R)
+        if lin.sum() < 150:
+            break
+        # kierunek z histogramu lokalnych kierunkow (PCA 25 cm) punktow liniowych - bez kierunkow juz uzytych
+        from scipy.spatial import cKDTree
+        kd = cKDTree(R); kk = []
+        for i in np.flatnonzero(lin)[::3]:
+            nb = kd.query_ball_point(R[i], 0.3)
+            ev, evec = np.linalg.eigh(np.cov((R[nb] - R[nb].mean(0)).T)); u = evec[:, 1]
+            kk.append(np.arctan2(u[1], u[0]) % (np.pi / 2))
+        kk = np.array(kk)
+        for q, _ in grupy:
+            kk = kk[np.abs(((kk - q + np.pi / 4) % (np.pi / 2)) - np.pi / 4) > np.radians(2.0)]
+        if len(kk) < 40:
+            break
+        h, e = np.histogram(kk, bins=90, range=(0, np.pi / 2)); hs = np.convolve(np.r_[h[-3:], h, h[:3]], np.ones(5), 'same')[3:-3]
+        j = int(np.argmax(hs))
+        if hs[j] < max(20, 0.2 * len(kk)):
+            break
+        sel = np.abs(((kk - (e[j] + e[1] / 2) + np.pi / 4) % (np.pi / 2)) - np.pi / 4) < np.radians(2.5)
+        k2 = float((e[j] + e[1] / 2 + np.mean(((kk[sel] - (e[j] + e[1] / 2) + np.pi / 4) % (np.pi / 2)) - np.pi / 4)) % (np.pi / 2))
+        o2, _, p2 = _proste_jeden_kierunek(W[m2], k2, **kw)
+        o2 = [(a, b) for a, b in o2 if np.hypot(*(b - a)) >= 0.8]
+        if sum(np.hypot(*(b - a)) for a, b in o2) < 2.0:
+            break
+        # schodki glownego kierunku lezace na dluzszym odcinku nowego kierunku - precz
+        zost = []
+        for a, b in out:
+            L = np.hypot(*(b - a))
+            if L < 1.5 and _odl_od_odcinkow(np.array([a, b, (a + b) / 2]), [o for o in o2 if np.hypot(*(o[1] - o[0])) > L]).max() < 0.10:
+                continue
+            zost.append((a, b))
+        out = zost + o2; grupy.append((k2, o2))
+        pok = _odl_od_odcinkow(W, out) < 0.06
+    log(f'sciany proste: {len(out)} odcinkow, kierunki {[round(float(np.degrees(q)), 1) for q, _ in grupy]} st., pokrycie punktow scian {pok.mean() * 100:.0f} %')
+    return out, kat, pok
+
+
 POZ = {}                              # nr kondygnacji -> [a, b, x0, y0] poziomowania (z -= a(x-x0)+b(y-y0)) dla 3D
 
 
@@ -580,8 +770,17 @@ def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
             print(f'sciany wyprostowane do kierunku {np.degrees(kat):.1f} st. ({len(surowe)} polilinii)')
         except Exception as e:
             print('prostowanie scian pominiete:', e); sciany = surowe
-    ot = [] if bez_otworow else otwory(P, surowe, podl, suf)
-    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'sciany_surowe': surowe, 'otwory': ot}
+    dawne = sciany
+    if len(Wp) >= 200 and os.environ.get('L2_SCIANY_PROSTE', '1') != '0':
+        try:
+            odc, kat, _ = sciany_proste(Wp)
+            if sum(np.hypot(*(b - a)) for a, b in odc) >= 4.0:
+                sciany = [np.array([a, b]) for a, b in odc]; KAT_OST[0] = kat
+                print(f'  (dawna metoda: {len(dawne)} polilinii, {sum(len(pl) - 1 for pl in dawne)} odcinkow)')
+        except Exception as e:
+            print('sciany proste pominiete:', e); sciany = dawne
+    ot = [] if bez_otworow else otwory(P, sciany if sciany is not dawne else surowe, podl, suf)
+    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'sciany_surowe': surowe, 'sciany_dawne': dawne, 'otwory': ot}
 
 
 def sale_l2(plik_zn, trasa, zt):
