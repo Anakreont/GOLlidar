@@ -792,7 +792,7 @@ function p2Narzedzia(){const d=P2.d;let h='';
 function p2Narz(n){P2.nar=n;P2.A=null;P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
 // ---- reczne poprawianie pomieszczen (l2/l2_pom_edycja.py przez /api/l2_pom)
 function p2PomK(){const d=P2.d,k=p2K();if(!d||!k||!d.pom_reczne)return null;return d.pom_reczne.kondygnacje.find(q=>q.nr==k.nr)||null}
-async function p2PomTryb(){P2.pomTryb=!P2.pomTryb;if(!P2.pomTryb){p2Narz('reka');return}P2.war.pom=1;p2Warstwy();
+async function p2PomTryb(){if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót” – zapisany obrót nie jest jeszcze w rzucie, pomieszczenia trafiłyby w złe miejsce',1);return}P2.pomTryb=!P2.pomTryb;if(!P2.pomTryb){p2Narz('reka');return}P2.war.pom=1;p2Warstwy();
  if(P2.d&&!P2.d.pom_reczne){if(!await p2Pom('start',{},'Przejmuję pomieszczenia z automatu…'))return}p2Narz('p_dodaj')}
 async function p2Pom(op,par,txt){const k=p2K();dymek(txt||'Liczę pomieszczenia…');$('dymek').style.background='#374151';
  const u='api/l2_pom?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&op='+op+(k?'&k='+k.nr:'')+Object.entries(par||{}).map(([a,b])=>'&'+a+'='+encodeURIComponent(b)).join('');

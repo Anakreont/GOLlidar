@@ -740,6 +740,12 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
     Rk, tk = {}, {}
     for k, v in zestawy.items():
         czasy, Rk[k], tk[k] = pozy_geste(v, czasy0, zyro, log)
+    # postoje (3.12.2026): punkty zebrane, gdy czujnik stoi, ida do osobnego zbioru - bez rozmycia od ruchu (l2_postoje.py)
+    import l2_postoje as PO
+    PZ = {k: PO.przedzialy(czasy, Rk[k], tk[k]) for k in zestawy} if PO.wlaczone() else {}
+    zbS = {k: [Woksele(wok) for _ in PZ[k]] for k in zestawy if PZ.get(k)}     # kazdy postoj osobno: z jednego miejsca widac jedno lico sciany
+    for k in zbS:
+        log(f"postoje ({k}): {len(PZ[k])}, razem {sum(b - a for a, b in PZ[k]):.0f} s: " + ', '.join(f'{a - czasy[0]:.0f}-{b - czasy[0]:.0f} s' for a, b in PZ[k][:30]))
     # wektor obrotu miedzy kolejnymi pozycjami (uklad wczesniejszej): R(t) = R[j-1] exp(a w[j])
     wk = {k: np.array([np.zeros(3)] + [log_so3(Rk[k][j - 1].T @ Rk[k][j]) for j in range(1, len(czasy))]) for k in zestawy}
     dtc = np.r_[1.0, np.diff(czasy)]
@@ -774,13 +780,31 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             for k in zestawy:
                 Q = _obroc_wektorowo(wk[k][j] * a[:, None], P)
                 Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
-                zb[k].dodaj(Q, w)
+                if k in zbS:
+                    ip = np.where(d <= PO.ZASIEG, PO.w_postoju(tp, PZ[k]), -1)
+                    for i_ in np.unique(ip[ip >= 0]):
+                        zbS[k][i_].dodaj(Q[ip == i_], w[ip == i_])
+                    if (ip < 0).any():
+                        zb[k].dodaj(Q[ip < 0], w[ip < 0])
+                else:
+                    zb[k].dodaj(Q, w)
                 if k == promienie and promienie_co > 0:
                     pr_k.append(Q[::promienie_co].astype(np.float32))
                     pr_i.append(np.round((tp[::promienie_co] - czasy[0]) / KROK_ZR).astype(np.uint32))
-    out = {}
+    out = {}; stp = {}
     for k in zestawy:
         out[k] = zb[k].wynik()
+        if k in zbS:
+            cz_ = [z.wynik() for z in zbS[k]]
+            try:
+                P_, n_, stp[k] = PO.polacz(cz_, out[k][0], out[k][1], log)
+                stp[k].update(postojow=len(PZ[k]), postoje_s=round(sum(b - a for a, b in PZ[k]), 1))
+                out[k] = (P_, n_)
+            except Exception as e:                                         # postoje sa dodatkiem - blad nie moze zabrac mapy
+                log(f'postoje pominiete ({e})')
+                out[k] = (np.vstack([out[k][0]] + [c[0] for c in cz_]), np.r_[out[k][1], np.concatenate([c[1] for c in cz_])])
+    if stp:
+        out['_postoje'] = stp
     if promienie in zestawy and pr_k:
         konce = np.concatenate(pr_k); zr = np.concatenate(pr_i)
         if len(konce) > promienie_max:
@@ -874,6 +898,8 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
         zapisz_pcd(os.path.join(wyjscie, 'chmura_gesta.pcd'), P, n); rap['gesta_chmura_pkt'] = len(P)
     if gesta_bez and 'bez' in G and len(G['bez'][0]) > 1000:
         zapisz_pcd(gesta_bez, *G['bez'])
+    if G.get('_postoje', {}).get('petle'):
+        rap['postoje'] = G['_postoje']['petle']
     if '_promienie' in G:
         np.savez_compressed(os.path.join(wyjscie, 'promienie.npz'), **G['_promienie']); rap['promieni'] = len(G['_promienie']['konce'])
     return rap
