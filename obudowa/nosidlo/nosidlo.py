@@ -22,16 +22,17 @@ import manifold3d as m3
 TU = os.path.dirname(os.path.abspath(__file__))
 
 # ------------------------------------------------------------------ wymiary
-W, H = 250.0, 300.0            # plyta
+W, H = 250.0, 315.0            # 315: szczeliny 50 mm z osiami pasow szelek co 255 mm (pomiar Piotra)            # plyta
 GR = 3.0                       # grubosc plyty (Al 5754 / PA11)
 R_NAR = 26.0                   # promien naroznikow
 TALIA = 30.0                   # glebokosc wciecia bokow
-TALIA_Y = (62.0, 238.0)
-SZCZ = [(20.0, 5.0), (225.0, 5.0), (20.0, 255.0), (225.0, 255.0)]   # lewy dolny rog szczeliny 5 x 40
-SZCZ_W, SZCZ_H, SZCZ_R = 5.0, 40.0, 1.5
+TALIA_Y = (62.0, H - 62.0)
+SZCZ = [(19.5, 5.0), (224.5, 5.0), (19.5, 260.0), (224.5, 260.0)]   # lewy dolny rog szczeliny 6 x 50 (pas szelek 40 mm)
+SZCZ_W, SZCZ_H, SZCZ_R = 6.0, 50.0, 1.5
 
 # pas Livoxa (kupiony plaskownik 80 x 4): rozwiniecie jak w szablon_wiercenia_livox.py
-PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 3.0, 8.0, 125.0   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
+PAS_KIER = -1                  # -1: giecie DO PRZODU o 55 st (polka nad maszt, wznosi sie 35 st do przodu); +1: do tylu o 125 st
+PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 3.0, 8.0, (55.0 if PAS_KIER < 0 else 125.0)   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
                                                            # Livox na niej pochylony 35 st do tylu i daleko od glowy (55 st do przodu wchodziloby w kark)
 PAS_PROSTY = 215.0             # odcinek prosty do poczatku giecia (waska czesc 150 z otworami regulacji + poszerzenie 55 + 10)
 PAS_LUK = math.radians(PAS_KAT) * (PAS_RW + 0.4 * PAS_GR)
@@ -46,15 +47,35 @@ PAS_X0 = (W - PAS_W) / 2
 WYS_PLYTY = 1500.0             # gorna krawedz plyty od ziemi (pomiar Piotra 3.12.2026)
 GLOWA = 1780.0                 # czubek glowy (wzrost Piotra)
 CEL_OPT = GLOWA + 80.0         # srodek optyczny Livoxa ok. 8 cm nad glowa
-OPT_NAD_PAS = PAS_PROSTY + 24.2   # srodek optyczny nad dolem pasa (z geometrii giecia)
+def pas_geom(y0, zs):
+    """Przekroj pasa w plaszczyznie (y, z): punkty powierzchni od strony masztu (pi) i od tylu (po), kierunek polki t,
+    normalna strony czujnika n, srodek podstawy czujnika."""
+    a_k = math.radians(PAS_KAT); yb = y0 + PAS_PROSTY
+    if PAS_KIER > 0:   # srodek luku za pasem (+z); czujnik na stronie, ktora nizej przylega do masztu
+        c = (yb, zs + PAS_GR + PAS_RW); ri, ro = PAS_RW + PAS_GR, PAS_RW; rad = lambda a: (math.sin(a), -math.cos(a))
+        t = (math.cos(a_k), math.sin(a_k)); n = (math.sin(a_k), -math.cos(a_k))
+    else:              # srodek luku przed pasem (nad masztem); czujnik na tylnej stronie pasa
+        c = (yb, zs - PAS_RW); ri, ro = PAS_RW, PAS_RW + PAS_GR; rad = lambda a: (math.sin(a), math.cos(a))
+        t = (math.cos(a_k), -math.sin(a_k)); n = (math.sin(a_k), math.cos(a_k))
+    pi = [(y0, zs), (yb, zs)]; po = [(y0, zs + PAS_GR), (yb, zs + PAS_GR)]
+    for k in range(1, 15):
+        r_ = rad(a_k * k / 14)
+        pi.append((c[0] + r_[0] * ri, c[1] + r_[1] * ri)); po.append((c[0] + r_[0] * ro, c[1] + r_[1] * ro))
+    S = po[-1] if PAS_KIER < 0 else pi[-1]               # poczatek polki po stronie czujnika
+    sr = (S[0] + t[0] * 43.0, S[1] + t[1] * 43.0)
+    return pi, po, t, n, sr
+
+
+_g = pas_geom(0.0, 0.0)
+OPT_NAD_PAS = _g[4][0] + 47.0 * _g[3][0]   # srodek optyczny nad dolem pasa
 PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne plyty)
 RURA, RURA_SC = 30.0, 2.0      # profil zamkniety 30 x 30 x 2 (wewnatrz 26: przejdzie wtyk M12 kabla Livoxa)
 RURA_Y0 = 203.0                # nad puszka (gora puszki 200)
 RURA_Y1 = PAS_Y0 + PAS_M[PAS_K] + 50.0   # gora profilu: nitonakretki pasa 10 i 50 mm pod gora (rozstaw 40 = 4 otwory pasa)
 RURA_NIT_PAS = (RURA_Y1 - 50.0, RURA_Y1 - 10.0)
+RURA_KABEL = RURA_Y1 - 58.0 - 10.0 * (len(PAS_M) - 5) - 15.0
 PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0   # pas waski jak rura, potem lagodnie (dwa luki) do 80 przed gieciem
-KAB_A, KAB_B, KAB_C = 100.0, 90.0, 0.0   # ksztalt kabla w zlozeniu (tylko rysunek)
-RURA_KABEL = 345.0             # otwor O20 na kabel w tylnej sciance profilu (ponizej najnizszego polozenia pasa)
+KAB_A, KAB_B, KAB_C = 70.0, 60.0, 160.0   # ksztalt kabla w zlozeniu (tylko rysunek)
 RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5: srubami stozkowymi od plecow w nitonakretki w przedniej sciance profilu
 
 # uchwyt baterii Parkside X20V (parkside_holder.stl: 79 x 69,8 x 20, 2 otwory O5,3 co 35 mm wzdluz wsuwania)
@@ -215,7 +236,7 @@ def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
     msp.add_line((dx, yg), (dx + PAS_W, yg), dxfattribs={'layer': 'GIECIE'})
     if opis:
         msp.add_text(f'PAS LIVOX  Al {PAS_GR:g} mm  {PAS_WASKI:g}/{PAS_W:g} x {PAS_DL:.1f}', dxfattribs={'layer': 'OPIS', 'height': 4}).set_placement((dx, dy - 9))
-        msp.add_text(f'giecie {PAS_KAT:g}st DO TYLU (od plecow), R wewn. {PAS_RW:g}, os giecia {PAS_PROSTY + PAS_LUK / 2:.1f} od dolu',
+        msp.add_text(f'giecie {PAS_KAT:g}st DO ' + ('PRZODU (nad maszt)' if PAS_KIER < 0 else 'TYLU (od plecow)') + f', R wewn. {PAS_RW:g}, os giecia {PAS_PROSTY + PAS_LUK / 2:.1f} od dolu',
                      dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
         msp.add_text('2x %%c5,5 (M5) w osi', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + 12))
         msp.add_text('4x %%c3,4 (M3) Livox 36 x 48', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + PAS_CZ))
@@ -360,45 +381,27 @@ def pokrywa():
 
 
 def pas_bryla():
-    """Pas wygiety: lezy na plycie (z = GR..GR+PAS_GR), nad plyta odgina sie o PAS_KAT do tylu (+z)."""
-    n = 14
-    r_n = PAS_RW + PAS_GR / 2                       # promien w osi blachy (do rysunku)
-    pts_o, pts_i = [], []                            # przekroj w plaszczyznie (y, z)
+    """Pas wygiety na tylnej sciance masztu; PAS_KIER wybiera kierunek giecia."""
     y0, zs = PAS_Y0, GR + RURA
-    yb = PAS_Y0 + PAS_PROSTY
-    def pkt(y, z, ny, nz):
-        pts_i.append((y, z)); pts_o.append((y + ny * PAS_GR, z + nz * PAS_GR))
-    pkt(y0, zs, 0, 1); pkt(yb, zs, 0, 1)
-    cy, cz = yb, zs + PAS_GR + PAS_RW                # srodek luku po stronie +z
-    a_k = math.radians(PAS_KAT)
-    for k in range(1, n + 1):
-        a = a_k * k / n
-        # punkt na powierzchni zewnetrznej luku (promien PAS_RW + PAS_GR) i wewnetrznej (PAS_RW)
-        ny, nz = math.sin(a), -math.cos(a)
-        pts_i.append((cy + ny * (PAS_RW + PAS_GR), cz + nz * (PAS_RW + PAS_GR)))
-        pts_o.append((cy + ny * PAS_RW, cz + nz * PAS_RW))
-    ty, tz = math.cos(a_k), math.sin(a_k)
-    pts_i.append((pts_i[-1][0] + ty * PAS_ZA, pts_i[-1][1] + tz * PAS_ZA))
-    pts_o.append((pts_o[-1][0] + ty * PAS_ZA, pts_o[-1][1] + tz * PAS_ZA))
-    # luk giecia (stala szerokosc 80)
-    prof = np.array(pts_i[1:-1] + pts_o[1:-1][::-1])
-    b = m3.Manifold.extrude(m3.CrossSection([prof], m3.FillRule.EvenOdd), PAS_W)
-    b = b.transform([[0, 0, 1, PAS_X0], [1, 0, 0, 0], [0, 1, 0, 0]])
+    pi, po, (ty, tz), (nY, nZ), sr = pas_geom(y0, zs)
+    prof = np.array(pi[1:] + po[1:][::-1])
+    if PAS_KIER < 0: prof = prof[::-1]
+    cs = m3.CrossSection([prof], m3.FillRule.Positive)
+    if cs.area() <= 0: cs = m3.CrossSection([prof[::-1]], m3.FillRule.Positive)
+    b = m3.Manifold.extrude(cs, PAS_W).transform([[0, 0, 1, PAS_X0], [1, 0, 0, 0], [0, 1, 0, 0]])
     O = pas_obrys()
-    # odcinek prosty na rurze
     dol = O.intersection(sbox(-50, -1, 50, PAS_PROSTY))
     b += przekroj(dol, PAS_GR).translate([W / 2, y0, zs])
-    # polka za gieciem: uklad (x, u wzdluz polki), grubosc w strone srodka luku
-    gora = O.intersection(sbox(-50, PAS_PROSTY + PAS_LUK, 50, PAS_DL + 1))
     from shapely import affinity
-    gora = affinity.translate(gora, 0, -(PAS_PROSTY + PAS_LUK))
-    nY, nZ = math.sin(a_k), -math.cos(a_k)
-    S = pts_i[-2]
-    b += przekroj(gora, PAS_GR).transform([[1, 0, 0, W / 2], [0, ty, -nY, S[0]], [0, tz, -nZ, S[1]]])
-    # czujnik stoi na gornej stronie polki (ta strona pasa, ktora nizej przylega do plyty)
-    d = 43.0
-    sy, sz = pts_i[-2][0] + ty * d, pts_i[-2][1] + tz * d
-    return b, (W / 2, sy, sz), (ty, tz), (math.sin(a_k), -math.cos(a_k))
+    gora = affinity.translate(O.intersection(sbox(-50, PAS_PROSTY + PAS_LUK, 50, PAS_DL + 1)), 0, -(PAS_PROSTY + PAS_LUK))
+    S = po[-1] if PAS_KIER < 0 else pi[-1]
+    # polka: (x, u wzdluz t, w grubosc w strone przeciwna do normalnej strony czujnika)
+    M = [[1, 0, 0, W / 2], [0, ty, -nY, S[0]], [0, tz, -nZ, S[1]]]
+    det = ty * (-nZ) - (-nY) * tz
+    if det < 0:
+        gora = affinity.scale(gora, -1, 1, origin=(0, 0)); M = [[-1, 0, 0, W / 2], [0, ty, -nY, S[0]], [0, tz, -nZ, S[1]]]
+    b += przekroj(gora, PAS_GR).transform(M)
+    return b, (W / 2, sr[0], sr[1]), (ty, tz), (nY, nZ)
 
 
 def livox_bryla(sr, t, nrm):
@@ -507,11 +510,10 @@ def rysunek(ob, kola, plik):
         ax.annotate('', (x0, y0), (x1, y1), arrowprops=dict(arrowstyle='<->', lw=0.6, color='k'))
         ax.text((x0 + x1) / 2 + off[0], (y0 + y1) / 2 + off[1], t, fontsize=7, ha='center', va='center', **kw)
     wym(0, -22, W, -22, f'{W:g}', (0, 4)); wym(-22, 0, -22, H, f'{H:g}', (-5, 0), rotation=90)
-    wym(0, -10, 20, -10, '20', (0, 4)); wym(20, -10, 25, -10, '5', (0, 4)); wym(225, -10, 230, -10, '5', (0, 4)); wym(230, -10, 250, -10, '20', (0, 4))
-    wym(-10, 5, -10, 45, '40', (-4, 0), rotation=90); wym(-10, 255, -10, 295, '40', (-4, 0), rotation=90); wym(-10, 45, -10, 255, '210 (osie 250)', (-4, 0), rotation=90)
+    wym(0, -10, 19.5, -10, '19,5', (0, 4)); wym(19.5, -10, 25.5, -10, '6', (0, 4)); wym(224.5, -10, 230.5, -10, '6', (0, 4)); wym(230.5, -10, 250, -10, '19,5', (0, 4))
+    wym(-10, 5, -10, 55, '50', (-4, 0), rotation=90); wym(-10, 260, -10, 310, '50', (-4, 0), rotation=90); wym(-10, 55, -10, 260, '205 (osie 255)', (-4, 0), rotation=90)
     wym(260, 214, 260, 250, '36', (5, 0), rotation=90); wym(260, 250, 260, 286, '36', (5, 0), rotation=90); wym(268, 0, 268, 214, '214', (5, 0), rotation=90)
     wym(113.5, UCHW_Y + 8, 136.5, UCHW_Y + 8, '23', (0, 3.5)); wym(107.5, UCHW_Y - 8, 142.5, UCHW_Y - 8, '35', (0, -3.5)); wym(260, 0, 260, UCHW_Y, f'{UCHW_Y:g}', (5, 0), rotation=90)
-    wym(50, 96, 200, 96, '150', (0, -3.5)); wym(288, 102, 288, 206, '104', (5, 0), rotation=90)
     wym(TALIA, 150, 0, 150, f'{TALIA:g}', (0, 4))
     ax.text(0, H + 14, f'PŁYTA PLECOWA  Al {GR:g} mm, widok od strony sprzętu (plecy operatora pod spodem)', fontsize=10, weight='bold')
     # pas
@@ -616,14 +618,15 @@ def main():
     # i wchodzi otworem O20 (z przelotka) w tylnej sciance profilu ponizej pasa, w profilu w dol do puszki
     ty_, tz_ = t; ny_, nz_ = nrm
     tv, nv = np.array([0, ty_, tz_]), np.array([0, ny_, nz_])
-    c0 = np.array(sr) + 32.5 * tv + 17.3 * nv
-    c1 = c0 + 45 * tv
+    kz = PAS_KIER                        # zlacze: przy giecu do przodu - w strone giecia (w dol-do tylu)
+    c0 = np.array(sr) + kz * 32.5 * tv + 17.3 * nv
+    c1 = c0 + kz * 45 * tv
     zh = c1[2] + 60
     M = np.array([W / 2, RURA_KABEL + 100, zh])
     E_ = np.array([W / 2, RURA_KABEL, GR + RURA + 1])
     bez = lambda p0, k1, k2, p3, n: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3 for u in np.linspace(0, 1, n)]
-    P = [c0] + bez(c1, c1 + KAB_A * tv, E_ + [0, KAB_C, KAB_B], E_, 40)
-    wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - 4 * tv)))
+    P = [c0] + bez(c1, c1 + kz * KAB_A * tv, E_ + [0, KAB_C, KAB_B], E_, 40)
+    wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))
     kabel = wt
     for a_, b_ in zip(P[1:-1], P[2:]):
         kabel += m3.Manifold.hull(m3.Manifold.sphere(3.5, 16).translate(list(a_)) + m3.Manifold.sphere(3.5, 16).translate(list(b_)))
