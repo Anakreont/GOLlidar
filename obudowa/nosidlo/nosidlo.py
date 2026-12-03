@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""Nosidlo plecowe GOLlidar (wersja 1, 3.12.2026): plyta aluminiowa na pasy szelek zamiast skrzynki Yato.
+
+Wynik (w katalogu skryptu):
+  plyta_plecy.dxf        - plyta 250 x 300 mm (Al 3 mm) pod CNC: obrys, szczeliny pasow, otwory montazowe, azur
+  pas_livox.dxf          - rozwiniecie pasa 80 x 4 mm pod Livoxa (otwory + linia giecia)
+  nosidlo_plyty.dxf      - obie blachy na jednym arkuszu
+  puszka.stl, puszka_pokrywa.stl - puszka drukowana na maline, przetwornice, kamere, GPS i czujnik temperatury
+  nosidlo_rysunek.png    - rysunek z wymiarami, nosidlo_3d.png - widok zlozenia
+
+Uklad plyty: X w prawo (patrzac OD TYLU na plecy operatora, czyli na strone ze sprzetem), Y do gory, mm, (0,0) = lewy dolny rog.
+Szczeliny pasow - wg rysunku Piotra (lidar.dxf, 3.12.2026): 5 x 40 mm, 20 mm od bokow, osie na 25 i 275 mm.
+Zaleznosci: numpy, shapely, ezdxf, manifold3d, matplotlib.
+"""
+import math, os, struct, sys
+import numpy as np
+import ezdxf
+from shapely.geometry import Polygon, Point, box as sbox
+from shapely.ops import unary_union
+import manifold3d as m3
+
+TU = os.path.dirname(os.path.abspath(__file__))
+
+# ------------------------------------------------------------------ wymiary
+W, H = 250.0, 300.0            # plyta
+GR = 3.0                       # grubosc plyty (Al 5754 / PA11)
+R_NAR = 26.0                   # promien naroznikow
+TALIA = 30.0                   # glebokosc wciecia bokow
+TALIA_Y = (62.0, 238.0)
+SZCZ = [(20.0, 5.0), (225.0, 5.0), (20.0, 255.0), (225.0, 255.0)]   # lewy dolny rog szczeliny 5 x 40
+SZCZ_W, SZCZ_H, SZCZ_R = 5.0, 40.0, 1.5
+
+# pas Livoxa (kupiony plaskownik 80 x 4): rozwiniecie jak w szablon_wiercenia_livox.py
+PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 4.0, 8.0, 125.0   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
+                                                           # Livox na niej pochylony 35 st do tylu i daleko od glowy (55 st do przodu wchodziloby w kark)
+PAS_PROSTY = 170.0             # odcinek prosty do poczatku giecia (wydluz, jesli plaskownik ma zapas - czujnik wyzej)
+PAS_LUK = math.radians(PAS_KAT) * (PAS_RW + 0.4 * PAS_GR)
+PAS_ZA = 85.0
+PAS_DL = PAS_PROSTY + PAS_LUK + PAS_ZA
+PAS_CZ = PAS_PROSTY + PAS_LUK + 43.0     # srodek czujnika na rozwinieciu
+PAS_M = (12.0, 88.0)           # otwory mocujace pas do plyty (od dolu pasa), rozstaw 48 w poprzek
+PAS_Y0 = 200.0                 # dol pasa na plycie -> otwory na 212 i 288
+PAS_X0 = (W - PAS_W) / 2
+
+# uchwyt baterii Parkside X20V (parkside_holder.stl: 79 x 69,8 x 20, 2 otwory O5,3 co 35 mm wzdluz wsuwania)
+UCHW_Y = 55.0
+UCHW_X = (107.5, 142.5)
+BAT = (115.0, 75.0, 65.0)      # bateria: dlugosc (wsuwanie) x szerokosc x wysokosc nad uchwytem
+
+# puszka (druk): obrys zewnetrzny na plycie
+BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 200.0
+SC, DNO, WEW, POKR = 3.0, 2.5, 28.0, 2.5
+LAPY = [(50.0, 102.0), (200.0, 102.0), (50.0, 206.0), (200.0, 206.0)]   # M4
+
+# otwory montazowe plyty: (x, y, srednica, opis)
+OTW = [(PAS_X0 + PAS_W / 2 + s * 24, PAS_Y0 + y, 5.5, 'pas M5') for y in PAS_M for s in (-1, 1)]
+OTW += [(x, UCHW_Y, 5.5, 'uchwyt baterii M5') for x in UCHW_X]
+OTW += [(x, y, 4.5, 'puszka M4') for x, y in LAPY]
+
+
+# ------------------------------------------------------------------ geometria plyty
+def obrys_plyty():
+    p = sbox(0, 0, W, H).buffer(-R_NAR, join_style=2).buffer(R_NAR, quad_segs=48)
+    c = (TALIA_Y[1] - TALIA_Y[0]) / 2
+    r = (c * c + TALIA * TALIA) / (2 * TALIA)
+    ym = sum(TALIA_Y) / 2
+    for xs in (TALIA - r, W - TALIA + r):
+        p = p.difference(Point(xs, ym).buffer(r, quad_segs=256))
+    p = p.difference(Point(W / 2, -372.2).buffer(385.46, quad_segs=720))        # dolne podciecie jak u Piotra (13 mm)
+    p = p.buffer(-12, quad_segs=48).buffer(12, quad_segs=48)                    # zaokraglenie wypuklych zalaman
+    return p
+
+
+def szczelina(x, y):
+    return sbox(x, y, x + SZCZ_W, y + SZCZ_H).buffer(-SZCZ_R, join_style=2).buffer(SZCZ_R, quad_segs=16)
+
+
+def azur(ob):
+    """Otwory odciazajace: siatka trojkatna, kola O26 i O14 w wolnych miejscach."""
+    zakaz = [szczelina(x, y).buffer(14) for x, y in SZCZ]
+    zakaz += [Point(x, y).buffer(d / 2 + 8) for x, y, d, _ in OTW]
+    zakaz.append(sbox(PAS_X0 - 2, PAS_Y0 - 2, PAS_X0 + PAS_W + 2, H))            # pod pasem pelna blacha
+    zakaz.append(sbox(UCHW_X[0] - 12, UCHW_Y - 14, UCHW_X[1] + 12, UCHW_Y + 14))  # pod srubami uchwytu
+    wolne = ob.buffer(-9).difference(unary_union(zakaz))
+    kola = []
+    for d, skok in ((26.0, 33.0), (14.0, 19.0)):
+        r = d / 2
+        zajete = unary_union([Point(x, y).buffer(rr + 5) for x, y, rr in kola]) if kola else None
+        dop = wolne.buffer(-r)
+        if zajete is not None: dop = dop.difference(zajete.buffer(r))
+        ny = int(H / (skok * math.sqrt(3) / 2)) + 2
+        for j in range(ny):
+            y = 20 + j * skok * math.sqrt(3) / 2
+            for i in range(-1, int(W / skok) + 2):
+                x = W / 2 + (i - int(W / skok) / 2) * skok + (skok / 2 if j % 2 else 0)
+                for xx in ((x, W - x) if abs(x - W / 2) > 1e-6 else (x,)):       # symetria wzgledem osi
+                    if dop.contains(Point(xx, y)) and all(math.hypot(xx - a, y - b) >= r + rr + 5 for a, b, rr in kola):
+                        kola.append((xx, y, r))
+    return kola
+
+
+# ------------------------------------------------------------------ DXF
+def luki(pts, tol=0.004):
+    """Lamana (zamknieta) -> lista (x, y, bulge): dopasowanie lukow, zeby CNC dostalo luki, nie setki odcinkow."""
+    P = np.asarray(pts, float)
+    if np.allclose(P[0], P[-1]): P = P[:-1]
+    n = len(P)
+
+    def okrag(a, b, c):
+        d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+        if abs(d) < 1e-9: return None
+        ux = ((a @ a) * (b[1] - c[1]) + (b @ b) * (c[1] - a[1]) + (c @ c) * (a[1] - b[1])) / d
+        uy = ((a @ a) * (c[0] - b[0]) + (b @ b) * (a[0] - c[0]) + (c @ c) * (b[0] - a[0])) / d
+        return np.array([ux, uy]), math.hypot(a[0] - ux, a[1] - uy)
+
+    # start w wierzcholku ostrym / na poczatku odcinka prostego, zeby luk nie byl rozciety
+    dl = [np.linalg.norm(P[(i + 1) % n] - P[i]) for i in range(n)]
+    s = int(np.argmax(dl)); P = np.roll(P, -s, axis=0)
+    wy, i = [], 0
+    while i < n:
+        j = i + 2; best = None
+        while j <= n and j - i <= n - 1:
+            idx = [k % n for k in range(i, j + 1)]
+            o = okrag(P[idx[0]], P[idx[len(idx) // 2]], P[idx[-1]])
+            if o is None or o[1] > 5000: break
+            c, r = o
+            Q = P[idx]
+            if np.max(np.abs(np.hypot(Q[:, 0] - c[0], Q[:, 1] - c[1]) - r)) > tol: break
+            # srodki odcinkow tez musza lezec przy luku (odroznia luk od wielokata o dlugich bokach)
+            M = (Q[1:] + Q[:-1]) / 2
+            if np.max(np.abs(np.hypot(M[:, 0] - c[0], M[:, 1] - c[1]) - r)) > max(tol * 6, 0.02): break
+            a = np.unwrap(np.arctan2(Q[:, 1] - c[1], Q[:, 0] - c[0]))
+            if not (np.all(np.diff(a) > 0) or np.all(np.diff(a) < 0)): break
+            best = (j, a[-1] - a[0]); j += 1
+        if best and best[0] - i >= 3 and abs(best[1]) < math.pi * 1.2:
+            wy.append((P[i][0], P[i][1], math.tan(best[1] / 4))); i = best[0]
+        else:
+            wy.append((P[i][0], P[i][1], 0.0)); i += 1
+    return wy
+
+
+def dxf_warstwy(doc):
+    for n, k in (('KONTUR', 7), ('SZCZELINY', 1), ('OTWORY', 3), ('AZUR', 5), ('GIECIE', 6), ('OPIS', 8)):
+        doc.layers.add(n, color=k)
+
+
+def dxf_plyta(msp, ob, kola, dx=0.0, dy=0.0, opis=True):
+    msp.add_lwpolyline([(x + dx, y + dy, b) for x, y, b in luki(ob.exterior.coords)], format='xyb', close=True,
+                       dxfattribs={'layer': 'KONTUR'})
+    for x, y in SZCZ:
+        msp.add_lwpolyline([(a + dx, b + dy, c) for a, b, c in luki(szczelina(x, y).exterior.coords)], format='xyb',
+                           close=True, dxfattribs={'layer': 'SZCZELINY'})
+    for x, y, d, t in OTW:
+        msp.add_circle((x + dx, y + dy), d / 2, dxfattribs={'layer': 'OTWORY'})
+        if opis: msp.add_text(f'%%c{d:g}', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((x + dx + d / 2 + 1, y + dy - 1))
+    for x, y, r in kola:
+        msp.add_circle((x + dx, y + dy), r, dxfattribs={'layer': 'AZUR'})
+    if opis:
+        msp.add_text(f'PLYTA PLECY  Al {GR:g} mm  {W:g} x {H:g}  (widok od strony sprzetu)',
+                     dxfattribs={'layer': 'OPIS', 'height': 4}).set_placement((dx, dy - 9))
+        msp.add_text('otwory OTWORY: fazowac 90st od strony plecow pod sruby z lbem stozkowym (M5: do %%c10,4; M4: do %%c8,4)',
+                     dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
+
+
+def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
+    msp.add_lwpolyline([(dx, dy), (dx + PAS_W, dy), (dx + PAS_W, dy + PAS_DL), (dx, dy + PAS_DL)], close=True,
+                       dxfattribs={'layer': 'KONTUR'})
+    cx = dx + PAS_W / 2
+    for y in PAS_M:
+        for s in (-1, 1): msp.add_circle((cx + s * 24, dy + y), 3.25, dxfattribs={'layer': 'OTWORY'})
+    for sy in (-1, 1):
+        for s in (-1, 1): msp.add_circle((cx + s * 18, dy + PAS_CZ + sy * 24), 1.7, dxfattribs={'layer': 'OTWORY'})
+    yg = dy + PAS_PROSTY + PAS_LUK / 2
+    msp.add_line((dx, yg), (dx + PAS_W, yg), dxfattribs={'layer': 'GIECIE'})
+    if opis:
+        msp.add_text(f'PAS LIVOX  Al {PAS_GR:g} mm  {PAS_W:g} x {PAS_DL:.1f}', dxfattribs={'layer': 'OPIS', 'height': 4}).set_placement((dx, dy - 9))
+        msp.add_text(f'giecie {PAS_KAT:g}st DO TYLU (od plecow), R wewn. {PAS_RW:g}, os giecia {PAS_PROSTY + PAS_LUK / 2:.1f} od dolu',
+                     dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
+        msp.add_text('4x %%c6,5 (M5/M6)', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + 12))
+        msp.add_text('4x %%c3,4 (M3) Livox 36 x 48', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + PAS_CZ))
+
+
+def zapisz_dxf(ob, kola):
+    for nazwa, co in (('plyta_plecy.dxf', 'p'), ('pas_livox.dxf', 's'), ('nosidlo_plyty.dxf', 'ps')):
+        doc = ezdxf.new('R2000'); doc.units = ezdxf.units.MM; doc.header['$MEASUREMENT'] = 1
+        dxf_warstwy(doc); msp = doc.modelspace()
+        if 'p' in co: dxf_plyta(msp, ob, kola)
+        if 's' in co: dxf_pas(msp, dx=(W + 30 if 'p' in co else 0))
+        doc.saveas(os.path.join(TU, nazwa))
+
+
+# ------------------------------------------------------------------ bryly
+def kost(x0, y0, z0, x1, y1, z1):
+    return m3.Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0])
+
+
+def walec(x, y, z0, z1, r, n=48):
+    return m3.Manifold.cylinder(z1 - z0, r, r, n).translate([x, y, z0])
+
+
+def walec_os(os_, a, b, c, d0, d1, r, n=40):
+    """Walec wzdluz osi 'x' albo 'y': (a, b) = pozostale wspolrzedne."""
+    w = m3.Manifold.cylinder(d1 - d0, r, r, n)
+    if os_ == 'x': return w.rotate([0, 90, 0]).translate([d0, a, b])
+    return w.rotate([-90, 0, 0]).translate([a, d0, b])
+
+
+def przekroj(poly, h, z0=0.0):
+    pol = [np.asarray(poly.exterior.coords)[:-1]] + [np.asarray(i.coords)[:-1] for i in poly.interiors]
+    cs = m3.CrossSection(pol, m3.FillRule.EvenOdd)
+    return m3.Manifold.extrude(cs, h).translate([0, 0, z0])
+
+
+# elementy w puszce (wspolrzedne plyty)
+RPI = (41.0, 138.0, 85.0, 56.0)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
+RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
+RPI_H = 5.0                                        # slupki pod maline
+PRZ = (143.0, 163.0, 46.0, 32.0)                   # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 53
+PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 26.5, PRZ[1] + PRZ[3] / 2) for s in (-1, 1)]
+KAM = (90.0, 122.0)                                # os obiektywu kamery (pokrywa)
+KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
+KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
+SRUBY_POKR = [(41.5, 114.5), (181.5, 114.5), (208.5, 161.5), (131.5, 193.75)]
+WYL = (205.0, 18.0, 6.1)                           # wylacznik O12 w gornej sciance: x, z, r
+Z0 = GR                                            # puszka stoi na plycie
+
+
+def puszka():
+    zg = Z0 + DNO + WEW                             # gorna krawedz scianek
+    b = kost(BX0, BY0, Z0, BX1, BY1, zg) - kost(BX0 + SC, BY0 + SC, Z0 + DNO, BX1 - SC, BY1 - SC, zg + 1)
+    # lapy do plyty (M4)
+    for x, y in LAPY:
+        y0, y1 = (y - 6, BY0) if y < BY0 else (BY1, y + 6)
+        b += kost(x - 8, y0, Z0, x + 8, y1, Z0 + 5) - walec(x, y, Z0 - 1, Z0 + 6, 2.2)
+    zd = Z0 + DNO
+    # slupki maliny
+    for x, y in RPI_OTW:
+        b += walec(x, y, zd, zd + RPI_H, 3.2) - walec(x, y, zd - 1.5, zd + RPI_H + 1, 1.05)
+    # slupki przetwornicy
+    for x, y in PRZ_OTW:
+        b += walec(x, y, zd, zd + 3, 3.5) - walec(x, y, zd - 1.5, zd + 4, 1.25)
+    # komora czujnika: scianki dzialowe + prowadnice plytki 16 x 3
+    kx0, ky0, kx1, ky1 = KOM
+    b += kost(kx0 - 2, ky0, zd, kx0, ky1 + 2, zg) + kost(kx0 - 2, ky1, zd, kx1, ky1 + 2, zg)
+    b -= kost(kx0 - 3, 121.0, zg - 6, kx0 + 1, 125.0, zg + 1)                       # przepust przewodu czujnika
+    for x0, x1, g0, g1 in ((190.3, 193.3, 191.8, 193.4), (206.7, 209.7, 206.6, 208.2)):
+        b += kost(x0, 117.5, zd, x1, 124.5, zd + 18) - kost(g0, 119.4, zd + 2, g1, 122.6, zd + 19)
+    for y in (114.5, 120.0, 125.5):                                                 # zaluzje w prawej sciance
+        b -= kost(BX1 - SC - 1, y, zd + 4, BX1 + 1, y + 2.6, zd + 22)
+    for x in (192.0, 198.0, 204.0):                                                 # zaluzje w dolnej sciance (nad lapa)
+        b -= kost(x, BY0 - 1, zd + 6, x + 2.6, BY0 + SC + 1, zd + 22)
+    # tacki GPS (ATGM336H 13,5 x 15,7) i anteny ceramicznej (6,5 x 22)
+    for x0, y0, dx, dy in ((158.0, 113.0, 14.1, 16.3), (131.0, 113.0, 22.8, 7.3)):
+        b += kost(x0 - 1.2, y0 - 1.2, zd, x0 + dx + 1.2, y0 + dy + 1.2, zd + 4) - kost(x0, y0, zd, x0 + dx, y0 + dy, zd + 5)
+        b -= kost(x0 + dx / 2 - 3, y0 + dy - 0.5, zd, x0 + dx / 2 + 3, y0 + dy + 2, zd + 5)   # wyjscie przewodow
+    # slupki srub pokrywy (M3 wkret / mufka wtapiana)
+    for x, y in SRUBY_POKR:
+        b += walec(x, y, zd, zg, 3.5) - walec(x, y, zg - 12, zg + 1, 1.3)
+    # szczelina karty SD (lewa scianka)
+    b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
+    # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
+    for y0, y1 in ((143.5, 153.5), (169.0, 176.0)):
+        b -= kost(BX1 - SC - 1, y0, zd + 12, BX1 + 1, y1, zg + 1)
+        b -= walec_os('x', (y0 + y1) / 2, zd + 12, 0, BX1 - SC - 1, BX1 + 1, (y1 - y0) / 2)
+    # wylacznik O12 w gornej sciance
+    b -= walec_os('y', WYL[0], Z0 + WYL[1], 0, BY1 - SC - 1, BY1 + 1, WYL[2])
+    # przewiew: gorna scianka nad malina, dolna pod malina
+    for x in np.arange(52.0, 122.0, 8.0):
+        b -= kost(x, BY1 - SC - 1, zd + 8, x + 3, BY1 + 1, zd + 23)
+    for x in np.arange(56.0, 76.0, 8.0):
+        b -= kost(x, BY0 - 1, zd + 8, x + 3, BY0 + SC + 1, zd + 23)
+    return b
+
+
+def pokrywa():
+    zg = Z0 + DNO + WEW
+    p = kost(BX0, BY0, zg, BX1, BY1, zg + POKR)
+    lz = 0.35                                                                       # luz wpustu
+    wp = kost(BX0 + SC + lz, BY0 + SC + lz, zg - 2.5, BX1 - SC - lz, BY1 - SC - lz, zg) \
+        - kost(BX0 + SC + lz + 1.6, BY0 + SC + lz + 1.6, zg - 3, BX1 - SC - lz - 1.6, BY1 - SC - lz - 1.6, zg + 1)
+    # wpust nie moze kolidowac ze slupkami, scianka komory i przepustami kabli
+    for x, y in SRUBY_POKR: wp -= walec(x, y, zg - 3, zg + 1, 4.3)
+    wp -= kost(KOM[0] - 3, BY0, zg - 3, KOM[0] + 1, KOM[3] + 3, zg + 1)
+    wp -= kost(KOM[0] - 3, KOM[3] - 1, zg - 3, BX1, KOM[3] + 3, zg + 1)
+    wp -= kost(BX1 - SC - 3, 140, zg - 3, BX1, 180, zg + 1)
+    wp -= kost(WYL[0] - 9, BY1 - SC - 4, zg - 3, WYL[0] + 9, BY1, zg + 1)
+    p += wp
+    for x, y in SRUBY_POKR:
+        p -= walec(x, y, zg - 1, zg + POKR + 1, 1.7)
+    # kamera: okno obiektywu O13 + 4 slupki M2 (plytka obrocona zlaczem tasmy do gory)
+    for x, y in KAM_OTW:
+        p += walec(x, y, zg - 9, zg, 2.3) - walec(x, y, zg - 10, zg - 1, 0.8, 24)
+    p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, 6.5)
+    return p
+
+
+def pas_bryla():
+    """Pas wygiety: lezy na plycie (z = GR..GR+PAS_GR), nad plyta odgina sie o PAS_KAT do tylu (+z)."""
+    n = 14
+    r_n = PAS_RW + PAS_GR / 2                       # promien w osi blachy (do rysunku)
+    pts_o, pts_i = [], []                            # przekroj w plaszczyznie (y, z)
+    y0, zs = PAS_Y0, GR
+    yb = PAS_Y0 + PAS_PROSTY
+    def pkt(y, z, ny, nz):
+        pts_i.append((y, z)); pts_o.append((y + ny * PAS_GR, z + nz * PAS_GR))
+    pkt(y0, zs, 0, 1); pkt(yb, zs, 0, 1)
+    cy, cz = yb, zs + PAS_GR + PAS_RW                # srodek luku po stronie +z
+    a_k = math.radians(PAS_KAT)
+    for k in range(1, n + 1):
+        a = a_k * k / n
+        # punkt na powierzchni zewnetrznej luku (promien PAS_RW + PAS_GR) i wewnetrznej (PAS_RW)
+        ny, nz = math.sin(a), -math.cos(a)
+        pts_i.append((cy + ny * (PAS_RW + PAS_GR), cz + nz * (PAS_RW + PAS_GR)))
+        pts_o.append((cy + ny * PAS_RW, cz + nz * PAS_RW))
+    ty, tz = math.cos(a_k), math.sin(a_k)
+    pts_i.append((pts_i[-1][0] + ty * PAS_ZA, pts_i[-1][1] + tz * PAS_ZA))
+    pts_o.append((pts_o[-1][0] + ty * PAS_ZA, pts_o[-1][1] + tz * PAS_ZA))
+    prof = np.array(pts_i + pts_o[::-1])
+    cs = m3.CrossSection([prof], m3.FillRule.EvenOdd)
+    b = m3.Manifold.extrude(cs, PAS_W)               # (y, z) -> (X', Y'), wyciagniecie wzdluz Z'
+    b = b.transform([[0, 0, 1, PAS_X0], [1, 0, 0, 0], [0, 1, 0, 0]])
+    # czujnik stoi na gornej stronie polki (ta strona pasa, ktora nizej przylega do plyty)
+    d = 43.0
+    sy, sz = pts_i[-2][0] + ty * d, pts_i[-2][1] + tz * d
+    return b, (W / 2, sy, sz), (ty, tz), (math.sin(a_k), -math.cos(a_k))
+
+
+def livox_bryla(sr, t, nrm):
+    """Livox 65 x 65 x 60 na polce pasa."""
+    ty, tz = t
+    ny, nz = nrm
+    k = m3.Manifold.cube([65, 65, 36]).translate([-32.5, -32.5, 0]) + m3.Manifold.cylinder(24, 31, 30, 64).translate([0, 0, 36])
+    M = [[1, 0, 0, sr[0]], [0, ty, ny, sr[1]], [0, tz, nz, sr[2]]]
+    return k.transform(M)
+
+
+def stl(man, plik, przesun=None):
+    me = man.to_mesh(); V = np.asarray(me.vert_properties)[:, :3].astype(np.float32); T = np.asarray(me.tri_verts)
+    if przesun is not None: V = V + np.asarray(przesun, np.float32)
+    with open(plik, 'wb') as f:
+        f.write(b'GOLlidar nosidlo'.ljust(80, b' ')); f.write(struct.pack('<I', len(T)))
+        a, b_, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+        n = np.cross(b_ - a, c - a); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        rec = np.zeros(len(T), dtype=[('n', '<f4', 3), ('a', '<f4', 3), ('b', '<f4', 3), ('c', '<f4', 3), ('u', '<u2')])
+        rec['n'], rec['a'], rec['b'], rec['c'] = n, a, b_, c
+        f.write(rec.tobytes())
+    return V, T
+
+
+def siatka(man):
+    me = man.to_mesh(); return np.asarray(me.vert_properties)[:, :3].astype(float), np.asarray(me.tri_verts)
+
+
+def czytaj_stl(plik):
+    d = open(plik, 'rb').read(); n = struct.unpack('<I', d[80:84])[0]
+    a = np.frombuffer(d, dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('u', '<u2')], count=n, offset=84)
+    V = a['v'].reshape(-1, 3).astype(float); return V, np.arange(len(V)).reshape(-1, 3)
+
+
+# ------------------------------------------------------------------ rysunki
+def render(obiekty, plik, az=-58, el=18, px=1500, tlo=(1, 1, 1)):
+    """Prosty rzut rownolegly z buforem glebokosci. obiekty: [(V, T, kolor)]"""
+    a, e = math.radians(az), math.radians(el)
+    # uklad sceny: x w prawo, y do gory, z do widza (tyl plecaka)
+    Ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+    Rx = np.array([[1, 0, 0], [0, math.cos(e), -math.sin(e)], [0, math.sin(e), math.cos(e)]])
+    R = Rx @ Ry
+    wsz = np.vstack([V for V, _, _ in obiekty]) @ R.T
+    mn, mx = wsz.min(0), wsz.max(0)
+    s = (px - 80) / max(mx[0] - mn[0], mx[1] - mn[1])
+    Wp, Hp = int((mx[0] - mn[0]) * s) + 80, int((mx[1] - mn[1]) * s) + 80
+    img = np.ones((Hp, Wp, 3)) * np.array(tlo); zb = np.full((Hp, Wp), -1e9)
+    L = np.array([0.35, 0.55, 0.76]); L /= np.linalg.norm(L)
+    for V, T, kol in obiekty:
+        Q = V @ R.T
+        X = (Q[:, 0] - mn[0]) * s + 40; Y = Hp - ((Q[:, 1] - mn[1]) * s + 40); Z = Q[:, 2]
+        A, B, C = Q[T[:, 0]], Q[T[:, 1]], Q[T[:, 2]]
+        N = np.cross(B - A, C - A); nl = np.linalg.norm(N, axis=1); ok = nl > 1e-9
+        N[ok] /= nl[ok, None]
+        jas = 0.42 + 0.58 * np.abs(N @ L)
+        for t in np.nonzero(ok)[0]:
+            i0, i1, i2 = T[t]
+            x0, x1, x2 = X[i0], X[i1], X[i2]; y0, y1, y2 = Y[i0], Y[i1], Y[i2]
+            xa, xb = int(max(min(x0, x1, x2), 0)), int(min(max(x0, x1, x2) + 1, Wp - 1))
+            ya, yb = int(max(min(y0, y1, y2), 0)), int(min(max(y0, y1, y2) + 1, Hp - 1))
+            if xb < xa or yb < ya: continue
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-12: continue
+            gx, gy = np.meshgrid(np.arange(xa, xb + 1) + 0.5, np.arange(ya, yb + 1) + 0.5)
+            w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / den
+            w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / den
+            w2 = 1 - w0 - w1
+            m = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+            if not m.any(): continue
+            z = w0 * Z[i0] + w1 * Z[i1] + w2 * Z[i2]
+            sub = zb[ya:yb + 1, xa:xb + 1]; m &= z > sub
+            sub[m] = z[m]
+            img[ya:yb + 1, xa:xb + 1][m] = np.array(kol) * jas[t]
+    # obwodki z nieciaglosci glebokosci
+    gz = np.abs(np.diff(zb, axis=0, prepend=zb[:1])) + np.abs(np.diff(zb, axis=1, prepend=zb[:, :1]))
+    img[(gz > 6) & (zb > -1e8)] *= 0.45
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    plt.imsave(plik, np.clip(img, 0, 1))
+    return R, mn, s, Hp
+
+
+def rysunek(ob, kola, plik):
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, Rectangle, Polygon as MPoly
+    fig, ax = plt.subplots(figsize=(13, 9.6), dpi=140); ax.set_aspect('equal'); ax.axis('off')
+    ax.add_patch(MPoly(np.asarray(ob.exterior.coords), closed=True, fc='#dfe5ea', ec='k', lw=1.3))
+    for x, y in SZCZ:
+        ax.add_patch(MPoly(np.asarray(szczelina(x, y).exterior.coords), closed=True, fc='w', ec='crimson', lw=1.1))
+    for x, y, r in kola: ax.add_patch(Circle((x, y), r, fc='w', ec='steelblue', lw=0.7))
+    for x, y, d, t in OTW:
+        ax.add_patch(Circle((x, y), d / 2, fc='w', ec='darkgreen', lw=1.1)); ax.plot([x - 4, x + 4], [y, y], 'k', lw=0.3); ax.plot([x, x], [y - 4, y + 4], 'k', lw=0.3)
+    # obrysy elementow (linie przerywane)
+    st = dict(fill=False, ls='--', lw=0.9)
+    ax.add_patch(Rectangle((PAS_X0, PAS_Y0), PAS_W, PAS_PROSTY, ec='darkorange', **st))
+    ax.text(W / 2, PAS_Y0 + 50, 'pas Livoxa 80 × 4\n4 × M5', ha='center', va='center', fontsize=7, color='darkorange')
+    ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, ec='purple', **st))
+    ax.text(W / 2, (BY0 + BY1) / 2 - 8, 'puszka 180 × 92 × 33 (druk)\nmalina · przetwornica · kamera · GPS · czujnik temp.', ha='center', va='center', fontsize=7, color='purple')
+    hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5
+    ax.add_patch(Rectangle((hx0, UCHW_Y - 34.9), 79, 69.8, ec='saddlebrown', **st))
+    ax.add_patch(Rectangle((hx0 + 79 - BAT[0], UCHW_Y - BAT[1] / 2), BAT[0], BAT[1], ec='gray', fill=False, ls=':', lw=0.9))
+    ax.text(sum(UCHW_X) / 2, UCHW_Y - 22, 'uchwyt + bateria Parkside\n(wsuwana z boku), 2 × M5 co 35', ha='center', va='center', fontsize=7, color='saddlebrown')
+    # wymiary
+    def wym(x0, y0, x1, y1, t, off=(0, 0), **kw):
+        ax.annotate('', (x0, y0), (x1, y1), arrowprops=dict(arrowstyle='<->', lw=0.6, color='k'))
+        ax.text((x0 + x1) / 2 + off[0], (y0 + y1) / 2 + off[1], t, fontsize=7, ha='center', va='center', **kw)
+    wym(0, -22, W, -22, f'{W:g}', (0, 4)); wym(-22, 0, -22, H, f'{H:g}', (-5, 0), rotation=90)
+    wym(0, -10, 20, -10, '20', (0, 4)); wym(20, -10, 25, -10, '5', (0, 4)); wym(225, -10, 230, -10, '5', (0, 4)); wym(230, -10, 250, -10, '20', (0, 4))
+    wym(-10, 5, -10, 45, '40', (-4, 0), rotation=90); wym(-10, 255, -10, 295, '40', (-4, 0), rotation=90); wym(-10, 45, -10, 255, '210 (osie 250)', (-4, 0), rotation=90)
+    wym(101, 306, 149, 306, '48', (0, 4)); wym(260, 212, 260, 288, '76', (5, 0), rotation=90); wym(268, 0, 268, 212, '212', (5, 0), rotation=90)
+    wym(107.5, UCHW_Y + 8, 142.5, UCHW_Y + 8, '35', (0, 3.5)); wym(260, 0, 260, UCHW_Y, f'{UCHW_Y:g}', (5, 0), rotation=90)
+    wym(50, 96, 200, 96, '150', (0, -3.5)); wym(288, 102, 288, 206, '104', (5, 0), rotation=90)
+    wym(TALIA, 150, 0, 150, f'{TALIA:g}', (0, 4))
+    ax.text(0, H + 14, f'PŁYTA PLECOWA  Al {GR:g} mm, widok od strony sprzętu (plecy operatora pod spodem)', fontsize=10, weight='bold')
+    # pas
+    X0 = W + 75
+    ax.add_patch(Rectangle((X0, 0), PAS_W, PAS_DL, fc='#f1e3c8', ec='k', lw=1.3))
+    ax.add_patch(Rectangle((X0, PAS_PROSTY), PAS_W, PAS_LUK, fc='green', alpha=.25, lw=0))
+    ax.plot([X0, X0 + PAS_W], [PAS_PROSTY + PAS_LUK / 2] * 2, 'g--', lw=0.9)
+    for y in PAS_M:
+        for s in (-1, 1): ax.add_patch(Circle((X0 + 40 + s * 24, y), 3.25, fc='w', ec='darkgreen', lw=1.1))
+    for sy in (-1, 1):
+        for s in (-1, 1): ax.add_patch(Circle((X0 + 40 + s * 18, PAS_CZ + sy * 24), 1.7, fc='w', ec='darkgreen', lw=1.1))
+    ax.add_patch(Rectangle((X0 + 7.5, PAS_CZ - 32.5), 65, 65, ec='gray', fill=False, ls='--', lw=0.7))
+    t = dict(fontsize=7, va='center')
+    xr = X0 + PAS_W + 4
+    ax.text(xr, 12, '2 × Ø6,5 · 12 od dołu', **t); ax.text(xr, 88, '2 × Ø6,5 · 88', **t)
+    ax.text(xr, PAS_PROSTY + PAS_LUK / 2, f'gięcie {PAS_KAT:g}° · oś {PAS_PROSTY + PAS_LUK / 2:.1f}', color='g', **t)
+    ax.text(xr, PAS_CZ - 24, f'2 × Ø3,4 · {PAS_CZ - 24:.1f}', **t); ax.text(xr, PAS_CZ + 24, f'2 × Ø3,4 · {PAS_CZ + 24:.1f}', **t)
+    ax.text(xr, PAS_CZ, 'Livox 65 × 65\n(M3: 36 × 48)', color='gray', **t)
+    wym(X0, -10, X0 + PAS_W, -10, f'{PAS_W:g}', (0, 4)); wym(X0 - 10, 0, X0 - 10, PAS_DL, f'{PAS_DL:.1f}', (-5, 0), rotation=90)
+    ax.text(X0 - 14, H + 14, f'PAS LIVOXA  Al {PAS_GR:g} mm (rozwinięcie)', fontsize=10, weight='bold')
+    ax.set_xlim(-40, X0 + PAS_W + 70); ax.set_ylim(-34, H + 24)
+    fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
+
+
+def rysunek_puszki(plik):
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, Rectangle
+    fig, ax = plt.subplots(figsize=(12, 6.6), dpi=140); ax.set_aspect('equal'); ax.axis('off')
+    ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, fc='#e9e3f2', ec='k', lw=1.4))
+    ax.add_patch(Rectangle((BX0 + SC, BY0 + SC), BX1 - BX0 - 2 * SC, BY1 - BY0 - 2 * SC, fc='w', ec='k', lw=0.8))
+    for x, y in LAPY:
+        y0 = y - 6 if y < BY0 else BY1
+        ax.add_patch(Rectangle((x - 8, y0), 16, 12, fc='#e9e3f2', ec='k', lw=0.8)); ax.add_patch(Circle((x, y), 2.2, fc='w', ec='k', lw=0.8))
+    ax.add_patch(Rectangle(RPI[:2], RPI[2], RPI[3], fc='#cfe8cf', ec='darkgreen', lw=1))
+    ax.text(RPI[0] + 36, RPI[1] + 30, 'Raspberry Pi 3B+\nGPIO u góry, karta SD w lewo', ha='center', va='center', fontsize=7.5)
+    ax.add_patch(Rectangle((RPI[0] + 85 - 19, RPI[1] + 2.25), 21, 16, fc='#bbb', ec='k', lw=0.6)); ax.text(RPI[0] + 77, RPI[1] + 10, 'Eth', fontsize=6, ha='center', va='center')
+    for yy in (29, 47): ax.add_patch(Rectangle((RPI[0] + 85 - 15, RPI[1] + yy - 6.5), 17, 13, fc='#ddd', ec='k', lw=0.6))
+    for x, y in RPI_OTW: ax.add_patch(Circle((x, y), 3.2, fc='none', ec='darkgreen', lw=0.8))
+    ax.add_patch(Rectangle(PRZ[:2], PRZ[2], PRZ[3], fc='#f6d9b0', ec='darkorange', lw=1))
+    ax.add_patch(Rectangle((PRZ[0] - 8.5, PRZ[1] + 10), 63, 12, fc='none', ec='darkorange', lw=0.7))
+    ax.text(PRZ[0] + 23, PRZ[1] + 16, 'przetwornica 5 V\nYJ-240505X', ha='center', va='center', fontsize=7)
+    ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.5), 25, 24, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, 6.5, fc='none', ec='crimson', lw=1))
+    ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
+    ax.text(KAM[0] + 15, KAM[1] + 2, 'kamera\n(w pokrywie,\ntaśmą do góry)', fontsize=6.5, color='crimson', va='center')
+    kx0, ky0, kx1, ky1 = KOM
+    ax.add_patch(Rectangle((kx0 - 2, ky0), 2, ky1 + 2 - ky0, fc='#888', ec='none')); ax.add_patch(Rectangle((kx0 - 2, ky1), kx1 - kx0 + 2, 2, fc='#888', ec='none'))
+    ax.add_patch(Rectangle((191.8, 119.4), 16.4, 3.2, fc='#9cc', ec='teal', lw=0.8))
+    ax.text((kx0 + kx1) / 2, ky0 + 16, 'SHT40', fontsize=6.5, ha='center', color='teal')
+    ax.add_patch(Rectangle((158, 113), 14.1, 16.3, fc='#cde', ec='navy', lw=0.8)); ax.text(165, 121, 'GPS', fontsize=6.5, ha='center', va='center', color='navy')
+    ax.add_patch(Rectangle((131, 113), 22.8, 7.3, fc='#cde', ec='navy', lw=0.8)); ax.text(142.4, 124, 'antena', fontsize=6.5, ha='center', color='navy')
+    for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 3.5, fc='#ddd', ec='k', lw=0.7))
+    ax.annotate('Ethernet Livoxa', (BX1, 148.5), (BX1 + 12, 148.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('zasilanie z baterii', (BX1, 172.5), (BX1 + 12, 172.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] + 14, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('przewiew', (86, BY1), (70, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
+    ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(BY0 - 16, BY1 + 28)
+    fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
+
+
+# ------------------------------------------------------------------ main
+def main():
+    ob = obrys_plyty(); kola = azur(ob)
+    zapisz_dxf(ob, kola)
+    pelna = ob
+    for x, y in SZCZ: pelna = pelna.difference(szczelina(x, y))
+    for x, y, d, _ in OTW: pelna = pelna.difference(Point(x, y).buffer(d / 2, quad_segs=12))
+    lekka = pelna
+    for x, y, r in kola: lekka = lekka.difference(Point(x, y).buffer(r, quad_segs=12))
+    g = 2.70e-3
+    pas_g = (PAS_W * PAS_DL) * PAS_GR * g
+    print(f'plyta: pelna {pelna.area * GR * g:.0f} g, azur {lekka.area * GR * g:.0f} g ({len(kola)} otworow, -{100 * (1 - lekka.area / pelna.area):.0f} %), pas {pas_g:.0f} g')
+    pu, po = puszka(), pokrywa()
+    for n, b in (('puszka', pu), ('pokrywa', po)):
+        print(n, 'status', b.status(), 'objetosc %.1f cm3' % (b.volume() / 1000), 'czesci', len(b.decompose()))
+    stl(pu, os.path.join(TU, 'puszka.stl'), (-BX0, -BY0, -Z0))
+    # pokrywa do druku: zewnetrzna strona na stole
+    zg = Z0 + DNO + WEW
+    stl(po.transform([[1, 0, 0, -BX0], [0, -1, 0, BY1], [0, 0, -1, zg + POKR]]), os.path.join(TU, 'puszka_pokrywa.stl'))
+    rysunek(ob, kola, os.path.join(TU, 'nosidlo_rysunek.png'))
+    rysunek_puszki(os.path.join(TU, 'puszka_uklad.png'))
+    # zlozenie
+    plyta = przekroj(lekka, GR)
+    pas, sr, t, nrm = pas_bryla()
+    liv = livox_bryla(sr, t, nrm)
+    ob3 = [(*siatka(plyta), (0.78, 0.80, 0.83)), (*siatka(pas), (0.86, 0.72, 0.45)), (*siatka(liv), (0.22, 0.22, 0.25)),
+           (*siatka(pu), (0.55, 0.45, 0.75)), (*siatka(po), (0.66, 0.57, 0.85))]
+    hst = os.path.join(TU, 'parkside_holder.stl')
+    hx0 = sum(UCHW_X) / 2 - 2.5
+    if os.path.exists(hst):
+        V, T = czytaj_stl(hst)        # uchwyt: X wsuwanie, Y grubosc (0..20), Z szerokosc -> plyta: x, z, y
+        V2 = np.c_[hx0 + V[:, 0], UCHW_Y + V[:, 2], GR + V[:, 1]]
+        ob3.append((V2, T, (0.75, 0.5, 0.3)))
+    bat = kost(hx0 + 50.5 - BAT[0], UCHW_Y - BAT[1] / 2, GR + 20, hx0 + 50.5, UCHW_Y + BAT[1] / 2, GR + 20 + BAT[2])
+    ob3.append((*siatka(bat), (0.2, 0.45, 0.25)))
+    for az, n in ((-52, 'nosidlo_3d.png'), (-90, 'nosidlo_bok.png')):
+        render(ob3, os.path.join(TU, n), az=az, el=(16 if az != -90 else 0), px=1400)
+    top = max(v[:, 1].max() for v, _, _ in ob3[:3])
+    opt = (sr[1] + nrm[0] * 47, sr[2] + nrm[1] * 47)
+    print(f'Livox: srodek podstawy {sr[1] - H:.0f} mm nad gorna krawedzia plyty i {sr[2]:.0f} mm za plyta; srodek optyczny {opt[0] - H:.0f} mm nad plyta, {opt[1]:.0f} mm za plyta; najwyzszy punkt {top - H:.0f} mm; rozwiniecie pasa {PAS_DL:.1f}')
+
+
+if __name__ == '__main__':
+    main()
