@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Eksport planu z L2/Livoxa (plan.json z l2_rzut.py) do gbXML dla ArCADia-TERMOCAD 11.
+
+    python l2_gbxml.py <plan.json> <wynik.xml> [--polnoc 0] [--gr-zewn 0.40] [--strop 0.30] [--temp 20] [--nazwa ...] [--adres ...]
+
+Budowa pliku odtworzona z SP162_TERMOCAD.xml (24.11.2026) - jedynej wersji, ktora TERMOCAD zaimportowal: minimalny plik
+zgodny ze schematem konczyl sie bledem "Object reference not set to an instance of an object". Potrzebne: Location
+z CADModelAzimuth, BuildingStorey z PlanarGeometry, Space z PlanarGeometry + ShellGeometry + SpaceBoundary + CADObjectId
++ Temperature, Surface z RectangularGeometry + PlanarGeometry + CADObjectId, Opening z RectangularGeometry, Construction /
+Layer / Material, WindowType, Zone, DocumentHistory; identyfikatory niepowtarzalne w calym pliku.
+
+Zasady Piotra: powierzchnia pomieszczenia netto (z planu), przegrody w wymiarach zewnetrznych - sciana zewnetrzna do lica
+zewnetrznego, przy scianie wewnetrznej do jej osi; wysokosc sciany = wysokosc kondygnacji. Os Y planu = polnoc po obrocie
+o --polnoc (azymut osi +Y planu, stopnie od polnocy w prawo). Przegrody dostaja kody SZ1, SW1, SP1, PG1, DS1, OZ1, DZ1
+z warstwami "do uzupelnienia" - skaner nie widzi materialu.
+Czego ta wersja NIE robi: skosow dachu (dach jako plaski strop nad najwyzsza kondygnacja), podlog nad przejazdem / wykuszy
+(wypisywane jako uwaga), drzwi wewnetrznych."""
+import argparse, json, math, sys, datetime
+import numpy as np
+from shapely.geometry import Polygon, Point, LineString, box
+from shapely.ops import unary_union
+from shapely.prepared import prep
+
+KROK = 0.20          # probkowanie krawedzi pomieszczenia [m]
+SZUK = 0.80          # jak daleko za sciana szukac sasiedniego pomieszczenia [m]
+MIN_ODC = 0.40       # najkrotszy osobny odcinek sciany [m]
+
+
+def wczytaj(plik):
+    j = json.load(open(plik, encoding='utf-8'))
+    kond = sorted(j['kondygnacje'], key=lambda k: k['podl'])
+    return j, kond
+
+
+def wielokat(obrys):
+    p = Polygon(obrys)
+    if not p.is_valid:
+        p = p.buffer(0)
+    if p.geom_type == 'MultiPolygon':
+        p = max(p.geoms, key=lambda g: g.area)
+    p = p.simplify(0.02)
+    if p.exterior.is_ccw is False:
+        p = Polygon(list(p.exterior.coords)[::-1])
+    return p
+
+
+def krawedzie(p, kat=3.0):
+    """Krawedzie obrysu (CCW) po sklejeniu prawie wspolliniowych: [(a, b)]."""
+    c = np.asarray(p.exterior.coords)[:-1]
+    n = len(c); zost = []
+    for i in range(n):
+        a, b, d = c[i - 1], c[i], c[(i + 1) % n]
+        u, v = b - a, d - b
+        lu, lv = np.hypot(*u), np.hypot(*v)
+        if lu < 1e-6 or lv < 1e-6:
+            continue
+        if abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u @ v))) > kat:
+            zost.append(b)
+    if len(zost) < 3:
+        zost = list(c)
+    return [(np.asarray(zost[i]), np.asarray(zost[(i + 1) % len(zost)])) for i in range(len(zost))]
+
+
+def sasiedzi_krawedzi(a, b, ja, pokoje, prepy):
+    """Podzial krawedzi a->b na odcinki wg tego, co jest za sciana: [(t0, t1, nr_sasiada albo None, szczelina)]."""
+    L = float(np.hypot(*(b - a)))
+    if L < 0.05:
+        return []
+    t = (b - a) / L; n = np.array([t[1], -t[0]])           # normalna na zewnatrz (obrys CCW)
+    m = max(1, int(round(L / KROK))); probki = []
+    for i in range(m):
+        s = (i + 0.5) / m; q = a + (b - a) * s; kto, ile = None, None
+        for d in np.arange(0.08, SZUK + 1e-9, 0.04):
+            pt = Point(*(q + n * d))
+            for k, pr in prepy.items():
+                if k != ja and pr.contains(pt):
+                    kto, ile = k, float(d); break
+            if kto is not None:
+                break
+        probki.append((kto, ile))
+    odc = []; i0 = 0
+    for i in range(1, m + 1):
+        if i == m or probki[i][0] != probki[i0][0]:
+            sz = [x[1] for x in probki[i0:i] if x[1] is not None]
+            odc.append([i0 / m, i / m, probki[i0][0], float(np.median(sz)) if sz else None]); i0 = i
+    k = 0
+    while len(odc) > 1 and k < len(odc):                    # krotkie odcinki dolaczamy do dluzszego sasiada
+        if (odc[k][1] - odc[k][0]) * L < MIN_ODC:
+            j_ = k - 1 if k > 0 and (k == len(odc) - 1 or odc[k - 1][1] - odc[k - 1][0] >= odc[k + 1][1] - odc[k + 1][0]) else k + 1
+            lo, hi = min(k, j_), max(k, j_)
+            odc[lo] = [odc[lo][0], odc[hi][1], odc[j_][2], odc[j_][3]]; del odc[hi]; k = 0
+        else:
+            k += 1
+    sc = []                                                 # sklejenie sasiednich odcinkow o tym samym sasiedzie
+    for o in odc:
+        if sc and sc[-1][2] == o[2]:
+            sc[-1][1] = o[1]
+            if o[3] is not None: sc[-1][3] = o[3] if sc[-1][3] is None else (sc[-1][3] + o[3]) / 2
+        else:
+            sc.append(list(o))
+    return [tuple(o) for o in sc]
+
+
+def przeciecie(p1, t1, p2, t2):
+    den = t1[0] * t2[1] - t1[1] * t2[0]
+    if abs(den) < 0.15:
+        return None
+    s = ((p2[0] - p1[0]) * t2[1] - (p2[1] - p1[1]) * t2[0]) / den
+    return p1 + t1 * s
+
+
+def brutto(kraw, odsun):
+    """Obrys w wymiarach zewnetrznych: kazda krawedz odsunieta na zewnatrz o odsun[i]; narozniki = przeciecia prostych."""
+    n = len(kraw); linie = []
+    for (a, b), o in zip(kraw, odsun):
+        t = (b - a) / np.hypot(*(b - a)); nn = np.array([t[1], -t[0]])
+        linie.append((a + nn * o, b + nn * o, t))
+    nar = []
+    for i in range(n):
+        a0, b0, t0 = linie[i - 1]; a1, b1, t1 = linie[i]
+        x = przeciecie(a0, t0, a1, t1)
+        if x is None or np.hypot(*(x - b0)) > 1.5:
+            x = (b0 + a1) / 2
+        nar.append(x)
+    return [(nar[i], nar[(i + 1) % n]) for i in range(n)]
+
+
+class Dok:
+    """Skladanie tekstu XML (bez bibliotek) - znaczniki i kolejnosc jak w SP162_TERMOCAD.xml."""
+    def __init__(self): self.w = []
+    def __call__(self, s): self.w.append(s)
+    def tekst(self): return '\n'.join(self.w) + '\n'
+
+
+def esc(s):
+    return str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def pt(x, y, z):
+    return f'<CartesianPoint><Coordinate>{x:.4f}</Coordinate><Coordinate>{y:.4f}</Coordinate><Coordinate>{z:.4f}</Coordinate></CartesianPoint>'
+
+
+def petla(pkt):
+    return '<PolyLoop>' + ''.join(pt(*p) for p in pkt) + '</PolyLoop>'
+
+
+PRZEGRODY = {   # kod: (nazwa, U, [(material, grubosc m, lambda, gestosc, cp)]) - wartosci zastepcze, DO UZUPELNIENIA w TERMOCAD
+    'SZ1': ('SZ1 – Ściana zewnętrzna – DO UZUPEŁNIENIA (warstwy zastępcze)', [('Mur – do uzupełnienia', 0.40, 0.77, 1800, 880)]),
+    'SW1': ('SW1 – Ściana wewnętrzna – DO UZUPEŁNIENIA', [('Mur – do uzupełnienia', 0.12, 0.77, 1800, 880)]),
+    'SP1': ('SP1 – Strop międzykondygnacyjny – DO UZUPEŁNIENIA', [('Strop – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
+    'PG1': ('PG1 – Podłoga na gruncie – DO UZUPEŁNIENIA', [('Podłoga – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
+    'DS1': ('DS1 – Dach / stropodach – DO UZUPEŁNIENIA', [('Dach – do uzupełnienia', 0.30, 0.50, 1200, 840)]),
+    'DZ1': ('DZ1 – Drzwi zewnętrzne – DO UZUPEŁNIENIA', [('Drzwi – do uzupełnienia', 0.05, 0.10, 500, 1600)]),
+}
+OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DZ1': (0.13, 0.04)}
+
+
+def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print):
+    j, kond = wczytaj(plik)
+    # ---------------------------------------------------------------- pomieszczenia i poziomy
+    K = []
+    for ki, k in enumerate(kond):
+        pok = []
+        for p in k.get('pomieszczenia') or []:
+            if not p.get('obrys') or len(p['obrys']) < 3:
+                continue
+            w = wielokat(p['obrys'])
+            if w.is_empty or w.area < 1.0:
+                continue
+            pok.append({'nr': p.get('nr'), 'nazwa': p.get('nazwa') or '', 'w': w, 'pow': float(p.get('pow_m2') or w.area),
+                        'wys': float(p.get('wys_m') or k['wys'])})
+        z0 = float(k['podl'])
+        K.append({'k': k, 'pok': pok, 'z0': z0, 'nazwa': k.get('nazwa') or f"Kondygnacja {ki}", 'ki': ki})
+    K = [x for x in K if x['pok']]
+    if not K:
+        raise SystemExit('plan.json nie ma pomieszczen z obrysem - najpierw popraw pomieszczenia w planie')
+    for i, x in enumerate(K):
+        if i + 1 < len(K) and 2.2 < K[i + 1]['z0'] - x['z0'] < 6.0:
+            x['H'] = K[i + 1]['z0'] - x['z0']
+        else:
+            x['H'] = float(x['k']['wys']) + strop
+    lsp = 0; lsu = 0
+    for x in K:
+        for p in x['pok']:
+            lsp += 1; p['id'] = f'sp{lsp:03d}'; p['etyk'] = f"{x['ki']}/{p['nr']}" + (f" {p['nazwa']}" if p['nazwa'] else '')
+    # ---------------------------------------------------------------- sciany
+    pow_ = []      # powierzchnie: slowniki
+    uwagi = []
+    def azymut(n):
+        return (math.degrees(math.atan2(n[0], n[1])) + polnoc) % 360.0
+    for x in K:
+        pok = x['pok']; prepy = {i: prep(p['w']) for i, p in enumerate(pok)}
+        z0, H = x['z0'], x['H']
+        for i, p in enumerate(pok):
+            kr = krawedzie(p['w']); podz = [sasiedzi_krawedzi(a, b, i, pok, prepy) for a, b in kr]
+            ods = []
+            for (a, b), pz in zip(kr, podz):
+                L = np.hypot(*(b - a)); naj = max(pz, key=lambda o: o[1] - o[0]) if pz else None
+                ods.append(gr_zewn if (naj is None or naj[2] is None) else max(0.03, (naj[3] or 0.2) / 2))
+            br = brutto(kr, ods)
+            p['kr'], p['br'] = kr, br
+            g = Polygon([q[0] for q in br])
+            if not g.is_valid: g = g.buffer(0)
+            if g.is_empty or g.geom_type != 'Polygon' or g.area < p['w'].area:
+                g = p['w'].buffer(0.05)
+                if g.geom_type != 'Polygon': g = p['w']
+            p['g'] = g
+            for (a, b), (ga, gb), pz in zip(kr, br, podz):
+                t = (b - a) / np.hypot(*(b - a)); n = np.array([t[1], -t[0]])
+                for (t0, t1, kto, szcz) in pz:
+                    q0 = ga + (gb - ga) * t0; q1 = ga + (gb - ga) * t1
+                    W = float(np.hypot(*(q1 - q0)))
+                    if W < 0.10:
+                        continue
+                    if kto is not None and kto < i:
+                        continue                     # sciane miedzy pomieszczeniami wypisuje pomieszczenie o nizszym numerze
+                    pow_.append({'typ': 'ExteriorWall' if kto is None else 'InteriorWall', 'kod': 'SZ1' if kto is None else 'SW1',
+                                 'sp': [p['id']] + ([pok[kto]['id']] if kto is not None else []),
+                                 'etyk': p['etyk'].split(' ')[0] + ('' if kto is None else ' / ' + pok[kto]['etyk'].split(' ')[0]),
+                                 'az': azymut(n), 'tilt': 90.0, 'p0': (q0[0], q0[1], z0), 'W': W, 'H': H,
+                                 'petla': [(q0[0], q0[1], z0), (q1[0], q1[1], z0), (q1[0], q1[1], z0 + H), (q0[0], q0[1], z0 + H)],
+                                 'q0': q0, 'q1': q1, 'n': n, 'wew0': a + (b - a) * t0, 'wew1': a + (b - a) * t1, 'kond': x, 'otw': []})
+    # ---------------------------------------------------------------- okna i drzwi zewnetrzne
+    lop = 0; pominiete = 0
+    for x in K:
+        sc = [s for s in pow_ if s['typ'] == 'ExteriorWall' and s['kond'] is x]
+        for o in x['k'].get('otwory') or []:
+            m = np.array([(o['x0'] + o['x1']) / 2, (o['y0'] + o['y1']) / 2]); kier = np.array([o['x1'] - o['x0'], o['y1'] - o['y0']])
+            lk = np.hypot(*kier)
+            if lk < 1e-6: continue
+            kier = kier / lk; naj, dn = None, 0.75
+            for s in sc:
+                t = (s['wew1'] - s['wew0']); Ls = np.hypot(*t); t = t / Ls
+                if abs(t @ kier) < 0.9: continue
+                u = (m - s['wew0']) @ t; d = abs((m - s['wew0']) @ s['n'])
+                if -0.2 < u < Ls + 0.2 and d < dn:
+                    naj, dn = s, d
+            if naj is None:
+                pominiete += (o['typ'] == 'okno'); continue          # drzwi wewnetrzne i otwory poza scianami zewnetrznymi
+            s = naj; t = (s['q1'] - s['q0']) / s['W']
+            szer = min(float(o['szer']), s['W'] - 0.10); par = float(o.get('parapet') or 0.0) if o['typ'] == 'okno' else 0.0
+            wys = min(float(o['wys']), s['H'] - par - 0.05)
+            if szer < 0.3 or wys < 0.3: continue
+            u0 = float(np.clip((m - s['q0']) @ t - szer / 2, 0.05, s['W'] - szer - 0.05))
+            if any(u0 < u1 + sz1 and u1 < u0 + szer for (u1, sz1) in [(q['u'], q['szer']) for q in s['otw']]):
+                continue
+            lop += 1
+            s['otw'].append({'id': f'op{lop:04d}', 'typ': o['typ'], 'u': u0, 'par': par, 'szer': szer, 'wys': wys,
+                             'nazwa': ('O' if o['typ'] == 'okno' else 'Dz') + f"{x['ki']}.{lop}"})
+    # ---------------------------------------------------------------- podlogi, stropy, dach
+    def plaska(typ, kod, sp, etyk, wielok, z, tilt):
+        czesci = [wielok] if wielok.geom_type == 'Polygon' else [g for g in getattr(wielok, 'geoms', []) if g.geom_type == 'Polygon']
+        for g in czesci:
+            if g.area < 0.5: continue
+            g = g.simplify(0.02); c = list(g.exterior.coords)[:-1]
+            if Polygon(c).exterior.is_ccw != (tilt < 90): c = c[::-1]       # dach / strop: normalna w gore; podloga na gruncie: w dol
+            x0, y0, x1, y1 = g.bounds
+            pow_.append({'typ': typ, 'kod': kod, 'sp': sp, 'etyk': etyk, 'az': 0.0, 'tilt': tilt, 'p0': (x0, y0, z), 'W': x1 - x0, 'H': y1 - y0,
+                         'petla': [(a, b, z) for a, b in c], 'otw': [], 'pole': g.area})
+    for i, x in enumerate(K):
+        for p in x['pok']:
+            if i == 0:
+                plaska('SlabOnGrade', 'PG1', [p['id']], p['etyk'].split(' ')[0], p['g'], x['z0'], 180.0)
+            else:
+                dol = K[i - 1]; reszta = p['g']
+                for d in dol['pok']:
+                    w = p['g'].intersection(d['g'])
+                    if not w.is_empty and w.area >= 0.5:
+                        plaska('InteriorFloor', 'SP1', [d['id'], p['id']], d['etyk'].split(' ')[0] + ' / ' + p['etyk'].split(' ')[0], w, x['z0'], 0.0)
+                    reszta = reszta.difference(d['g'])
+                if reszta.area > 1.0:
+                    uwagi.append(f"{p['etyk']}: {reszta.area:.1f} m² podłogi nie leży nad żadnym pomieszczeniem niższej kondygnacji – nie wpisane, sprawdzić")
+            if i == len(K) - 1:
+                plaska('Roof', 'DS1', [p['id']], p['etyk'].split(' ')[0], p['g'], x['z0'] + x['H'], 0.0)
+            else:
+                gora = unary_union([g_['g'] for g_ in K[i + 1]['pok']]); odkryte = p['g'].difference(gora.buffer(0.05))
+                if odkryte.area > 1.0:
+                    plaska('Roof', 'DS1', [p['id']], p['etyk'].split(' ')[0], odkryte, x['z0'] + x['H'], 0.0)
+    for s in pow_:
+        lsu += 1; s['id'] = f'su{lsu:05d}'
+    # ---------------------------------------------------------------- XML
+    D = Dok()
+    D('<?xml version="1.0" encoding="UTF-8"?>')
+    D('<gbXML xmlns="http://www.gbxml.org/schema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true" version="0.37">')
+    D(' <Campus id="aim0001">')
+    D(f'  <Location><ZipcodeOrPostalCode>00-000</ZipcodeOrPostalCode><Longitude>19.9600</Longitude><Latitude>50.0600</Latitude><Elevation>200.0</Elevation><CADModelAzimuth>0</CADModelAzimuth><Name>{esc(miasto or "Polska")}</Name></Location>')
+    D('  <Building id="aim0002" buildingType="Unknown">')
+    D(f'   <StreetAddress>{esc(adres or nazwa)}</StreetAddress>')
+    D(f"   <Area>{sum(p['pow'] for x in K for p in x['pok']):.2f}</Area>")
+    for i, x in enumerate(K):
+        x0, y0, x1, y1 = unary_union([p['g'] for p in x['pok']]).bounds; z = x['z0']
+        D(f"   <BuildingStorey id=\"st{i}\"><Name>{esc(x['nazwa'])}</Name><Level>{z:.2f}</Level>")
+        D('    <PlanarGeometry>' + petla([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]) + '</PlanarGeometry>')
+        D('   </BuildingStorey>')
+    for i, x in enumerate(K):
+        z0, z1 = x['z0'], x['z0'] + x['H']
+        for p in x['pok']:
+            c = list(p['w'].exterior.coords)[:-1]
+            D(f"   <Space id=\"{p['id']}\" conditionType=\"Heated\" zoneIdRef=\"zone1\" buildingStoreyIdRef=\"st{i}\">")
+            D(f"    <Name>{esc(p['etyk'])}</Name>")
+            D(f"    <Description>{esc(p['nazwa'] or p['etyk'])}</Description>")
+            D(f"    <Area>{p['pow']:.2f}</Area>")
+            D(f'    <Temperature unit="C">{temp:.1f}</Temperature>')
+            D(f"    <Volume>{p['pow'] * p['wys']:.2f}</Volume>")
+            D('    <PlanarGeometry>' + petla([(a, b, z0) for a, b in c]) + '</PlanarGeometry>')
+            sh = [petla([(a, b, z0) for a, b in c[::-1]]), petla([(a, b, z1) for a, b in c])]
+            for k_ in range(len(c)):
+                a, b = c[k_], c[(k_ + 1) % len(c)]
+                sh.append(petla([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)]))
+            D(f"    <ShellGeometry id=\"sh_{p['id']}\" unit=\"Meters\"><ClosedShell>" + ''.join(sh) + '</ClosedShell></ShellGeometry>')
+            for s in pow_:
+                if p['id'] in s['sp']:
+                    D(f"    <SpaceBoundary isSecondLevelBoundary=\"false\" surfaceIdRef=\"{s['id']}\"><PlanarGeometry>" + petla(s['petla']) + '</PlanarGeometry></SpaceBoundary>')
+            D(f"    <CADObjectId>Room: {esc(p['etyk'].split(' ')[0])} [{p['id'][2:]}]</CADObjectId>")
+            D('   </Space>')
+    D('  </Building>')
+    for s in pow_:
+        D(f"  <Surface id=\"{s['id']}\" surfaceType=\"{s['typ']}\" constructionIdRef=\"{s['kod']}\" exposedToSun=\"{'true' if s['typ'] in ('ExteriorWall', 'Roof') else 'false'}\">")
+        D(f"   <Name>{s['kod']} {esc(s['etyk'])}</Name>")
+        for a in s['sp']: D(f'   <AdjacentSpaceId spaceIdRef="{a}" />')
+        D(f"   <RectangularGeometry><Azimuth>{s['az']:.2f}</Azimuth>{pt(*s['p0'])}<Tilt>{s['tilt']:.2f}</Tilt><Width>{s['W']:.4f}</Width><Height>{s['H']:.4f}</Height></RectangularGeometry>")
+        D('   <PlanarGeometry>' + petla(s['petla']) + '</PlanarGeometry>')
+        for o in s['otw']:
+            t = (s['q1'] - s['q0']) / s['W']; a = s['q0'] + t * o['u']; b = a + t * o['szer']; zz = s['p0'][2] + o['par']
+            okno = o['typ'] == 'okno'
+            D(f"   <Opening id=\"{o['id']}\" openingType=\"{'OperableWindow' if okno else 'NonSlidingDoor'}\" " + ('windowTypeIdRef="OZ1"' if okno else 'constructionIdRef="DZ1"') + '>')
+            D(f"    <RectangularGeometry><CartesianPoint><Coordinate>{o['u']:.4f}</Coordinate><Coordinate>{o['par']:.4f}</Coordinate></CartesianPoint><Width>{o['szer']:.4f}</Width><Height>{o['wys']:.4f}</Height></RectangularGeometry>")
+            D('    <PlanarGeometry>' + petla([(a[0], a[1], zz), (b[0], b[1], zz), (b[0], b[1], zz + o['wys']), (a[0], a[1], zz + o['wys'])]) + '</PlanarGeometry>')
+            D(f"    <Name>{o['nazwa']}</Name>")
+            D(f"    <CADObjectId>{'Window' if okno else 'Door'}: {o['nazwa']} [{o['id']}]</CADObjectId>")
+            D('   </Opening>')
+        D(f"   <CADObjectId>{s['kod']}: {s['kod']} {esc(s['etyk'])} [{s['id'][2:]}]</CADObjectId>")
+        D('  </Surface>')
+    D(' </Campus>')
+    for kod, (naz, war) in PRZEGRODY.items():
+        rsi, rse = OPOR[kod]; R = rsi + rse + sum(g / l for _, g, l, _, _ in war)
+        D(f' <Construction id="{kod}"><U-value unit="WPerSquareMeterK">{1 / R:.3f}</U-value><Absorptance unit="Fraction" type="ExtIR">0.9</Absorptance><Absorptance unit="Fraction" type="ExtSolar">0.7</Absorptance><Roughness value="MediumRough" /><LayerId layerIdRef="L_{kod}" /><Name>{esc(naz)}</Name><Description>{esc(naz)} – wartości zastępcze z eksportu skanera</Description></Construction>')
+    for kod, (naz, war) in PRZEGRODY.items():
+        D(f' <Layer id="L_{kod}">' + ''.join(f'<MaterialId materialIdRef="M_{kod}_{i}" />' for i in range(len(war))) + '</Layer>')
+    for kod, (naz, war) in PRZEGRODY.items():
+        for i, (mn, g, l, ro, cp) in enumerate(war):
+            D(f' <Material id="M_{kod}_{i}"><Name>{esc(mn)}</Name><R-value unit="SquareMeterKPerW">{g / l:.3f}</R-value><Thickness unit="Meters">{g:.4f}</Thickness><Conductivity unit="WPerMeterK">{l:.3f}</Conductivity><Density unit="KgPerCubicM">{ro}</Density><SpecificHeat unit="JPerKgK">{cp}</SpecificHeat></Material>')
+    D(' <WindowType id="OZ1"><Name>OZ1 – okno – DO UZUPEŁNIENIA</Name><Description>Wartości zastępcze: Uw=1,30 W/m2K, g=0,67 – uzupełnić wg oględzin</Description><U-value unit="WPerSquareMeterK">1.300</U-value><SolarHeatGainCoeff unit="Fraction">0.67</SolarHeatGainCoeff><Transmittance unit="Fraction" type="Visible">0.78</Transmittance><Glaze id="G_OZ1"><Name>Szyba zespolona 4/16/4</Name><Thickness unit="Meters">0.024</Thickness><Conductivity unit="WPerMeterK">1.0</Conductivity></Glaze></WindowType>')
+    D(f' <Zone id="zone1"><Name>Strefa ogrzewana</Name><DesignHeatT unit="C">{temp:.0f}</DesignHeatT><DesignCoolT unit="C">24</DesignCoolT></Zone>')
+    D(f' <DocumentHistory><CreatedBy programId="prog1" date="{datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}" personId="p1" /><ProgramInfo id="prog1"><CompanyName>GOLTECH</CompanyName><ProductName>GOLlidar - gbXML z chmury punktow</ProductName><Version>1</Version><Platform>Python</Platform></ProgramInfo><PersonInfo id="p1"><FirstName>Piotr</FirstName><LastName>Gola</LastName></PersonInfo></DocumentHistory>')
+    D('</gbXML>')
+    open(wynik, 'w', encoding='utf-8').write(D.tekst())
+    # ---------------------------------------------------------------- podsumowanie
+    def pole(s): return s.get('pole', s['W'] * s['H'])
+    pods = {}
+    for s in pow_:
+        e = pods.setdefault(s['typ'], [0, 0.0]); e[0] += 1; e[1] += pole(s)
+    okna = [o for s in pow_ for o in s['otw'] if o['typ'] == 'okno']; drzwi = [o for s in pow_ for o in s['otw'] if o['typ'] == 'drzwi']
+    wg = {}
+    for s in pow_:
+        for o in s['otw']:
+            if o['typ'] == 'okno':
+                kier = 'N E S W'.split()[int(((s['az'] + 45) % 360) // 90)]; wg[kier] = wg.get(kier, 0) + 1
+    log(f"gbXML: {wynik}")
+    for x in K:
+        log(f"  {x['nazwa']} (poziom {x['z0']:+.2f}, wysokosc kondygnacji {x['H']:.2f}): {len(x['pok'])} pomieszczen, {sum(p['pow'] for p in x['pok']):.2f} m2 netto, {sum(p['pow'] * p['wys'] for p in x['pok']):.2f} m3")
+    nazwy = {'ExteriorWall': 'sciany zewnetrzne', 'InteriorWall': 'sciany wewnetrzne', 'SlabOnGrade': 'podloga na gruncie', 'InteriorFloor': 'stropy', 'Roof': 'dach'}
+    for t, (n, a) in pods.items():
+        log(f"  {nazwy.get(t, t)}: {n} szt., {a:.1f} m2")
+    log(f"  okna: {len(okna)} ({sum(o['szer'] * o['wys'] for o in okna):.1f} m2) wg stron: {wg}; drzwi zewnetrzne: {len(drzwi)}; okna z planu nieprzypisane do sciany zewnetrznej: {pominiete}")
+    for u in uwagi: log('  UWAGA: ' + u)
+    return {'powierzchnie': pods, 'okna': len(okna), 'drzwi': len(drzwi), 'uwagi': uwagi}
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description='plan.json -> gbXML dla ArCADia-TERMOCAD')
+    ap.add_argument('plan'); ap.add_argument('wynik')
+    ap.add_argument('--polnoc', type=float, default=0.0, help='azymut osi +Y planu [st. od polnocy w prawo]')
+    ap.add_argument('--gr-zewn', type=float, default=0.40, help='grubosc scian zewnetrznych [m] (skaner jej nie widzi)')
+    ap.add_argument('--strop', type=float, default=0.30, help='grubosc stropu, gdy nie wynika z poziomow kondygnacji [m]')
+    ap.add_argument('--temp', type=float, default=20.0); ap.add_argument('--nazwa', default='Budynek'); ap.add_argument('--adres', default=''); ap.add_argument('--miasto', default='')
+    a = ap.parse_args()
+    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto)

@@ -25,6 +25,7 @@ fi
   ros-noetic-nav-msgs ros-noetic-geometry-msgs ros-noetic-sensor-msgs ros-noetic-rospy ros-noetic-std-msgs \
   ros-noetic-pcl-ros ros-noetic-tf eigen
 "$MM" run -p "$CEL" pip install -q rosbags   # l2_bag.py: zapis rosbag z surowego l2.bin bez rospy
+"$MM" run -p "$CEL" pip install -q shapely   # l2_gbxml.py: eksport do TERMOCAD
 rm -rf "$WS/build" "$WS/devel"      # po nieudanej probie
 mkdir -p "$WS/src"
 if [ ! -d "$WS/src/point_lio_unilidar" ]; then
