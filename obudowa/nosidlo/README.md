@@ -27,7 +27,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
   - 4 × Ø4 na opaski kabla (dolna część, obok osi).
   - Grawer: napis „GOLlidar” 11 mm, wzdłuż masztu, lewa dolna część (widoczna od tyłu, poniżej pasa). Strona z grawerem = strona tylna (od pasa).
   - Góra masztu 10 mm pod gięciem pasa przy jego najniższym położeniu.
-- **Pas Livoxa (CNC, Al 3 mm AW-5754), rozwinięcie 30/80 × 308,8, gięcie o 55° DO PRZODU (półka nad maszt, wznosi się 35° do przodu, Livox pochylony 35° do tyłu), oś gięcia 219,4 mm od wąskiego końca, R wewn. ok. 8.** Wąska część 30 mm z 14 otworami Ø5,5 co 10 mm (8…138) – regulacja −50…+40 mm (pas przykręcony przez 2 otwory oddalone o 40 mm). Livox 4 × Ø3,4 na 242,8 i 290,8.
+- **Pas Livoxa (CNC, Al 3 mm AW-5754), rozwinięcie 30/65 × 299,3 (półka 65 mm – równo z bokami Livoxa, koniec półki równo z czujnikiem, narożniki R5), gięcie o 55° DO PRZODU (półka nad maszt, wznosi się 35° do przodu, Livox pochylony 35° do tyłu), oś gięcia 219,4 mm od wąskiego końca, R wewn. ok. 8.** Wąska część 30 mm z 14 otworami Ø5,5 co 10 mm (8…138) – regulacja −50…+40 mm (pas przykręcony przez 2 otwory oddalone o 40 mm). Livox 4 × Ø3,4 na 242,8 i 290,8.
 - Odstęp od głowy w modelu (głowa jako elipsoida): pas ok. 4 cm, czujnik ok. 8 cm.
 - **Kabel**: złącze Livoxa w stronę gięcia; kabel łukiem (promień min. 60 mm) w dół po tylnej stronie masztu obok pasa, na dole na opaskach, do wycięcia w górnej ściance puszki. Odstaje za masztem maks. ok. 6–7 cm, poza polem widzenia.
 

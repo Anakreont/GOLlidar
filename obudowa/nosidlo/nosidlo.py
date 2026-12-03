@@ -32,11 +32,11 @@ SZCZ_W, SZCZ_H, SZCZ_R = 6.0, 50.0, 1.5
 
 # pas Livoxa (kupiony plaskownik 80 x 4): rozwiniecie jak w szablon_wiercenia_livox.py
 PAS_KIER = -1                  # -1: giecie DO PRZODU o 55 st (polka nad maszt, wznosi sie 35 st do przodu); +1: do tylu o 125 st
-PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 3.0, 8.0, (55.0 if PAS_KIER < 0 else 125.0)   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
+PAS_W, PAS_GR, PAS_RW, PAS_KAT = 65.0, 3.0, 8.0, (55.0 if PAS_KIER < 0 else 125.0)   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
                                                            # Livox na niej pochylony 35 st do tylu i daleko od glowy (55 st do przodu wchodziloby w kark)
 PAS_PROSTY = 215.0             # odcinek prosty do poczatku giecia (waska czesc 150 z otworami regulacji + poszerzenie 55 + 10)
 PAS_LUK = math.radians(PAS_KAT) * (PAS_RW + 0.4 * PAS_GR)
-PAS_ZA = 85.0
+PAS_ZA = 75.5                  # polka konczy sie rowno z czujnikiem (srodek 43 od giecia + 32,5)
 PAS_DL = PAS_PROSTY + PAS_LUK + PAS_ZA
 PAS_CZ = PAS_PROSTY + PAS_LUK + 43.0     # srodek czujnika na rozwinieciu
 PAS_M = tuple(8.0 + 10.0 * k for k in range(14))   # rzad otworow regulacji wysokosci (co 10 mm) w osi pasa
@@ -221,7 +221,8 @@ def pas_obrys():
         y = y1 + L / 2 + L / 2 * k / 40; bok.append((h1 - Rr + math.sqrt(max(Rr * Rr - (y - y1 - L) ** 2, 0)), y))
     bok.append((h1, PAS_DL - 50))
     p = Polygon(bok + [(-x, y) for x, y in bok[::-1]])
-    p = p.union(sbox(-h1, PAS_DL - 100, h1, PAS_DL).buffer(-14, join_style=2).buffer(14, quad_segs=32))
+    p = p.union(sbox(-h1, PAS_DL - 100, h1, PAS_DL))
+    p = p.intersection(sbox(-h1, -400, h1, PAS_DL).buffer(-5, join_style=2).buffer(5, quad_segs=16))   # polka 65 mm rowno z Livoxem, gorne narozniki R5
     return p.buffer(-3, join_style=2).buffer(3, quad_segs=16)
 
 
@@ -562,7 +563,7 @@ def rysunek(ob, kola, plik):
     # obrysy elementow (linie przerywane)
     st = dict(fill=False, ls='--', lw=0.9)
     ax.add_patch(Rectangle((W / 2 - MASZT_W / 2, RURA_Y0), MASZT_W, H + 8 - RURA_Y0, ec='darkorange', **st))
-    ax.text(W / 2 + MASZT_W / 2 + 3, 262, f'maszt: płaskownik\n{MASZT_W:g}×{MASZT_GR:g}, L = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5×10 stożk.\nw gwint masztu', ha='left', va='center', fontsize=6.5, color='darkorange')
+    ax.text(W / 2 + MASZT_W / 2 + 3, 262, f'maszt: płaskownik\n{MASZT_W:g}×{MASZT_GR:g}, L = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5×8 stożk.\nw gwint masztu', ha='left', va='center', fontsize=6.5, color='darkorange')
     ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, ec='purple', **st))
     ax.text(W / 2, (BY0 + BY1) / 2 - 8, 'puszka 180 × 92 × 33 (druk)\nmalina · przetwornica · kamera · GPS · czujnik temp.', ha='center', va='center', fontsize=7, color='purple')
     hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5
@@ -586,10 +587,10 @@ def rysunek(ob, kola, plik):
     ax.add_patch(Rectangle((X0, PAS_PROSTY), PAS_W, PAS_LUK, fc='green', alpha=.25, lw=0))
     ax.plot([X0, X0 + PAS_W], [PAS_PROSTY + PAS_LUK / 2] * 2, 'g--', lw=0.9)
     for y in PAS_M:
-        ax.add_patch(Circle((X0 + 40, y), 2.75, fc='w', ec='darkgreen', lw=1.1))
+        ax.add_patch(Circle((X0 + PAS_W / 2, y), 2.75, fc='w', ec='darkgreen', lw=1.1))
     for sy in (-1, 1):
-        for s in (-1, 1): ax.add_patch(Circle((X0 + 40 + s * 18, PAS_CZ + sy * 24), 1.7, fc='w', ec='darkgreen', lw=1.1))
-    ax.add_patch(Rectangle((X0 + 7.5, PAS_CZ - 32.5), 65, 65, ec='gray', fill=False, ls='--', lw=0.7))
+        for s in (-1, 1): ax.add_patch(Circle((X0 + PAS_W / 2 + s * 18, PAS_CZ + sy * 24), 1.7, fc='w', ec='darkgreen', lw=1.1))
+    ax.add_patch(Rectangle((X0 + PAS_W / 2 - 32.5, PAS_CZ - 32.5), 65, 65, ec='gray', fill=False, ls='--', lw=0.7))
     t = dict(fontsize=7, va='center')
     xr = X0 + PAS_W + 4
     ax.text(xr, 8, 'Ø5,5 · 8 od dołu', **t); ax.text(xr, 72, f'{len(PAS_M)} × Ø5,5 co 10\n(regulacja wysokości\n{-10 * (len(PAS_M) - 5 - PAS_K):+.0f}…+{10 * PAS_K:.0f} mm)', **t); ax.text(xr, PAS_M[-1], f'Ø5,5 · {PAS_M[-1]:g}', **t)
