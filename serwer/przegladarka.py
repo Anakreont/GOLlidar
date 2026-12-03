@@ -1166,7 +1166,7 @@ class H(BaseHTTPRequestHandler):
                 with open(p, 'rb') as fh:
                     dane = fh.read()
             nag = [('Content-Disposition', f'attachment; filename="{q["n"]}_{nazwa}"')] \
-                if f.endswith(('.dxf', '.bin', '.csv', '.pcd')) else []
+                if f.endswith(('.dxf', '.bin', '.csv', '.pcd', '.xml')) else []
             return self._wyslij(200, typ, dane, nag)
         self.send_error(404)
 
@@ -1414,6 +1414,32 @@ class H(BaseHTTPRequestHandler):
             if r.returncode != 0:
                 return self._json({'blad': (r.stderr or r.stdout)[-600:]}, 500)
             return self._json({'ok': True, 'wynik': r.stdout.strip()[-400:]})
+        if u.path == '/api/l2_termocad':
+            # plik gbXML do importu w ArCADia-TERMOCAD z planu tej wersji mapy (l2/l2_gbxml.py; budowa jak SP162_TERMOCAD.xml)
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak planu - policz mape L2 albo przelicz rzut z chmury'}, 409)
+            try:
+                polnoc = float(q.get('polnoc', '0').replace(',', '.')) % 360.0
+                gr = min(1.5, max(0.05, float(q.get('gr', '0.40').replace(',', '.'))))
+                temp = min(30.0, max(0.0, float(q.get('temp', '20').replace(',', '.'))))
+            except ValueError:
+                return self._json({'blad': 'zle liczby (polnoc, grubosc scian, temperatura)'}, 400)
+            nazwa_pl = 'termocad.xml'                     # przy pobieraniu dostaje nazwe sesji na poczatku
+            inf = info(k)
+            bud = str(inf.get('budynek') or q['n'])[:80]
+            arg = [sys.executable, os.path.join(REPO, 'l2', 'l2_gbxml.py'), os.path.join(wy, 'plan.json'), os.path.join(wy, nazwa_pl),
+                   '--polnoc', f'{polnoc:.1f}', '--gr-zewn', f'{gr:.2f}', '--temp', f'{temp:.1f}', '--nazwa', bud, '--adres', bud]
+            try:
+                r = subprocess.run(arg, capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
+            except subprocess.TimeoutExpired:
+                return self._json({'blad': 'eksport trwa za dlugo'}, 500)
+            if r.returncode != 0:
+                bl = (r.stderr or r.stdout)[-600:]
+                if 'shapely' in bl:
+                    bl = 'Brak biblioteki shapely dla przegladarki - na Dellu: pip install shapely'
+                return self._json({'blad': bl}, 500)
+            return self._json({'ok': True, 'plik': nazwa_pl, 'wynik': r.stdout.strip()[-3000:]})
         if u.path == '/api/l2_wybor':
             w = q.get('w', 'bez')
             if w not in ('bez', 'petle'):

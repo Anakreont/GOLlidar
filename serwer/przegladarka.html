@@ -329,6 +329,9 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
   pob+='<h5>Rzut 2D (L2)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Ściany do lica – automatycznie',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'bez szaf i mebli, okna, drzwi, pomieszczenia',!jest)+
    b("l2Gen('poziomy',{h:1})",'⬇ Przekrój poziomy 1,00 m nad podłogą','DXF, cięcie 5 cm',!L2.chmura3d||!L2.chmura3d[w])+
    b("l2Poziomy()",'⬇ Przekrój poziomy – inna wysokość…','',!L2.chmura3d||!L2.chmura3d[w]);
+  const tc=k=>{try{return localStorage.getItem('tc_'+k)}catch(e){return null}};
+  pob+='<h5>ArCADia-TERMOCAD</h5><div class="r" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">północ <input id="tcpn" class="btn" style="width:56px" value="'+esc(tc('pn')||'0')+'" title="Azymut osi „w górę” planu: 0 = góra planu to północ, 90 = wschód, 180 = południe, 270 = zachód">° · ściany zewn. <input id="tcgr" class="btn" style="width:48px" value="'+esc(tc('gr')||'40')+'" title="Grubość ścian zewnętrznych – skaner jej nie widzi"> cm · temp. <input id="tctm" class="btn" style="width:44px" value="'+esc(tc('tm')||'20')+'"> °C</div>'+
+   b("l2Termocad()",'⬇ Plik do importu (gbXML)','pomieszczenia, ściany, stropy, dach, okna – Plik → Import pliku gbXML',!jest);
   pob+='<h5>Przekroje pionowe</h5>'+(prz.length?prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+liczba(p.dl)+' m, kond. '+p.kond)).join(''):'')+
    b("pokazWidok('wpl2');p2Narz('przekroj')",'✂ Nowy przekrój – wskaż 2 punkty na Planie','');
   const m3=ma2('model3d.obj');
@@ -354,6 +357,15 @@ async function l2Gen(co,par){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S
  let j;try{j=await (await fetch(u,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return null}
  if(j.blad){dymek(j.blad,1);return null}dymek('Gotowe');const d=await (await fetch('api/sesja?n='+n)).json();if(S&&S.n==n){S.l2=d.l2;naglowek()}
  const m=(j.wynik||'').match(/PLIK (\S+)/);if(co=='poziomy'&&m)location.href=plik((w=='petle'?'_wynik/l2/petle/':'_wynik/l2/')+m[1]);return j}
+async function l2Termocad(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.n,v=id=>($(id)?$(id).value:'').replace(',','.').trim();
+ const pn=v('tcpn')||'0',gr=v('tcgr')||'40',tm=v('tctm')||'20';
+ if(isNaN(+pn)||isNaN(+gr)||isNaN(+tm)){dymek('Północ, grubość ścian i temperatura muszą być liczbami',1);return}
+ try{localStorage.setItem('tc_pn',pn);localStorage.setItem('tc_gr',gr);localStorage.setItem('tc_tm',tm)}catch(e){}
+ dymek('Tworzę plik dla TERMOCAD…');$('dymek').style.background='#374151';
+ let j;try{j=await (await fetch('api/l2_termocad?n='+encodeURIComponent(n)+'&w='+w+'&polnoc='+encodeURIComponent(pn)+'&gr='+(+gr/100)+'&temp='+encodeURIComponent(tm),{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
+ if(j.blad){dymek(j.blad,1);return}
+ dymek('Plik gotowy – pobieram');location.href=plik((w=='petle'?'_wynik/l2/petle/':'_wynik/l2/')+j.plik);
+ setTimeout(()=>alert('Plik dla TERMOCAD – co zawiera:\n\n'+(j.wynik||'').split('\n').slice(1).join('\n')),600)}
 function l2Poziomy(){const h=prompt('Wysokość cięcia nad podłogą każdej kondygnacji [m]:','1,00');if(h)l2Gen('poziomy',{h:h.replace(',','.')})}
 async function l2Gen3d(f){const L2=S.l2||{},w=L2.wybor=='petle'?'petle':'bez',pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/',pl=(w=='petle'?((L2.petle||{}).pliki||[]):(L2.pliki||[]));
  if(!pl.includes(pre+f)&&!await l2Gen('model3d',{}))return;location.href=plik(pre+f)}
