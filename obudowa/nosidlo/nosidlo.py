@@ -31,7 +31,7 @@ SZCZ = [(20.0, 5.0), (225.0, 5.0), (20.0, 255.0), (225.0, 255.0)]   # lewy dolny
 SZCZ_W, SZCZ_H, SZCZ_R = 5.0, 40.0, 1.5
 
 # pas Livoxa (kupiony plaskownik 80 x 4): rozwiniecie jak w szablon_wiercenia_livox.py
-PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 4.0, 8.0, 125.0   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
+PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 3.0, 8.0, 125.0   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
                                                            # Livox na niej pochylony 35 st do tylu i daleko od glowy (55 st do przodu wchodziloby w kark)
 PAS_PROSTY = 215.0             # odcinek prosty do poczatku giecia (waska czesc 150 z otworami regulacji + poszerzenie 55 + 10)
 PAS_LUK = math.radians(PAS_KAT) * (PAS_RW + 0.4 * PAS_GR)
@@ -209,6 +209,29 @@ def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
                      dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
         msp.add_text('2x %%c5,5 (M5) w osi', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + 12))
         msp.add_text('4x %%c3,4 (M3) Livox 36 x 48', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + PAS_CZ))
+
+
+def zapisz_cnc(ob, kola):
+    """Pliki do wyceny/ciecia (np. sklep.nesta.pl): jedna czesc w pliku, tylko kontury ciecia jako LINE/ARC/CIRCLE,
+    warstwa 0, mm, bez tekstow i bez linii giecia (giecie opisane w README)."""
+    def nowy():
+        doc = ezdxf.new('R2010'); doc.units = ezdxf.units.MM; doc.header['$MEASUREMENT'] = 1; doc.header['$INSUNITS'] = 4
+        return doc, doc.modelspace()
+    def kontur(msp, pts):
+        e = msp.add_lwpolyline(pts, format='xyb', close=True)
+        e.explode()
+    doc, msp = nowy()
+    kontur(msp, luki(ob.exterior.coords))
+    for x, y in SZCZ: kontur(msp, luki(szczelina(x, y).exterior.coords))
+    for x, y, d, _ in OTW: msp.add_circle((x, y), d / 2)
+    for x, y, r in kola: msp.add_circle((x, y), r)
+    doc.saveas(os.path.join(TU, 'CNC_plyta_Al3.dxf'))
+    doc, msp = nowy()
+    kontur(msp, [(x + PAS_W / 2, y, b) for x, y, b in luki(pas_obrys().exterior.coords)])
+    for y in PAS_M: msp.add_circle((PAS_W / 2, y), 2.75)
+    for sy in (-1, 1):
+        for sx in (-1, 1): msp.add_circle((PAS_W / 2 + sx * 18, PAS_CZ + sy * 24), 1.7)
+    doc.saveas(os.path.join(TU, f'CNC_pas_livox_Al{PAS_GR:g}.dxf'))
 
 
 def zapisz_dxf(ob, kola):
@@ -552,6 +575,7 @@ def zatyczka(plik):
 def main():
     ob = obrys_plyty(); kola = azur(ob)
     zapisz_dxf(ob, kola)
+    zapisz_cnc(ob, kola)
     pelna = ob
     for x, y in SZCZ: pelna = pelna.difference(szczelina(x, y))
     for x, y, d, _ in OTW: pelna = pelna.difference(Point(x, y).buffer(d / 2, quad_segs=12))

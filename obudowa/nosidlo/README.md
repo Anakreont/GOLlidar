@@ -4,6 +4,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 | Plik | Co to jest |
 |---|---|
+| `CNC_plyta_Al3.dxf`, `CNC_pas_livox_Al3.dxf` | **do zamówienia cięcia** (np. sklep.nesta.pl): jedna część w pliku, same kontury (LINE/ARC/CIRCLE), bez tekstów i linii gięcia |
 | `plyta_plecy.dxf` | płyta 250 × 300, Al 3 mm – do CNC. Warstwy: KONTUR, SZCZELINY (pasy szelek), OTWORY (montażowe), AZUR (odciążenie), OPIS |
 | `pas_livox.dxf` | rozwinięcie pasa 80 × 4 pod Livoxa, warstwa GIECIE = oś gięcia |
 | `nosidlo_plyty.dxf` | obie blachy na jednym arkuszu |
@@ -26,7 +27,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
   - Pod pas: 2 × nitonakrętka M5 w tylnej ściance, 10 i 50 mm od góry profilu.
   - Otwór Ø20 na kabel w tylnej ściance, **142 mm od dołu profilu** (przelotka gumowa).
   - Góra: zatyczka `zatyczka_profilu.stl` (druk).
-- **Pas Livoxa (CNC, Al 3–4 mm), rozwinięcie 30/80 × 320,9:** wąska część 30 mm (jak profil) z **rzędem 14 otworów Ø5,5 co 10 mm** (8…138 mm od dołu) – regulacja wysokości: pas przykręcony do dwóch nitonakrętek przez otwory oddalone o 40 mm; nominalnie otwory 48 i 88 mm; zakres **−50…+40 mm** co 10 mm (środek optyczny ok. 181…190 cm). Poszerzenie 150…205 mm (dwa łuki R36,5) do 80, gięcie 125° do tyłu (oś 225,5, R wewn. 8), półka z narożnikami R14, Livox 4 × Ø3,4 na 254,9 i 302,9.
+- **Pas Livoxa (CNC, Al 3 mm – ta sama blacha co płyta; na gięcie AW-5754, nie 6061), rozwinięcie 30/80 × 320,1, gięcie: oś 225,0 mm od wąskiego końca, o 125° (kąt wewnętrzny między wąską częścią a półką 55°):** wąska część 30 mm (jak profil) z **rzędem 14 otworów Ø5,5 co 10 mm** (8…138 mm od dołu) – regulacja wysokości: pas przykręcony do dwóch nitonakrętek przez otwory oddalone o 40 mm; nominalnie otwory 48 i 88 mm; zakres **−50…+40 mm** co 10 mm (środek optyczny ok. 181…190 cm). Poszerzenie 150…205 mm (dwa łuki R36,5) do 80, gięcie 125° do tyłu (oś 225,5, R wewn. 8), półka z narożnikami R14, Livox 4 × Ø3,4 na 254,9 i 302,9.
 - **Kabel**: Livox złączem do końca półki (w dół-do tyłu), kabel łukiem (promień min. 60 mm, odstaje ok. 15 cm za masztem, poza polem widzenia czujnika) do otworu Ø20, w profilu w dół, z dołu profilu przez wycięcie w górnej ściance puszki (otwarte od pokrywy – kabel się wkłada). Montaż: wtyk M12 przeciągnąć od dołu profilu do otworu Ø20 **przed** zakuciem nitonakrętek albo obok nich. Nadmiar kabla (1,5 m) zwinąć; docelowo krótszy kabel własny (instrukcja Livoxa zaleca własny kabel do stałej pracy).
 
 ## Puszka
