@@ -21,7 +21,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 ## Pas Livoxa
 - Rozwinięcie 80 × 275,9; gięcie **125° do tyłu (od pleców)**, promień wewnętrzny 8 mm, oś gięcia 180,5 mm od dołu. Półka opada 35° do tyłu, Livox stoi na jej górnej stronie pochylony 35° do tyłu.
 - Dlaczego nie 55° do przodu jak w starym szablonie: tam pas był na głębokiej skrzynce; przy cienkiej płycie półka weszłaby ok. 7 cm nad kark.
-- Stary szablon `../szablon_wiercenia_livox_A4.pdf` (gięcie 55°, długość 260,4) dotyczy skrzynki – otwory M6/M3 od dołu pasa do gięcia są te same, zmienia się tylko gięcie i położenie otworów M3 (204,9 i 252,9 mm od dołu).
+- Stary szablon `../szablon_wiercenia_livox_A4.pdf` (gięcie 55°, długość 260,4) dotyczy skrzynki – otwory M6/M3 od dołu pasa do gięcia są te same, zmienia się tylko gięcie i położenie otworów M3 (209,9 i 257,9 mm od dołu).
 - Środek optyczny Livoxa wypada ok. 94 mm nad górną krawędzią płyty i 84 mm za nią. Wyżej = dłuższy odcinek prosty (`PAS_PROSTY`).
 
 ## Puszka
