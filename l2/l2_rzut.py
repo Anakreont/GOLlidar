@@ -708,8 +708,12 @@ def sciany_proste(W, kat=None, log=print, **kw):
             ev, evec = np.linalg.eigh(np.cov((R[nb] - R[nb].mean(0)).T)); u = evec[:, 1]
             kk.append(np.arctan2(u[1], u[0]) % (np.pi / 2))
         kk = np.array(kk)
+        # 3.12.2026 (Piotr: "klin" - sciany rozchodzace sie wachlarzem): kierunek rozniacy sie o kilka stopni od juz uzytego to nie
+        # inna sciana, tylko przekatna przez grubosc tej samej (pas punktow 10 cm na 1,5 m = 4 st.). Kolejny kierunek tylko
+        # dla scian naprawde ukosnych (>= 8 st.); L2_SCIANY_KAT_MIN zmienia prog.
+        kat_min = np.radians(float(os.environ.get('L2_SCIANY_KAT_MIN', '8')))
         for q, _ in grupy:
-            kk = kk[np.abs(((kk - q + np.pi / 4) % (np.pi / 2)) - np.pi / 4) > np.radians(2.0)]
+            kk = kk[np.abs(((kk - q + np.pi / 4) % (np.pi / 2)) - np.pi / 4) > kat_min]
         if len(kk) < 40:
             break
         h, e = np.histogram(kk, bins=90, range=(0, np.pi / 2)); hs = np.convolve(np.r_[h[-3:], h, h[:3]], np.ones(5), 'same')[3:-3]
@@ -719,8 +723,10 @@ def sciany_proste(W, kat=None, log=print, **kw):
         sel = np.abs(((kk - (e[j] + e[1] / 2) + np.pi / 4) % (np.pi / 2)) - np.pi / 4) < np.radians(2.5)
         k2 = float((e[j] + e[1] / 2 + np.mean(((kk[sel] - (e[j] + e[1] / 2) + np.pi / 4) % (np.pi / 2)) - np.pi / 4)) % (np.pi / 2))
         o2, _, p2 = _proste_jeden_kierunek(W[m2], k2, **kw)
-        o2 = [(a, b) for a, b in o2 if np.hypot(*(b - a)) >= 0.8]
-        if sum(np.hypot(*(b - a)) for a, b in o2) < 2.0:
+        # sciana ukosna jest dluga i cienka; przekatne przez grube plamy punktow sa krotkie - nowy kierunek tylko, gdy ma
+        # odcinki >= 2 m o lacznej dlugosci >= 5 m, i tylko jego odcinki >= 1,5 m
+        o2 = [(a, b) for a, b in o2 if np.hypot(*(b - a)) >= 1.5]
+        if sum(np.hypot(*(b - a)) for a, b in o2 if np.hypot(*(b - a)) >= 2.0) < 5.0:
             break
         # schodki glownego kierunku lezace na dluzszym odcinku nowego kierunku - precz
         zost = []
