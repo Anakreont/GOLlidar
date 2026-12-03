@@ -48,7 +48,19 @@ def main():
     wy = sys.argv[2] if len(sys.argv) > 2 else os.path.join(kat, '_wynik', 'l2.bag')
     os.makedirs(os.path.dirname(os.path.abspath(wy)), exist_ok=True)
     R = wczytaj(kat)
-    ch = [(t, P.chmura(d, np)) for t, typ, d in R if typ == P.CHMURA]
+    # poprawki kalibracji katow (l2_kalibracja.py): plik z L2_KALIBRACJA albo <katalog nagran>/_l2_kalibracja.json;
+    # L2_KALIBRACJA=brak wylacza. Format: {"0": {...}, "1": {...}} - kat standardowy / szeroki.
+    POPR = None
+    pk = os.environ.get('L2_KALIBRACJA') or os.path.join(os.path.dirname(os.path.abspath(kat)), '_l2_kalibracja.json')
+    if pk != 'brak' and os.path.isfile(pk):
+        try:
+            import json
+            POPR = {int(k): v for k, v in json.load(open(pk)).items() if str(k) in ('0', '1')}
+            print(f'L2: poprawki kalibracji z {pk}: ' + '; '.join(f"tryb {k}: alpha {np.degrees(v.get('alpha_angle_bias', 0)):+.3f}, "
+                  f"beta {np.degrees(v.get('beta_angle', 0)):+.3f}, xi {np.degrees(v.get('xi_angle', 0)):+.3f} st." for k, v in sorted(POPR.items())))
+        except (ValueError, OSError) as e:
+            print(f'L2: plik kalibracji {pk} nieczytelny ({e}) - bez poprawek'); POPR = None
+    ch = [(t, P.chmura(d, np, POPR)) for t, typ, d in R if typ == P.CHMURA]
     im = [(t, P.imu(d)) for t, typ, d in R if typ == P.IMU]
     # L2 budzony przy START (usypianie poza nagrywaniem): pierwsze sekundy to rozruch glowicy - pomijamy
     # wszystko do 2 s po pierwszym pakiecie chmury (Point-LIO zaczyna od spokojnych danych)

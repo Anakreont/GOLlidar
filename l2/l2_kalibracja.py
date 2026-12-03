@@ -145,11 +145,11 @@ def z_sesji(kat, min_postoj=2.0, maks_s=12.0, log=print):
     R = B.wczytaj(kat)
     im = [(t,) + P.imu(d)[3:5] for t, typ, d in R if typ == P.IMU]
     if len(im) < 100:
-        log('brak danych IMU w nagraniu'); return None, []
+        log('brak danych IMU w nagraniu'); return None, [], 0
     ti = np.array([x[0] for x in im]); gyr = np.array([x[1] for x in im]); acc = np.array([x[2] for x in im])
     ch = [(t, d) for t, typ, d in R if typ == P.CHMURA and len(d) >= 16 + 36 + 64 + 4 + 900]
     if not ch:
-        log('brak pakietow chmury'); return None, []
+        log('brak pakietow chmury'); return None, [], 0
     tc0 = ch[0][0]
     odc = [(max(a, tc0 + 2.0), b) for a, b in postoje(ti, gyr, acc, min_postoj)]
     odc = [(a, min(b, a + maks_s)) for a, b in odc if b - a >= min_postoj]
@@ -169,14 +169,16 @@ def z_sesji(kat, min_postoj=2.0, maks_s=12.0, log=print):
             if len(r) > 400000:
                 s_ = np.random.default_rng(0).choice(len(r), 400000, replace=False); th, al, r = th[s_], al[s_], r[s_]
             zest.append((th, al, r))
-    return p0, zest
+    return p0, zest, (1 if ch and struct.unpack_from('<f', ch[0][1], 16 + 36 + 32 + 20)[0] < -0.02 else 0)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('sesja'); ap.add_argument('--wynik'); ap.add_argument('--min-postoj', type=float, default=2.0)
+    ap.add_argument('--wspolna', help='dopisz poprawki do wspolnego pliku (np. <katalog nagran>/_l2_kalibracja.json) pod kluczem trybu kata')
     a = ap.parse_args()
-    p0, zest = z_sesji(a.sesja, a.min_postoj)
+    p0, zest, tryb = z_sesji(a.sesja, a.min_postoj)
+    print('tryb kata:', 'szeroki (192 st.)' if tryb else 'standardowy (180 st.)')
     if not zest:
         print('brak postojow w nagraniu - nagraj 30 s z L2 stojacym nieruchomo w pomieszczeniu (najlepiej 2-3 ustawienia)')
         return 2
@@ -193,7 +195,14 @@ def main():
             if wi:
                 osobno.append(wi['poprawki']); print(f'  postoj {i}: ' + ', '.join(f"{n} {np.degrees(v):+.3f} st." if n != 'b_axis_dist' else f"{n} {v * 1000:+.2f} mm" for n, v in wi['poprawki'].items())
                                                        + f" (grubosc {wi['grubosc_przed_mm']} -> {wi['grubosc_po_mm']} mm, {wi['komorek']} kom.)")
-    w['osobno'] = osobno
+    w['osobno'] = osobno; w['tryb'] = tryb
+    if a.wspolna:
+        try:
+            W = json.load(open(a.wspolna))
+        except (OSError, ValueError):
+            W = {}
+        W[str(tryb)] = dict(w['poprawki'], z_nagrania=os.path.basename(os.path.abspath(a.sesja)), grubosc_mm=[w['grubosc_przed_mm'], w['grubosc_po_mm']])
+        json.dump(W, open(a.wspolna, 'w'), indent=1); print('poprawki dopisane do', a.wspolna)
     wy = a.wynik or os.path.join(a.sesja, '_wynik', 'l2', 'kalibracja_l2.json')
     os.makedirs(os.path.dirname(wy), exist_ok=True)
     json.dump(w, open(wy, 'w'), indent=1)

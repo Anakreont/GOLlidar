@@ -90,12 +90,19 @@ def imu(d):
     return seq, t, v[0:4], v[4:7], v[7:10]
 
 
-def chmura(d, np=None):
+def chmura(d, np=None, poprawki=None):
     """Pakiet chmury -> slownik: seq, t (czas pakietu, s), x, y, z, i (intensywnosc), dt (czas punktu wzgledem
-    pakietu, s). Z numpy (np podany) zwraca tablice, inaczej listy."""
+    pakietu, s). Z numpy (np podany) zwraca tablice, inaczej listy.
+    poprawki: {0: {...}, 1: {...}} - poprawki kalibracji (dodawane do wartosci fabrycznych z pakietu) osobno dla kata
+    standardowego (0) i szerokiego (1): alpha_angle_bias, beta_angle, xi_angle [rad], b_axis_dist [m]
+    (l2/l2_kalibracja.py). Tryb rozpoznawany po kacie pierwszego punktu linii (szeroki zaczyna sie ok. -6 st.)."""
     seq, t = info(d)
     o = 16 + 36                                   # DataInfo + LidarInsideState
     a_dist, b_dist, th_bias, al_bias, beta, xi, r_bias, r_scale = struct.unpack_from('<8f', d, o); o += 32
+    if poprawki and len(d) >= o + 24:
+        pk = poprawki.get(1 if struct.unpack_from('<f', d, o + 20)[0] < -0.02 else 0) or {}
+        al_bias += pk.get('alpha_angle_bias', 0.0); beta += pk.get('beta_angle', 0.0)
+        xi += pk.get('xi_angle', 0.0); b_dist += pk.get('b_axis_dist', 0.0)
     n_dl = len(d)
     if n_dl >= o + 32 + 4 + 900:                  # L2: z polami com_horizontal_angle_start/step
         h0, hstep, okres, rmin, rmax, a0, astep, tstep = struct.unpack_from('<8f', d, o); o += 32
