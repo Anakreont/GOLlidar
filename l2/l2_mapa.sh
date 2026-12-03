@@ -40,26 +40,51 @@ else
   PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; LAUNCH="$TU/point_lio_$CZUJNIK.launch"; TEMATY="/pointlio/odom /pointlio/cloud_registered"
 fi
 echo "== czujnik: $CZUJNIK, program: $SLAM ($(basename "$LAUNCH"))"
-rm -f "$PCD"
-roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
-sleep 4
-# parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
-echo "== $SLAM: ${L2_PL:-parametry domyslne}"
-roslaunch "$LAUNCH" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
-sleep 4
-# zapis wyniku Point-LIO (trasa + skany w ukladzie mapy) do zamykania petli (l2_petle.py); kasowany po uzyciu
-RB=""
-if [ "${L2_PETLE:-1}" = 1 ]; then
-  rosbag record -O "$WY/pointlio_wynik.bag" $TEMATY __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
-  sleep 2
+# 3.12.2026: odtwarzanie domyslnie 2x szybciej (L2_TEMPO=1 = jak dawniej). Proba na 07:41 i 16:28: wynik przy 2x identyczny
+# z 1x co do skanu (te same petle, ta sama ocena mapy), calosc 915 -> 625 s i 440 -> 329 s. Zabezpieczenie: gdy SLAM nie
+# nadazy (obciazony serwer) i przetworzy mniej niz 97 % chmur nagrania, liczenie jest powtarzane w tempie 1x.
+slam() {
+  TEMPO="$1"
+  rm -f "$PCD"
+  roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
+  sleep 4
+  # parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
+  echo "== $SLAM: ${L2_PL:-parametry domyslne}"
+  roslaunch "$LAUNCH" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
+  sleep 4
+  # zapis wyniku Point-LIO (trasa + skany w ukladzie mapy) do zamykania petli (l2_petle.py); kasowany po uzyciu
+  RB=""
+  if [ "${L2_PETLE:-1}" = 1 ]; then
+    rosbag record -O "$WY/pointlio_wynik.bag" $TEMATY __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
+    sleep 2
+  fi
+  echo "== odtwarzam $BAG (tempo x$TEMPO wzgledem czasu nagrania)"
+  rosbag play --quiet -r "$TEMPO" "$BAG" > "$WY/rosbag.log" 2>&1
+  sleep 5
+  if [ -n "$RB" ]; then kill -INT $RB; wait $RB || true; fi
+  kill -INT $PL; wait $PL || true         # Point-LIO zapisuje mape (scans.pcd) przy zamknieciu
+  kill -INT $RC; wait $RC || true
+}
+ile_skanow() {  # ile chmur w nagraniu i ile pozycji oddal SLAM (z indeksu rosbagow - bez czytania danych)
+  python - "$BAG" "$WY/pointlio_wynik.bag" <<'PY' 2>/dev/null || echo "0 0"
+import sys
+from pathlib import Path
+from rosbags.highlevel import AnyReader
+def n(p, f):
+    with AnyReader([Path(p)]) as r:
+        return sum(c.msgcount for c in r.connections if f(c))
+print(n(sys.argv[1], lambda c: c.msgtype.endswith('PointCloud2')), n(sys.argv[2], lambda c: c.msgtype.endswith('Odometry')))
+PY
+}
+slam "${L2_TEMPO:-2}"
+if [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
+  read NCH NPOZ <<< "$(ile_skanow)"
+  echo "== chmur w nagraniu $NCH, pozycji ze SLAM $NPOZ (tempo x$TEMPO)"
+  if [ "${NCH:-0}" -gt 0 ] && [ $((NPOZ * 100)) -lt $((NCH * 97)) ]; then
+    echo "== SLAM nie nadazyl przy tempie x$TEMPO - powtarzam w tempie x1"
+    rm -f "$WY/pointlio_wynik.bag"; slam 1
+  fi
 fi
-TEMPO="${L2_TEMPO:-1}"                    # L2_TEMPO=2 -> odtwarzanie 2x szybciej (Point-LIO musi nadazyc)
-echo "== odtwarzam $BAG (tempo x$TEMPO wzgledem czasu nagrania)"
-rosbag play --quiet -r "$TEMPO" "$BAG" > "$WY/rosbag.log" 2>&1
-sleep 5
-if [ -n "$RB" ]; then kill -INT $RB; wait $RB || true; fi
-kill -INT $PL; wait $PL || true         # Point-LIO zapisuje mape (scans.pcd) przy zamknieciu
-kill -INT $RC; wait $RC || true
 [ -f "$PCD" ] || { echo "brak $PCD - zobacz $WY/pointlio.log"; exit 1; }
 cp "$PCD" "$WY/chmura.pcd"
 # trasa (wysokosc glowicy) -> podzial jednego nagrania na kondygnacje (parter + pietro + poddasze bez zatrzymywania)
