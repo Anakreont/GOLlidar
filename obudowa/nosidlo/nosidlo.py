@@ -33,25 +33,29 @@ SZCZ_W, SZCZ_H, SZCZ_R = 5.0, 40.0, 1.5
 # pas Livoxa (kupiony plaskownik 80 x 4): rozwiniecie jak w szablon_wiercenia_livox.py
 PAS_W, PAS_GR, PAS_RW, PAS_KAT = 80.0, 4.0, 8.0, 125.0   # giecie DO TYLU (od plecow) o 125 st: polka opada 35 st do tylu,
                                                            # Livox na niej pochylony 35 st do tylu i daleko od glowy (55 st do przodu wchodziloby w kark)
-PAS_PROSTY = 170.0             # odcinek prosty do poczatku giecia (wydluz, jesli plaskownik ma zapas - czujnik wyzej)
+PAS_PROSTY = 215.0             # odcinek prosty do poczatku giecia (waska czesc 150 z otworami regulacji + poszerzenie 55 + 10)
 PAS_LUK = math.radians(PAS_KAT) * (PAS_RW + 0.4 * PAS_GR)
 PAS_ZA = 85.0
 PAS_DL = PAS_PROSTY + PAS_LUK + PAS_ZA
 PAS_CZ = PAS_PROSTY + PAS_LUK + 43.0     # srodek czujnika na rozwinieciu
-PAS_M = (12.0, 88.0)           # otwory mocujace pas do masztu (od dolu pasa), w osi pasa
+PAS_M = tuple(8.0 + 10.0 * k for k in range(14))   # rzad otworow regulacji wysokosci (co 10 mm) w osi pasa
+PAS_K = 4                      # ustawienie nominalne: otwory nr 4 i 8 na nitonakretkach rury
 PAS_X0 = (W - PAS_W) / 2
 
 # maszt: rura kwadratowa Al 25 x 25 x 2 w osi plyty, pas Livoxa przykrecony do jej tylnej scianki
 WYS_PLYTY = 1500.0             # gorna krawedz plyty od ziemi (pomiar Piotra 3.12.2026)
 GLOWA = 1780.0                 # czubek glowy (wzrost Piotra)
 CEL_OPT = GLOWA + 80.0         # srodek optyczny Livoxa ok. 8 cm nad glowa
-OPT_NAD_PAS = 194.2            # srodek optyczny nad dolem pasa (z geometrii giecia, PAS_PROSTY = 170)
+OPT_NAD_PAS = PAS_PROSTY + 24.2   # srodek optyczny nad dolem pasa (z geometrii giecia)
 PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne plyty)
-RURA, RURA_SC = 25.0, 2.0
+RURA, RURA_SC = 30.0, 2.0      # profil zamkniety 30 x 30 x 2 (wewnatrz 26: przejdzie wtyk M12 kabla Livoxa)
 RURA_Y0 = 203.0                # nad puszka (gora puszki 200)
-RURA_Y1 = PAS_Y0 + 108.0       # gora rury tuz pod poczatkiem poszerzenia pasa (zatyczka 25 x 25 na koniec rury)
-PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 25.0, 110.0, 55.0   # pas waski jak rura, potem lagodnie (dwa luki) do 80 przed gieciem
-RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5 przez rure do plyty
+RURA_Y1 = PAS_Y0 + PAS_M[PAS_K] + 50.0   # gora profilu: nitonakretki pasa 10 i 50 mm pod gora (rozstaw 40 = 4 otwory pasa)
+RURA_NIT_PAS = (RURA_Y1 - 50.0, RURA_Y1 - 10.0)
+PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0   # pas waski jak rura, potem lagodnie (dwa luki) do 80 przed gieciem
+KAB_A, KAB_B, KAB_C = 100.0, 90.0, 0.0   # ksztalt kabla w zlozeniu (tylko rysunek)
+RURA_KABEL = 345.0             # otwor O20 na kabel w tylnej sciance profilu (ponizej najnizszego polozenia pasa)
+RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5: srubami stozkowymi od plecow w nitonakretki w przedniej sciance profilu
 
 # uchwyt baterii Parkside X20V (parkside_holder.stl: 79 x 69,8 x 20, 2 otwory O5,3 co 35 mm wzdluz wsuwania)
 UCHW_Y = 55.0
@@ -286,7 +290,9 @@ def puszka():
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
-    for y0, y1 in ((143.5, 153.5), (169.0, 176.0)):
+    # wejscie kabla Livoxa z profilu: wyciecie w gornej sciance pod prawa polowa profilu, otwarte od pokrywy (kabel sie wklada)
+    b -= kost(127.0, BY1 - SC - 1, zd + 6, 138.0, BY1 + 1, zg + 1)
+    for y0, y1 in ((169.0, 176.0),):
         b -= kost(BX1 - SC - 1, y0, zd + 12, BX1 + 1, y1, zg + 1)
         b -= walec_os('x', (y0 + y1) / 2, zd + 12, 0, BX1 - SC - 1, BX1 + 1, (y1 - y0) / 2)
     # wylacznik O12 w gornej sciance
@@ -455,7 +461,7 @@ def rysunek(ob, kola, plik):
     # obrysy elementow (linie przerywane)
     st = dict(fill=False, ls='--', lw=0.9)
     ax.add_patch(Rectangle((W / 2 - RURA / 2, RURA_Y0), RURA, H + 8 - RURA_Y0, ec='darkorange', **st))
-    ax.text(W / 2 + 16, 262, f'maszt 25×25×2\nL = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5\n(wychodzi\n{RURA_Y1 - H:.0f} nad płytę)', ha='left', va='center', fontsize=6.5, color='darkorange')
+    ax.text(W / 2 + 19, 262, f'profil 30×30×2\nL = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5 w nito-\nnakrętki\n(kabel Livoxa\nw środku)', ha='left', va='center', fontsize=6.5, color='darkorange')
     ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, ec='purple', **st))
     ax.text(W / 2, (BY0 + BY1) / 2 - 8, 'puszka 180 × 92 × 33 (druk)\nmalina · przetwornica · kamera · GPS · czujnik temp.', ha='center', va='center', fontsize=7, color='purple')
     hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5
@@ -486,14 +492,14 @@ def rysunek(ob, kola, plik):
     ax.add_patch(Rectangle((X0 + 7.5, PAS_CZ - 32.5), 65, 65, ec='gray', fill=False, ls='--', lw=0.7))
     t = dict(fontsize=7, va='center')
     xr = X0 + PAS_W + 4
-    ax.text(xr, 12, 'Ø5,5 · 12 od dołu (do masztu)', **t); ax.text(xr, 88, 'Ø5,5 · 88', **t)
+    ax.text(xr, 8, 'Ø5,5 · 8 od dołu', **t); ax.text(xr, 72, f'{len(PAS_M)} × Ø5,5 co 10\n(regulacja wysokości\n{-10 * (len(PAS_M) - 5 - PAS_K):+.0f}…+{10 * PAS_K:.0f} mm)', **t); ax.text(xr, PAS_M[-1], f'Ø5,5 · {PAS_M[-1]:g}', **t)
     ax.text(xr, PAS_PROSTY + PAS_LUK / 2, f'gięcie {PAS_KAT:g}° · oś {PAS_PROSTY + PAS_LUK / 2:.1f}', color='g', **t)
     ax.text(xr, PAS_CZ - 24, f'2 × Ø3,4 · {PAS_CZ - 24:.1f}', **t); ax.text(xr, PAS_CZ + 24, f'2 × Ø3,4 · {PAS_CZ + 24:.1f}', **t)
     ax.text(xr, PAS_CZ, 'Livox 65 × 65\n(M3: 36 × 48)', color='gray', **t)
-    wym(X0, PAS_DL + 8, X0 + PAS_W, PAS_DL + 8, f'{PAS_W:g}', (0, 4)); wym(X0 + 27.5, -10, X0 + 52.5, -10, f'{PAS_WASKI:g}', (0, 4))
+    wym(X0, PAS_DL + 8, X0 + PAS_W, PAS_DL + 8, f'{PAS_W:g}', (0, 4)); wym(X0 + 25, -10, X0 + 55, -10, f'{PAS_WASKI:g}', (0, 4))
     ax.text(X0 + PAS_W + 4, PAS_POSZ0 + PAS_POSZ_L / 2, f'poszerzenie {PAS_POSZ0:g}…{PAS_POSZ0 + PAS_POSZ_L:g}\n(2 łuki R{((PAS_POSZ_L**2 + ((PAS_W - PAS_WASKI) / 2)**2) / (2 * (PAS_W - PAS_WASKI))):.1f})', fontsize=7, va='center'); wym(X0 - 10, 0, X0 - 10, PAS_DL, f'{PAS_DL:.1f}', (-5, 0), rotation=90)
-    ax.text(X0 - 14, H + 14, f'PAS LIVOXA  Al {PAS_GR:g} mm (rozwinięcie)', fontsize=10, weight='bold')
-    ax.set_xlim(-40, X0 + PAS_W + 70); ax.set_ylim(-34, H + 24)
+    ax.text(X0 - 14, PAS_DL + 26, f'PAS LIVOXA  Al {PAS_GR:g} mm (rozwinięcie)', fontsize=10, weight='bold')
+    ax.set_xlim(-40, X0 + PAS_W + 70); ax.set_ylim(-34, max(H, PAS_DL) + 36)
     fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
 
 
@@ -536,6 +542,13 @@ def rysunek_puszki(plik):
 
 
 # ------------------------------------------------------------------ main
+def zatyczka(plik):
+    """Zatyczka gory profilu 30 x 30 x 2 (pelna)."""
+    w = RURA - 2 * RURA_SC - 0.4
+    z = kost(-15, -15, 0, 15, 15, 3) + kost(-w / 2, -w / 2, -10, w / 2, w / 2, 0) - kost(-w / 2 + 1.6, -w / 2 + 1.6, -11, w / 2 - 1.6, w / 2 - 1.6, 0)
+    stl(z.transform([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 3]]), plik)
+
+
 def main():
     ob = obrys_plyty(); kola = azur(ob)
     zapisz_dxf(ob, kola)
@@ -561,13 +574,42 @@ def main():
     pas, sr, t, nrm = pas_bryla()
     liv = livox_bryla(sr, t, nrm)
     rura = kost(W / 2 - RURA / 2, RURA_Y0, GR, W / 2 + RURA / 2, RURA_Y1, GR + RURA) \
-        - kost(W / 2 - RURA / 2 + RURA_SC, RURA_Y0 - 1, GR + RURA_SC, W / 2 + RURA / 2 - RURA_SC, RURA_Y1 + 1, GR + RURA - RURA_SC)
+        - kost(W / 2 - RURA / 2 + RURA_SC, RURA_Y0 - 1, GR + RURA_SC, W / 2 + RURA / 2 - RURA_SC, RURA_Y1 + 1, GR + RURA - RURA_SC) \
+        - walec(W / 2, RURA_KABEL, GR + RURA - RURA_SC - 1, GR + RURA + 1, 10)
+    # kabel Livoxa: czujnik obrocony zlaczem do konca polki (w dol-do tylu); kabel zwisa za masztem
+    # i wchodzi otworem O20 (z przelotka) w tylnej sciance profilu ponizej pasa, w profilu w dol do puszki
+    ty_, tz_ = t; ny_, nz_ = nrm
+    tv, nv = np.array([0, ty_, tz_]), np.array([0, ny_, nz_])
+    c0 = np.array(sr) + 32.5 * tv + 17.3 * nv
+    c1 = c0 + 45 * tv
+    zh = c1[2] + 60
+    M = np.array([W / 2, RURA_KABEL + 100, zh])
+    E_ = np.array([W / 2, RURA_KABEL, GR + RURA + 1])
+    bez = lambda p0, k1, k2, p3, n: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3 for u in np.linspace(0, 1, n)]
+    P = [c0] + bez(c1, c1 + KAB_A * tv, E_ + [0, KAB_C, KAB_B], E_, 40)
+    wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - 4 * tv)))
+    kabel = wt
+    for a_, b_ in zip(P[1:-1], P[2:]):
+        kabel += m3.Manifold.hull(m3.Manifold.sphere(3.5, 16).translate(list(a_)) + m3.Manifold.sphere(3.5, 16).translate(list(b_)))
+    zat = kost(W / 2 - 15, RURA_Y1, GR, W / 2 + 15, RURA_Y1 + 4, GR + RURA)
+    for q in P[1:]:
+        v = q - np.array(sr); h = v @ nv; r = np.linalg.norm(v - h * nv)
+        if r > 33 and h + 3.5 > 47 - r * math.tan(math.radians(7)):
+            print('UWAGA kabel w polu widzenia', round(r), round(h))
+    # najmniejszy promien giecia kabla
+    Q = np.array(P[1:]); pr = []
+    for i in range(1, len(Q) - 1):
+        a_, b_, c_ = Q[i - 1], Q[i], Q[i + 1]
+        A = np.linalg.norm(b_ - a_); B = np.linalg.norm(c_ - b_); C = np.linalg.norm(c_ - a_)
+        pole = np.linalg.norm(np.cross(b_ - a_, c_ - a_)) / 2
+        if pole > 1e-6: pr.append(A * B * C / (4 * pole))
+    print(f'kabel: najmniejszy promien giecia ok. {min(pr):.0f} mm, odstaje za masztem {max(q[2] for q in P) - GR - RURA:.0f} mm')
     # operator (orientacyjnie): plecy 20 mm przed plyta (panel szelek), czubek glowy na GLOWA
     gy = H + (GLOWA - WYS_PLYTY) - 120
     glowa = m3.Manifold.sphere(1.0, 64).scale([80, 120, 100]).translate([W / 2, gy, -20 - 100])
     tulow = kost(W / 2 - 200, -200, -270, W / 2 + 200, H - 15, -20)
     szyja = m3.Manifold.cylinder(110, 55, 55, 48).rotate([-90, 0, 0]).translate([W / 2, H - 25, -20 - 90])
-    ob3 = [(*siatka(plyta), (0.78, 0.80, 0.83)), (*siatka(pas), (0.86, 0.72, 0.45)), (*siatka(liv), (0.22, 0.22, 0.25)), (*siatka(rura), (0.7, 0.72, 0.76)),
+    ob3 = [(*siatka(plyta), (0.78, 0.80, 0.83)), (*siatka(pas), (0.86, 0.72, 0.45)), (*siatka(liv), (0.22, 0.22, 0.25)), (*siatka(rura), (0.7, 0.72, 0.76)), (*siatka(kabel), (0.12, 0.12, 0.12)), (*siatka(zat), (0.15, 0.15, 0.15)),
            (*siatka(pu), (0.55, 0.45, 0.75)), (*siatka(po), (0.66, 0.57, 0.85))]
     hst = os.path.join(TU, 'parkside_holder.stl')
     hx0 = sum(UCHW_X) / 2 - 2.5
@@ -580,7 +622,8 @@ def main():
     czl = [(*siatka(glowa), (0.91, 0.80, 0.69)), (*siatka(szyja), (0.91, 0.80, 0.69)), (*siatka(tulow), (0.55, 0.62, 0.72))]
     for az, n in ((-52, 'nosidlo_3d.png'), (-90, 'nosidlo_bok.png')):
         render(ob3 + (czl if az == -90 else []), os.path.join(TU, n), az=az, el=(16 if az != -90 else 0), px=1400)
-    top = max(v[:, 1].max() for v, _, _ in ob3[:4])
+    top = max(v[:, 1].max() for v, _, _ in (ob3[2],))
+    zatyczka(os.path.join(TU, 'zatyczka_profilu.stl'))
     opt = (sr[1] + nrm[0] * 47, sr[2] + nrm[1] * 47)
     print(f'od ziemi: srodek optyczny {WYS_PLYTY + opt[0] - H:.0f}, gora czujnika {WYS_PLYTY + top - H:.0f} mm; rura {RURA_Y1 - RURA_Y0:.0f} mm, masa rury {(RURA**2 - (RURA - 2*RURA_SC)**2) * (RURA_Y1 - RURA_Y0) * 2.7e-3:.0f} g')
     print(f'Livox: srodek podstawy {sr[1] - H:.0f} mm nad gorna krawedzia plyty i {sr[2]:.0f} mm za plyta; srodek optyczny {opt[0] - H:.0f} mm nad plyta, {opt[1]:.0f} mm za plyta; najwyzszy punkt {top - H:.0f} mm; rozwiniecie pasa {PAS_DL:.1f}')

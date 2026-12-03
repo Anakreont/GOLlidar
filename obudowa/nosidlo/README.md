@@ -7,29 +7,27 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 | `plyta_plecy.dxf` | płyta 250 × 300, Al 3 mm – do CNC. Warstwy: KONTUR, SZCZELINY (pasy szelek), OTWORY (montażowe), AZUR (odciążenie), OPIS |
 | `pas_livox.dxf` | rozwinięcie pasa 80 × 4 pod Livoxa, warstwa GIECIE = oś gięcia |
 | `nosidlo_plyty.dxf` | obie blachy na jednym arkuszu |
+| `zatyczka_profilu.stl` | zatyczka górnego końca profilu 30 × 30 |
 | `puszka.stl`, `puszka_pokrywa.stl` | puszka 180 × 92 × 33 na malinę, przetwornicę, kamerę, GPS i czujnik temperatury (druk PETG/ASA, bez podpór) |
 | `nosidlo_rysunek.png`, `puszka_uklad.png`, `nosidlo_3d.png`, `nosidlo_bok.png` | rysunki |
 
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
 - Szczeliny pasów jak na rysunku Piotra: 5 × 40 mm, 20 mm od boków, osie na 25 i 275 mm (pasy szelek co 250 mm), naroża R1,5 (frez ≤ Ø3).
-- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby M5 × 35 przez rurę 25 × 25 × 2 (wkładka dystansowa w rurze albo nie dokręcać na siłę, żeby nie zgnieść).
+- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 10 w nitonakrętki profilu 30 × 30.
 - Uchwyt baterii Parkside: 2 × Ø5,5 na (107,5; 55) i (142,5; 55) – bateria wsuwana poziomo, z boku.
 - Puszka: 4 × Ø4,5 na (50; 102), (200; 102), (50; 206), (200; 206).
 - Wszystkie otwory montażowe fazować od strony pleców pod łby stożkowe (M5 i M4), żeby tył był gładki. Nakrętki M5 uchwytu baterii wchodzą w jego pogłębienia Ø10.
 - Ażur: 36 otworów Ø26 i Ø14, mostki min. 5 mm, 9 mm od krawędzi, 15 mm od szczelin; pod pasem Livoxa pełna blacha. Masa 416 g (pełna 522 g).
 
-## Maszt (od 3.12.2026, 22:10)
-- Pomiar Piotra: górna krawędź sztywnej płyty nosidła 150 cm od ziemi, wzrost 178 cm. Cel: środek optyczny Livoxa ok. 8 cm nad głową.
-- Rura Al 25 × 25 × 2, długość 371 mm (y 203…574, wystaje 274 mm nad płytę), ok. 184 g. Pas Livoxa przykręcony do tylnej ścianki rury 2 × M5 w osi (12 i 88 mm od dołu pasa) (dół pasa 150 mm pod górną krawędzią rury).
-- Wynik: środek optyczny ok. 186 cm, góra czujnika ok. 189 cm od ziemi (drzwi 200 cm – przejdzie, przy niższych schylić się). Wysokość zmienia się parametrem `CEL_OPT`.
-
-## Pas Livoxa – kształt (22:15)
-- Dolna część 25 mm szeroka jak rura, od 110 do 165 mm łagodne poszerzenie (dwa łuki R34,4) do 80, półka z narożnikami R14. Do wycięcia na CNC razem z płytą (z płaskownika 80 × 4 tylko wyrzynarką). Rura krótsza: 371 mm, kończy się pod poszerzeniem; na koniec zatyczka 25 × 25.
-
-## Pas Livoxa
-- Rozwinięcie 80 × 275,9; gięcie **125° do tyłu (od pleców)**, promień wewnętrzny 8 mm, oś gięcia 180,5 mm od dołu. Półka opada 35° do tyłu, Livox stoi na jej górnej stronie pochylony 35° do tyłu.
-- Dlaczego nie 55° do przodu jak w starym szablonie: tam pas był na głębokiej skrzynce; przy cienkiej płycie półka weszłaby ok. 7 cm nad kark.
-- Stary szablon `../szablon_wiercenia_livox_A4.pdf` (gięcie 55°, długość 260,4) dotyczy skrzynki – otwory M6/M3 od dołu pasa do gięcia są te same, zmienia się tylko gięcie i położenie otworów M3 (209,9 i 257,9 mm od dołu).
+## Maszt, pas Livoxa i kabel (wersja z 3.12.2026, 22:30)
+- Pomiar Piotra: górna krawędź płyty nosidła 150 cm od ziemi, wzrost 178 cm. Środek optyczny Livoxa ok. 186 cm (8 cm nad głową), góra czujnika ok. 189 cm.
+- **Maszt: profil zamknięty Al 30 × 30 × 2, długość 316 mm** (w środku 26 × 26 – przejdzie wtyk M12 kabla Livoxa). Stoi w osi płyty od 203 mm (tuż nad puszką).
+  - Do płyty: 3 × nitonakrętka M5 (otwór Ø7) w przedniej ściance profilu, 11, 47 i 83 mm od dołu profilu; śruby M5 × 10 z łbem stożkowym od strony pleców (otwory płyty fazowane). Bez śrub na wylot – środek profilu wolny na kabel.
+  - Pod pas: 2 × nitonakrętka M5 w tylnej ściance, 10 i 50 mm od góry profilu.
+  - Otwór Ø20 na kabel w tylnej ściance, **142 mm od dołu profilu** (przelotka gumowa).
+  - Góra: zatyczka `zatyczka_profilu.stl` (druk).
+- **Pas Livoxa (CNC, Al 3–4 mm), rozwinięcie 30/80 × 320,9:** wąska część 30 mm (jak profil) z **rzędem 14 otworów Ø5,5 co 10 mm** (8…138 mm od dołu) – regulacja wysokości: pas przykręcony do dwóch nitonakrętek przez otwory oddalone o 40 mm; nominalnie otwory 48 i 88 mm; zakres **−50…+40 mm** co 10 mm (środek optyczny ok. 181…190 cm). Poszerzenie 150…205 mm (dwa łuki R36,5) do 80, gięcie 125° do tyłu (oś 225,5, R wewn. 8), półka z narożnikami R14, Livox 4 × Ø3,4 na 254,9 i 302,9.
+- **Kabel**: Livox złączem do końca półki (w dół-do tyłu), kabel łukiem (promień min. 60 mm, odstaje ok. 15 cm za masztem, poza polem widzenia czujnika) do otworu Ø20, w profilu w dół, z dołu profilu przez wycięcie w górnej ściance puszki (otwarte od pokrywy – kabel się wkłada). Montaż: wtyk M12 przeciągnąć od dołu profilu do otworu Ø20 **przed** zakuciem nitonakrętek albo obok nich. Nadmiar kabla (1,5 m) zwinąć; docelowo krótszy kabel własny (instrukcja Livoxa zaleca własny kabel do stałej pracy).
 
 ## Puszka
 Wnętrze 174 × 86 × 28. Malina 3B+ na słupkach 5 mm (wkręty M2,5), karta SD dostępna przez szczelinę w lewej ściance; przetwornica YJ-240505X (2 × M3); kamera Camera Module 3 Wide w pokrywie (okno Ø13, 4 × wkręt M2, płytka złączem taśmy do góry – obraz obrócić o 180° w programie); tacki GPS ATGM336H i anteny; komora czujnika SHT40 w prawym dolnym rogu, oddzielona ścianką, z żaluzjami na zewnątrz; wyłącznik Ø12 w górnej ściance; wycięcia na kabel Ethernet Livoxa i zasilanie w prawej ściance; pokrywa 4 × M3. Do płyty 4 × M4 przez łapy.
