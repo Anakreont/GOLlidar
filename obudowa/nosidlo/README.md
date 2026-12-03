@@ -15,7 +15,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
 - Szczeliny pasów jak na rysunku Piotra: 5 × 40 mm, 20 mm od boków, osie na 25 i 275 mm (pasy szelek co 250 mm), naroża R1,5 (frez ≤ Ø3).
 - Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 10 w nitonakrętki profilu 30 × 30.
-- Uchwyt baterii Parkside: 2 × Ø5,5 na (107,5; 55) i (142,5; 55) – bateria wsuwana poziomo, z boku.
+- Uchwyt baterii Parkside: 2 fasolki M5 (szer. 5,5) na y = 55, rozstaw osi od 23 do 35 mm (model STL ma 35, Piotr zmierzył na swoim uchwycie 23–24) – pasuje w obu przypadkach.
 - Puszka: 4 × Ø4,5 na (50; 102), (200; 102), (50; 206), (200; 206).
 - Wszystkie otwory montażowe fazować od strony pleców pod łby stożkowe (M5 i M4), żeby tył był gładki. Nakrętki M5 uchwytu baterii wchodzą w jego pogłębienia Ø10.
 - Ażur: 36 otworów Ø26 i Ø14, mostki min. 5 mm, 9 mm od krawędzi, 15 mm od szczelin; pod pasem Livoxa pełna blacha. Masa 416 g (pełna 522 g).

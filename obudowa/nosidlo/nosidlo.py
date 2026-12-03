@@ -15,7 +15,7 @@ Zaleznosci: numpy, shapely, ezdxf, manifold3d, matplotlib.
 import math, os, struct, sys
 import numpy as np
 import ezdxf
-from shapely.geometry import Polygon, Point, box as sbox
+from shapely.geometry import Polygon, Point, LineString, box as sbox
 from shapely.ops import unary_union
 import manifold3d as m3
 
@@ -69,7 +69,12 @@ LAPY = [(50.0, 102.0), (200.0, 102.0), (50.0, 206.0), (200.0, 206.0)]   # M4
 
 # otwory montazowe plyty: (x, y, srednica, opis)
 OTW = [(W / 2, y, 5.5, 'maszt M5') for y in RURA_OTW]
-OTW += [(x, UCHW_Y, 5.5, 'uchwyt baterii M5') for x in UCHW_X]
+# uchwyt baterii: model STL ma 35 mm miedzy otworami, Piotr zmierzyl 23-24 mm -> fasolki M5 pokrywajace rozstaw 23...35
+UCHW_ROZ = (23.0, 35.0)
+def fasolki_uchwytu():
+    c = sum(UCHW_X) / 2
+    return [Polygon(LineString([(c + s * UCHW_ROZ[0] / 2, UCHW_Y), (c + s * UCHW_ROZ[1] / 2, UCHW_Y)]).buffer(2.75, quad_segs=24).exterior.coords)
+            for s in (-1, 1)]
 OTW += [(x, y, 4.5, 'puszka M4') for x, y in LAPY]
 
 
@@ -96,6 +101,7 @@ def azur(ob):
     zakaz += [Point(x, y).buffer(d / 2 + 8) for x, y, d, _ in OTW]
     zakaz.append(sbox(W / 2 - 30, RURA_Y0 - 4, W / 2 + 30, H))                  # pod masztem pelna blacha
     zakaz.append(sbox(UCHW_X[0] - 12, UCHW_Y - 14, UCHW_X[1] + 12, UCHW_Y + 14))  # pod srubami uchwytu
+    zakaz += [f.buffer(8) for f in fasolki_uchwytu()]
     wolne = ob.buffer(-9).difference(unary_union(zakaz))
     kola = []
     for d, skok in ((26.0, 33.0), (14.0, 19.0)):
@@ -165,6 +171,8 @@ def dxf_plyta(msp, ob, kola, dx=0.0, dy=0.0, opis=True):
     for x, y in SZCZ:
         msp.add_lwpolyline([(a + dx, b + dy, c) for a, b, c in luki(szczelina(x, y).exterior.coords)], format='xyb',
                            close=True, dxfattribs={'layer': 'SZCZELINY'})
+    for f in fasolki_uchwytu():
+        msp.add_lwpolyline([(a + dx, b + dy, c) for a, b, c in luki(f.exterior.coords)], format='xyb', close=True, dxfattribs={'layer': 'OTWORY'})
     for x, y, d, t in OTW:
         msp.add_circle((x + dx, y + dy), d / 2, dxfattribs={'layer': 'OTWORY'})
         if opis: msp.add_text(f'%%c{d:g}', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((x + dx + d / 2 + 1, y + dy - 1))
@@ -224,6 +232,7 @@ def zapisz_cnc(ob, kola):
     kontur(msp, luki(ob.exterior.coords))
     for x, y in SZCZ: kontur(msp, luki(szczelina(x, y).exterior.coords))
     for x, y, d, _ in OTW: msp.add_circle((x, y), d / 2)
+    for f in fasolki_uchwytu(): kontur(msp, luki(f.exterior.coords))
     for x, y, r in kola: msp.add_circle((x, y), r)
     doc.saveas(os.path.join(TU, 'CNC_plyta_Al3.dxf'))
     doc, msp = nowy()
@@ -479,6 +488,8 @@ def rysunek(ob, kola, plik):
     for x, y in SZCZ:
         ax.add_patch(MPoly(np.asarray(szczelina(x, y).exterior.coords), closed=True, fc='w', ec='crimson', lw=1.1))
     for x, y, r in kola: ax.add_patch(Circle((x, y), r, fc='w', ec='steelblue', lw=0.7))
+    for f in fasolki_uchwytu():
+        ax.add_patch(MPoly(np.asarray(f.exterior.coords), closed=True, fc='w', ec='darkgreen', lw=1.1))
     for x, y, d, t in OTW:
         ax.add_patch(Circle((x, y), d / 2, fc='w', ec='darkgreen', lw=1.1)); ax.plot([x - 4, x + 4], [y, y], 'k', lw=0.3); ax.plot([x, x], [y - 4, y + 4], 'k', lw=0.3)
     # obrysy elementow (linie przerywane)
@@ -490,7 +501,7 @@ def rysunek(ob, kola, plik):
     hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5
     ax.add_patch(Rectangle((hx0, UCHW_Y - 34.9), 79, 69.8, ec='saddlebrown', **st))
     ax.add_patch(Rectangle((hx0 + 79 - BAT[0], UCHW_Y - BAT[1] / 2), BAT[0], BAT[1], ec='gray', fill=False, ls=':', lw=0.9))
-    ax.text(sum(UCHW_X) / 2, UCHW_Y - 22, 'uchwyt + bateria Parkside\n(wsuwana z boku), 2 × M5 co 35', ha='center', va='center', fontsize=7, color='saddlebrown')
+    ax.text(sum(UCHW_X) / 2, UCHW_Y - 22, 'uchwyt + bateria Parkside\n2 fasolki M5, rozstaw 23…35', ha='center', va='center', fontsize=7, color='saddlebrown')
     # wymiary
     def wym(x0, y0, x1, y1, t, off=(0, 0), **kw):
         ax.annotate('', (x0, y0), (x1, y1), arrowprops=dict(arrowstyle='<->', lw=0.6, color='k'))
@@ -499,7 +510,7 @@ def rysunek(ob, kola, plik):
     wym(0, -10, 20, -10, '20', (0, 4)); wym(20, -10, 25, -10, '5', (0, 4)); wym(225, -10, 230, -10, '5', (0, 4)); wym(230, -10, 250, -10, '20', (0, 4))
     wym(-10, 5, -10, 45, '40', (-4, 0), rotation=90); wym(-10, 255, -10, 295, '40', (-4, 0), rotation=90); wym(-10, 45, -10, 255, '210 (osie 250)', (-4, 0), rotation=90)
     wym(260, 214, 260, 250, '36', (5, 0), rotation=90); wym(260, 250, 260, 286, '36', (5, 0), rotation=90); wym(268, 0, 268, 214, '214', (5, 0), rotation=90)
-    wym(107.5, UCHW_Y + 8, 142.5, UCHW_Y + 8, '35', (0, 3.5)); wym(260, 0, 260, UCHW_Y, f'{UCHW_Y:g}', (5, 0), rotation=90)
+    wym(113.5, UCHW_Y + 8, 136.5, UCHW_Y + 8, '23', (0, 3.5)); wym(107.5, UCHW_Y - 8, 142.5, UCHW_Y - 8, '35', (0, -3.5)); wym(260, 0, 260, UCHW_Y, f'{UCHW_Y:g}', (5, 0), rotation=90)
     wym(50, 96, 200, 96, '150', (0, -3.5)); wym(288, 102, 288, 206, '104', (5, 0), rotation=90)
     wym(TALIA, 150, 0, 150, f'{TALIA:g}', (0, 4))
     ax.text(0, H + 14, f'PŁYTA PLECOWA  Al {GR:g} mm, widok od strony sprzętu (plecy operatora pod spodem)', fontsize=10, weight='bold')
@@ -579,6 +590,7 @@ def main():
     pelna = ob
     for x, y in SZCZ: pelna = pelna.difference(szczelina(x, y))
     for x, y, d, _ in OTW: pelna = pelna.difference(Point(x, y).buffer(d / 2, quad_segs=12))
+    for f in fasolki_uchwytu(): pelna = pelna.difference(f)
     lekka = pelna
     for x, y, r in kola: lekka = lekka.difference(Point(x, y).buffer(r, quad_segs=12))
     g = 2.70e-3
