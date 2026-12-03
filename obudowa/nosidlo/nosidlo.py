@@ -89,8 +89,8 @@ BAT = (115.0, 75.0, 65.0)      # bateria: dlugosc (wsuwanie) x szerokosc x wysok
 # puszka (druk): obrys zewnetrzny na plycie
 BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 200.0
 SC, DNO, WEW, POKR = 3.0, 2.5, 28.0, 2.5
-# mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), od spodu wtopiona mufka M4,
-# sruby M4 x 10 stozkowe od plecow przez plyte; z zewnatrz nic nie widac
+# mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
+# na nakretke M4 wsuwana z boku (od srodka puszki); sruba M4 x 16 stozkowa od plecow przez plyte; z zewnatrz nic nie widac
 LAPY = [(41.5, 114.5), (181.5, 114.5), (208.5, 161.5), (118.0, 192.5)]
 
 # otwory montazowe plyty: (x, y, srednica, opis)
@@ -101,7 +101,7 @@ def fasolki_uchwytu():
     c = sum(UCHW_X) / 2
     return [Polygon(LineString([(c + s * UCHW_ROZ[0] / 2, UCHW_Y), (c + s * UCHW_ROZ[1] / 2, UCHW_Y)]).buffer(2.75, quad_segs=24).exterior.coords)
             for s in (-1, 1)]
-OTW += [(x, y, 4.5, 'puszka M4 (od spodu w mufki)') for x, y in LAPY]
+OTW += [(x, y, 4.5, 'puszka M4 (nakretka w slupku)') for x, y in LAPY]
 
 
 # ------------------------------------------------------------------ geometria plyty
@@ -412,8 +412,16 @@ def puszka():
     # slupki srub pokrywy (M3 wkret / mufka wtapiana)
     for x, y in SRUBY_POKR:
         b += walec(x, y, zd, zg, 4.8) - walec(x, y, zg - 12, zg + 1, 1.3)
-    for x, y in LAPY:                                                               # mufka M4 od spodu (O5,6 x 8)
-        b -= walec(x, y, Z0 - 1, Z0 + 8, 2.8)
+    # dol slupkow: pogrubienie, otwor O4,5 na srube M4 i kieszen na nakretke M4 (SW 7 -> 7,3; wys. 3,2 -> 3,6) wsuwana od srodka puszki
+    sw, hn, zn = 7.3, 3.6, Z0 + DNO + 5.5                                          # dol kieszeni nad plyta: 8 mm
+    for x, y in LAPY:
+        d = np.array([125.0 - x, 154.0 - y]); d /= np.linalg.norm(d)
+        cx, cy = x - 1.5 * d[0], y - 1.5 * d[1]                                       # pogrubienie przesuniete do scianki
+        b += walec(cx, cy, zd, zn + hn + 2.5, 6.3)
+        b -= walec(x, y, Z0 - 1, zn + hn + 3.5, 2.25)
+        kat = np.degrees(np.arctan2(d[1], d[0]))
+        b -= m3.Manifold.cylinder(hn, sw / np.sqrt(3), sw / np.sqrt(3), 6).rotate([0, 0, kat + 60]).translate([x, y, zn])
+        b -= m3.Manifold.cube([12.0, sw, hn]).translate([0, -sw / 2, 0]).rotate([0, 0, kat]).translate([x, y, zn])
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -639,7 +647,7 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle((158, 113), 14.1, 16.3, fc='#cde', ec='navy', lw=0.8)); ax.text(165, 121, 'GPS', fontsize=6.5, ha='center', va='center', color='navy')
     ax.add_patch(Rectangle((131, 113), 22.8, 7.3, fc='#cde', ec='navy', lw=0.8)); ax.text(142.4, 124, 'antena', fontsize=6.5, ha='center', color='navy')
     for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 4.8, fc='#ddd', ec='k', lw=0.7)); ax.add_patch(Circle((x, y), 1.3, fc='w', ec='k', lw=0.5))
-    ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, od spodu mufka M4 – śruba M4×10 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
+    ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, w dole nakrętka M4 wsuwana z boku – śruba M4×16 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
     for x, y in RPI_OTW: ax.text(x, y - 5, 'M2,5', fontsize=5, ha='center')
     for x, y in PRZ_OTW: ax.add_patch(Circle((x, y), 3.5, fc='none', ec='darkorange', lw=0.8)); ax.text(x, y - 6, 'M3', fontsize=5, ha='center')
     ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
