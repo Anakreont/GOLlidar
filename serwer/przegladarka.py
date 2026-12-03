@@ -657,7 +657,7 @@ def licz_nakladke(n, k):
 
 
 # wyniki narzedzi L2 na zadanie (l2/l2_ciecia.py) i plan.json (l2_rzut.py)
-L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
+L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
 ZAKRES3D = {}
@@ -1528,6 +1528,27 @@ class H(BaseHTTPRequestHandler):
                     bl = 'Brak biblioteki shapely dla przegladarki - na Dellu: pip install shapely'
                 return self._json({'blad': bl}, 500)
             return self._json({'ok': True, 'plik': nazwa_pl, 'wynik': r.stdout.strip()[-3000:]})
+        if u.path == '/api/l2_rysunek':
+            # rysunek rzutu: sciany jako figury o jednej grubosci, otwory, wymiary, opisy (l2/l2_rysunek.py) z planu tej wersji mapy
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak planu - policz mape L2 albo przelicz rzut z chmury'}, 409)
+            try:
+                gr = min(1.5, max(0.05, float(q.get('gr', '0.40').replace(',', '.'))))
+            except ValueError:
+                return self._json({'blad': 'zla grubosc scian zewnetrznych'}, 400)
+            try:
+                r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_rysunek.py'), wy, '--gr-zewn', f'{gr:.2f}'],
+                                   capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
+            except subprocess.TimeoutExpired:
+                return self._json({'blad': 'rysunek liczy sie za dlugo'}, 500)
+            if r.returncode != 0:
+                bl = (r.stderr or r.stdout)[-600:]
+                if 'shapely' in bl:
+                    bl = 'Brak biblioteki shapely dla przegladarki - na Dellu: pip install shapely'
+                return self._json({'blad': bl}, 500)
+            return self._json({'ok': True, 'plik': 'rysunek.dxf', 'wynik': r.stdout.strip()[-3000:],
+                               'podglady': sorted(f for f in os.listdir(wy) if re.fullmatch(r'rysunek_k-?\d{1,2}\.png', f))})
         if u.path == '/api/l2_wybor':
             w = q.get('w', 'bez')
             if w not in ('bez', 'petle'):

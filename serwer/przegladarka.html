@@ -355,7 +355,9 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
   if(L2.petle&&(L2.petle.pliki||[]).includes('_wynik/l2/petle/rzut.dxf'))pob+='<div class="r">Wersja mapy L2: <select class="btn" onchange="l2Wybor(this.value)"><option value="bez"'+(w=='bez'?' selected':'')+'>bez pętli</option><option value="petle"'+(w=='petle'?' selected':'')+'>z pętlami</option></select></div>';
   pob+='<h5>Rzut 2D (L2)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Ściany do lica – automatycznie',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'bez szaf i mebli, okna, drzwi, pomieszczenia',!jest)+
    b("l2Gen('poziomy',{h:1})",'⬇ Przekrój poziomy 1,00 m nad podłogą','DXF, cięcie 5 cm',!L2.chmura3d||!L2.chmura3d[w])+
-   b("l2Poziomy()",'⬇ Przekrój poziomy – inna wysokość…','',!L2.chmura3d||!L2.chmura3d[w]);
+   b("l2Poziomy()",'⬇ Przekrój poziomy – inna wysokość…','',!L2.chmura3d||!L2.chmura3d[w])+
+   b("l2Rysunek(0)",'⬇ Rysunek: ściany z grubością, wymiary, opisy (DXF)','wersja próbna – ściany jako figury, drzwi z trasy przejścia, wymiary w cm',!jest)+
+   b("l2Rysunek(1)",'👁 Podgląd rysunku (PNG)','każda kondygnacja w nowej karcie',!jest);
   const tc=k=>{try{return localStorage.getItem('tc_'+k)}catch(e){return null}};
   pob+='<h5>ArCADia-TERMOCAD</h5><div class="r" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">północ <input id="tcpn" class="btn" style="width:56px" value="'+esc(tc('pn')||'0')+'" title="Azymut osi „w górę” planu: 0 = góra planu to północ, 90 = wschód, 180 = południe, 270 = zachód">° · ściany zewn. <input id="tcgr" class="btn" style="width:48px" value="'+esc(tc('gr')||'40')+'" title="Grubość ścian zewnętrznych – skaner jej nie widzi"> cm · temp. <input id="tctm" class="btn" style="width:44px" value="'+esc(tc('tm')||'20')+'"> °C</div>'+
   '<div class="r" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">poddasze: dach <input id="tcgd" class="btn" style="width:48px" value="'+esc(tc('gd')||'30')+'" title="Grubość dachu (połaci) i stropu nad poddaszem – doliczana do wymiarów zewnętrznych"> cm · kolankowa <input id="tckl" class="btn" style="width:52px" placeholder="skan" value="'+esc(tc('kl')||'')+'" title="Wysokość ścianki kolankowej od środka, z taśmy. Puste = ze skanu"> cm · skos <input id="tcsk" class="btn" style="width:52px" placeholder="skan" value="'+esc(tc('sk')||'')+'" title="Długość skosu od ścianki kolankowej do płaskiego sufitu, od środka, z taśmy. Puste = ze skanu"> cm</div>'+
@@ -395,6 +397,14 @@ async function l2Termocad(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.
  if(j.blad){dymek(j.blad,1);return}
  dymek('Plik gotowy – pobieram');location.href=plik((w=='petle'?'_wynik/l2/petle/':'_wynik/l2/')+j.plik);
  setTimeout(()=>alert('Plik dla TERMOCAD – co zawiera:\n\n'+(j.wynik||'').split('\n').slice(1).join('\n')),600)}
+async function l2Rysunek(podglad){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.n,pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
+ let gr='40';try{gr=($('tcgr')&&$('tcgr').value||localStorage.getItem('tc_gr')||'40').replace(',','.')}catch(e){}
+ if(isNaN(+gr)){dymek('Grubość ścian zewnętrznych (pole w sekcji TERMOCAD) musi być liczbą',1);return}
+ dymek('Rysuję ściany, otwory i wymiary…');$('dymek').style.background='#374151';
+ let j;try{j=await (await fetch('api/l2_rysunek?n='+encodeURIComponent(n)+'&w='+w+'&gr='+(+gr/100),{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
+ if(j.blad){dymek(j.blad,1);return}
+ if(podglad){dymek('Rysunek gotowy – otwieram podgląd');(j.podglady||[]).forEach(f=>window.open(plik(pre+f)+'&t='+Date.now(),'_blank'))}
+ else{dymek('Rysunek gotowy – pobieram');location.href=plik(pre+j.plik)}}
 function l2Poziomy(){const h=prompt('Wysokość cięcia nad podłogą każdej kondygnacji [m]:','1,00');if(h)l2Gen('poziomy',{h:h.replace(',','.')})}
 async function l2Gen3d(f){const L2=S.l2||{},w=L2.wybor=='petle'?'petle':'bez',pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/',pl=(w=='petle'?((L2.petle||{}).pliki||[]):(L2.pliki||[]));
  if(!pl.includes(pre+f)&&!await l2Gen('model3d',{}))return;location.href=plik(pre+f)}
