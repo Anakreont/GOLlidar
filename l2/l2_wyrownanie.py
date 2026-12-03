@@ -18,7 +18,8 @@ Wynik: nowe pozycje wszystkich skanow (poprawka klatek interpolowana w czasie w 
     from l2_wyrownanie import wyrownaj
     nowe, raport = wyrownaj(poz, skany, czasy, imu=(t, acc))      # imu opcjonalne
 """
-import math, os
+import math, os, time
+import multiprocessing as mp
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.sparse import lil_matrix
@@ -27,6 +28,46 @@ from scipy.spatial import cKDTree
 import l2_petle as PT
 
 G = 9.81
+
+
+# ---- liczenie na wielu rdzeniach (3.12.2026): podmapy, plaszczyzny i dopasowania ICP sa niezalezne od siebie.
+# Dane trafiaja do procesow roboczych przez fork (bez kopiowania przez kolejke); L2_RDZENIE ustawia liczbe procesow.
+_D = {}
+
+
+def _rdzenie():
+    try:
+        return max(1, int(os.environ.get('L2_RDZENIE', '0')) or (os.cpu_count() or 2) - 2)
+    except ValueError:
+        return 1
+
+
+def _rownolegle(f, zadania, porcja=4):
+    zadania = list(zadania); n = min(_rdzenie(), len(zadania))
+    if n <= 1 or len(zadania) < 8:
+        return [f(z) for z in zadania]
+    try:
+        with mp.get_context('fork').Pool(n) as pula:
+            return pula.map(f, zadania, chunksize=porcja)
+    except Exception as e:                                     # np. brak fork - liczymy po kolei
+        print(f'liczenie rownolegle niedostepne ({e}) - po kolei')
+        return [f(z) for z in zadania]
+
+
+def _z_podmapa(k):
+    return PT.chmura_klatki(k, _D['poz'], _D['skany'], _D['czasy'])
+
+
+def _z_icp(z):
+    a, b, T0 = z                                              # a, b - numery skanow (klatki kluczowe)
+    nrm = _D.setdefault('_norm', {})
+    if a not in nrm:
+        nrm[a] = PT.normalne(_D['chm'][a])
+    return PT.icp(_D['chm'][b], _D['chm'][a], T0, prep=nrm[a])
+
+
+def _z_plas(k):
+    return _plas_klatki(k, _D['akt'], _D['skany'], _D['czasy'])
 
 
 def _R(w):
@@ -83,24 +124,26 @@ def pion_z_akcelerometru(poz, czasy, K, imu, okno=1.5):
     return wyn
 
 
-def plaszczyzny_lokalne(poz, skany, czasy, K, okno=1.5, zasieg=3.5):
+def _plas_klatki(k, poz, skany, czasy, okno=1.5, zasieg=3.5):
+    idx = np.flatnonzero(np.abs(czasy - czasy[k]) <= okno)[::2]
+    r = {}
+    if len(idx) >= 3:
+        p0 = poz[k][:3, 3]
+        Q = PT.woksel(np.vstack([PT.przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
+        d = np.hypot(Q[:, 0], Q[:, 1])
+        for nazwa, m in (('s', (Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg)), ('f', (Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < 4.5))):
+            pl = PT._plaszczyzna_pozioma(Q[m])
+            if pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < 6.0:
+                n = np.array([-pl[0], -pl[1], 1.0]); n /= np.linalg.norm(n)           # normalna w ukladzie mapy (wg obecnej pozycji)
+                r[nazwa] = (poz[k][:3, :3].T @ n, float(pl[3]), float(pl[2]))         # -> uklad czujnika; odleglosc (ze znakiem); pole
+    return r
+
+
+def plaszczyzny_lokalne(poz, skany, czasy, K):
     """Lokalny plaski sufit i podloga przy kazdej klatce kluczowej, w UKLADZIE CZUJNIKA klatki: (normalna jednostkowa
-    skierowana w gore, odleglosc czujnika od plaszczyzny wzdluz pionu mapy). Zwraca listy slownikow {'s': ..., 'f': ...}."""
-    wyn = []
-    for k in K:
-        idx = np.flatnonzero(np.abs(czasy - czasy[k]) <= okno)[::2]
-        r = {}
-        if len(idx) >= 3:
-            p0 = poz[k][:3, 3]
-            Q = PT.woksel(np.vstack([PT.przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
-            d = np.hypot(Q[:, 0], Q[:, 1])
-            for nazwa, m in (('s', (Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg)), ('f', (Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < 4.5))):
-                pl = PT._plaszczyzna_pozioma(Q[m])
-                if pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < 6.0:
-                    n = np.array([-pl[0], -pl[1], 1.0]); n /= np.linalg.norm(n)       # normalna w ukladzie mapy (wg obecnej pozycji)
-                    r[nazwa] = (poz[k][:3, :3].T @ n, float(pl[3]), float(pl[2]))     # -> uklad czujnika; odleglosc (ze znakiem); pole
-        wyn.append(r)
-    return wyn
+    skierowana w gore, odleglosc czujnika od plaszczyzny wzdluz pionu mapy, pole). Lista slownikow {'s': ..., 'f': ...}."""
+    _D.update(akt=poz, skany=skany, czasy=czasy)
+    return _rownolegle(_z_plas, K)
 
 
 def kondygnacje_klatek(zt, odstep=1.8):
@@ -117,29 +160,28 @@ def kondygnacje_klatek(zt, odstep=1.8):
     return np.where(np.abs(zt - lv[kd]) < 1.3, kd, -1), lv
 
 
-_NORM = {}                                                   # normalne podmap (cel ICP) - liczone raz na klatke
-
-
-def szukaj_petli(pozK, K, trasa, ch, log, juz=(), max_odl=4.0, min_trasa=12.0, co_m=2.0, kand=3):
+def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, co_m=2.0, kand=3):
     """Petle miedzy klatkami bliskimi w 3D (takze z roznych kondygnacji - schody) i dalekimi po trasie. ICP 6 stopni swobody
-    na podmapach. Zwraca [(a, b, T_ab, info)]."""
+    na podmapach; wszystkie dopasowania licza sie rownolegle, wybor (najlepszy kandydat, odstep co_m po przyjetej petli)
+    po kolei - wynik taki sam jak przy liczeniu jedno po drugim. Zwraca [(a, b, T_ab, info)]."""
     pK = np.array([T[:3, 3] for T in pozK]); tr = cKDTree(pK)
-    petle, st = [], {'kandydatow': 0, 'dopasowanie': 0, 'degeneracja': 0, 'poprawka': 0}
-    ost = -1e9; mam = {(a, b) for a, b, *_ in juz}
+    mam = {(a, b) for a, b, *_ in juz}; zad = []; gdzie = {}
     for b in range(len(K)):
+        bl = [a for a in tr.query_ball_point(pK[b], max_odl) if trasa[K[b]] - trasa[K[a]] > min_trasa and (a, b) not in mam]
+        for a in sorted(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))[:kand]:
+            gdzie.setdefault(b, []).append(len(zad)); zad.append((K[a], K[b], PT.odwr(pozK[a]) @ pozK[b], a))
+    _D['chm'] = chm; _D.pop('_norm', None)
+    wyn = _rownolegle(_z_icp, [z[:3] for z in zad])
+    petle, st = [], {'kandydatow': 0, 'dopasowan': len(zad), 'dopasowanie': 0, 'degeneracja': 0, 'poprawka': 0}
+    ost = -1e9
+    for b in sorted(gdzie):
         if trasa[K[b]] - ost < co_m:
             continue
-        bl = [a for a in tr.query_ball_point(pK[b], max_odl) if trasa[K[b]] - trasa[K[a]] > min_trasa and (a, b) not in mam]
-        if not bl:
-            continue
         st['kandydatow'] += 1; najl = None
-        for a in sorted(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))[:kand]:
-            T0 = PT.odwr(pozK[a]) @ pozK[b]
-            if K[a] not in _NORM:
-                _NORM[K[a]] = PT.normalne(ch(K[a]))
-            T, fit, rmse, ev = PT.icp(ch(K[b]), ch(K[a]), T0, prep=_NORM[K[a]])
+        for i in gdzie[b]:
+            T, fit, rmse, ev = wyn[i]
             if najl is None or (fit, -rmse) > (najl[2], -najl[3]):
-                najl = (a, T0, fit, rmse, ev, T)
+                najl = (zad[i][3], zad[i][2], fit, rmse, ev, T)
         a, T0, fit, rmse, ev, T = najl
         dT = PT.odwr(T0) @ T
         pt, pa = float(np.linalg.norm(dT[:3, 3])), math.degrees(float(np.linalg.norm(PT.log_so3(dT[:3, :3]))))
@@ -152,7 +194,7 @@ def szukaj_petli(pozK, K, trasa, ch, log, juz=(), max_odl=4.0, min_trasa=12.0, c
         petle.append((a, b, T, dict(fit=round(fit, 2), rmse_mm=round(rmse * 1000, 1), poprawka_cm=round(pt * 100, 1), poprawka_st=round(pa, 2),
                                     dz_m=round(float(pK[b, 2] - pK[a, 2]), 2), trasa_m=round(float(trasa[K[b]] - trasa[K[a]]), 1))))
         ost = trasa[K[b]]
-    log(f"petle: kandydatow {st['kandydatow']}, przyjetych {len(petle)}, odrzuconych dopasowanie {st['dopasowanie']} / degeneracja {st['degeneracja']} / poprawka {st['poprawka']}")
+    log(f"petle: kandydatow {st['kandydatow']} ({len(zad)} dopasowan), przyjetych {len(petle)}, odrzuconych dopasowanie {st['dopasowanie']} / degeneracja {st['degeneracja']} / poprawka {st['poprawka']}")
     return petle, st
 
 
@@ -239,18 +281,18 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
     pozK0 = [poz[k] for k in K]
     odo = [(a, a + 1, PT.odwr(pozK0[a]) @ pozK0[a + 1]) for a in range(len(K) - 1)]
     pion = pion_z_akcelerometru(poz, czasy, K, imu)
-    chm = {}
-
-    def ch(k):                                               # podmapa klatki - w jej ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
-        if k not in chm:
-            chm[k] = PT.chmura_klatki(k, poz, skany, czasy)
-        return chm[k]
-    pozK = pozK0; petle = []; rap = {}; _NORM.clear()
+    t_ = time.time(); czas_etapow = {}
+    # podmapy klatek - w ich ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
+    _D.update(poz=poz, skany=skany, czasy=czasy)
+    chm = dict(zip(K, _rownolegle(_z_podmapa, K)))
+    czas_etapow['podmapy'] = time.time() - t_
+    log(f'  procesow roboczych {_rdzenie()}; podmapy {czas_etapow["podmapy"]:.0f} s')
+    pozK = pozK0; petle = []; rap = {}
     for nr in range(przebiegi):
         # plaszczyzny i kondygnacje z aktualnych pozycji (po pierwszym przebiegu przechyl i wysokosc sa juz poprawione)
         if nr == 0:
             akt = poz
-        plas = plaszczyzny_lokalne(akt, skany, czasy, K)
+        t_ = time.time(); plas = plaszczyzny_lokalne(akt, skany, czasy, K); tp_ = time.time() - t_
         zt = np.array([akt[k][2, 3] for k in K]); kd, lv = kondygnacje_klatek(zt)
         H = []
         for k in range(len(lv)):
@@ -260,12 +302,14 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
                 H.append(float(np.median([v for v in hh if abs(v - c_) < 0.08])))
             else:
                 H.append(None)
-        nowe_p, st = szukaj_petli(pozK, K, trasa, ch, log, juz=petle)
+        t_ = time.time(); nowe_p, st = szukaj_petli(pozK, K, trasa, chm, log, juz=petle); ti_ = time.time() - t_; t_ = time.time()
         petle = petle + nowe_p
         # plaszczyzny sa wyznaczone wzgledem pozycji `akt`; graf startuje z tych samych pozycji klatek
         pozK_start = [akt[k] for k in K]
         pozK, lf, rg, odrz = graf6(pozK_start, odo, [(a, b, T) for a, b, T, _ in petle], pion, plas, kd, lv, H, log)
         petle = [p for p, o in zip(petle, odrz) if not o]
+        czas_etapow[f'przebieg_{nr + 1}'] = {'plaszczyzny_s': round(tp_), 'petle_s': round(ti_), 'graf_s': round(time.time() - t_)}
+        log(f'  czasy przebiegu {nr + 1}: plaszczyzny {tp_:.0f} s, petle {ti_:.0f} s, graf {time.time() - t_:.0f} s')
         rap[f'przebieg_{nr + 1}'] = dict(rg, kondygnacje=[{'trasa_z': round(float(l), 2), 'H': None if h is None else round(h, 3)} for l, h in zip(lv, H)],
                                          petle_miedzy_kondygnacjami=int(sum(abs(p[3]['dz_m']) > 1.0 for p in petle)))
         log(f"  przebieg {nr + 1}: petli {len(petle)} (w tym przez schody {rap[f'przebieg_{nr + 1}']['petle_miedzy_kondygnacjami']}), pion {rg['pion_z_akcelerometru']}, "
@@ -280,6 +324,7 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
     zm = [np.linalg.norm(a[:3, 3] - p[:3, 3]) for a, p in zip(akt, poz)]
     rap.update(skanow=len(poz), klatek=len(K), trasa_m=round(float(trasa[-1]), 1), petli=len(petle), petle=[p[3] for p in petle],
                max_przesuniecie_trasy_cm=round(float(max(zm)) * 100, 1), srednie_przesuniecie_trasy_cm=round(float(np.mean(zm)) * 100, 1))
+    rap['czasy_s'] = czas_etapow
     rap['_petle_ij'] = [(K[a], K[b]) for a, b, _, _ in petle]
     log(f"wyrownanie: trasa poprawiona srednio {rap['srednie_przesuniecie_trasy_cm']} cm, max {rap['max_przesuniecie_trasy_cm']} cm")
     return akt, rap

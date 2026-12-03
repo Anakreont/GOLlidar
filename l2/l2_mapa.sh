@@ -67,16 +67,26 @@ cp "$PCD" "$WY/chmura.pcd"
 ZN=""; if [ -d "$WE" ] && [ -f "$WE/znaczniki.txt" ]; then ZN="--znaczniki $WE/znaczniki.txt"; fi
 TR=""
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ] && python "$TU/l2_trasa.py" "$WY/pointlio_wynik.bag" "$WY/trasa.csv"; then TR="--trasa $WY/trasa.csv"; fi
-python "$TU/l2_rzut.py" "$WY/chmura.pcd" "$WY" $TR $ZN
-# kontrola jakosci przed strojeniem (czas, osie, montaz): kontrola_l2.txt/json - blad nie przerywa
-if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.csv" "$WY" --log "$WY/pointlio.log" || echo "kontrola L2 nieudana"; fi
+# 3.12.2026: mapa "bez petli" (rzut, kontrola, gesta chmura, podglad 3D) liczona tylko na zyczenie (L2_BEZ_PETLI=1), gdy petle
+# sa wylaczone albo gdy wyrownanie sie nie uda - wersja wyrownana jest lepsza, a druga podwajala czas tych etapow.
+BEZ="${L2_BEZ_PETLI:-0}"; [ -n "$RB" ] || BEZ=1
+rzut_bez() {
+  python "$TU/l2_rzut.py" "$WY/chmura.pcd" "$WY" $TR $ZN
+  # kontrola jakosci przed strojeniem (czas, osie, montaz): kontrola_l2.txt/json - blad nie przerywa
+  if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.csv" "$WY" --log "$WY/pointlio.log" || echo "kontrola L2 nieudana"; fi
+}
+if [ "$BEZ" = 1 ]; then rzut_bez; else
+  # stare wyniki wersji bez petli z poprzedniego liczenia nie pasowalyby do nowej mapy
+  rm -f "$WY"/plan.json "$WY"/rzut.png "$WY"/rzut.dxf "$WY"/podglad3d.bin "$WY"/podglad3d_gesty.bin "$WY"/chmura_gesta.pcd "$WY"/kontrola_l2.txt "$WY"/kontrola_l2.json "$WY"/otwory.json "$WY"/otwory.csv "$WY"/pomieszczenia.json "$WY"/pomieszczenia.csv "$WY"/skosy.json
+fi
 # druga wersja mapy: z zamknieciem petli (mapa bez petli zostaje w $WY, z petlami w $WY/petle) - blad nie psuje wyniku
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   echo "== zamykanie petli"
   # petle/trasa.csv = trasa po petlach i korekcie Z (dryf w pionie) - kondygnacje liczone z niej
   # gesta chmura z surowych skanow l2.bag (Point-LIO zapisuje tylko przerzedzone) - dla obu wersji mapy
   # 3.12.2026: rzut mapy z petlami liczony z GESTEJ chmury (wszystkie pomiary + promienie.npz -> otwory); L2_RZUT_GESTA=0 = jak dawniej
-  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" --gesta-bez "$WY/chmura_gesta.pcd" && \
+  GB=""; [ "$BEZ" = 1 ] && GB="--gesta-bez $WY/chmura_gesta.pcd"
+  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" $GB && \
      TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
      { RZP="$WY/petle/chmura.pcd"; [ "${L2_RZUT_GESTA:-1}" = 1 ] && [ -s "$WY/petle/chmura_gesta.pcd" ] && RZP="$WY/petle/chmura_gesta.pcd"; true; } && \
      python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN; then
@@ -84,6 +94,7 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
     python "$TU/l2_kontrola.py" "$WY/petle/chmura.pcd" "${TRP#--trasa }" "$WY/petle" || echo "kontrola L2 (petle) nieudana"
   else
     echo "zamykanie petli nieudane - zostaje mapa bez petli"; mkdir -p "$WY/petle"; echo "zamykanie petli nieudane - szczegoly w przebieg.log" > "$WY/petle/blad.txt"
+    if [ "$BEZ" != 1 ]; then BEZ=1; rzut_bez; fi
   fi
   if [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$WY/pointlio_wynik.bag"; fi
 fi
@@ -93,6 +104,7 @@ if [ "$BAG_TYMCZ" = 1 ] && [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$BAG"; fi
 # + gesty podglad na komputer (2 cm, do 6 mln pkt, ok. 36 MB; strona pokazuje domyslnie polowe - suwak 'punkty')
 for D in "$WY" "$WY/petle"; do
   [ -f "$D/chmura.pcd" ] || continue
+  [ "$D" = "$WY" ] && [ "$BEZ" != 1 ] && [ -f "$WY/petle/plan.json" ] && continue      # wersja bez petli nieliczona
   G3="$D/chmura.pcd"; [ -s "$D/chmura_gesta.pcd" ] && G3="$D/chmura_gesta.pcd"   # gesta (wszystkie punkty) tylko do podgladu
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 6000000 || echo "gesty podglad 3D nieudany ($D)"
