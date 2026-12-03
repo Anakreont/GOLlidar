@@ -364,7 +364,7 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
    b("pokazWidok('wpl2');p2Narz('przekroj')",'✂ Nowy przekrój – wskaż 2 punkty na Planie','');
   const m3=ma2('model3d.obj');
   pob+='<h5>3D</h5>'+b("l2Gen3d('model3d.dxf')",'⬇ Model 3D DXF','ściany od podłogi do sufitu, 3DFACE')+b("l2Gen3d('model3d.obj')",'⬇ Model 3D OBJ','')+b("l2Gen3d('model3d.stl')",'⬇ Model 3D STL','')+
-   b("l2Gen3d('chmura3d.dxf')",'⬇ Chmura punktów DXF 3D','przerzedzona, warstwa CHMURA')+b("l2Gen3d('chmura.ply')",'⬇ Chmura punktów PLY','pełna')+a(plik(pre+'chmura.pcd'),'⬇ Chmura punktów PCD','pełna',!ma2('chmura.pcd'))+
+   b("l2Gen3d('chmura3d.dxf')",'⬇ Chmura punktów DXF 3D','przerzedzona, warstwa CHMURA')+b("l2Gen3d('chmura.ply')",'⬇ Chmura punktów PLY','pełna')+b("l2Gen3d('chmura.las')",'⬇ Chmura punktów LAS','najgęstsza, do programów scan-to-BIM (Cloud2BIM, Revit)')+a(plik(pre+'chmura.pcd'),'⬇ Chmura punktów PCD','pełna',!ma2('chmura.pcd'))+
    (m3?'':'<div class="mala" style="padding:2px 10px">Model 3D liczy się przy pierwszym pobraniu (do minuty).</div>');
   pob+='<h5>Tabele</h5>'+(ma2('pomieszczenia_poprawione.csv')?a(plik(pre+'pomieszczenia_poprawione.csv'),'⬇ Pomieszczenia CSV (poprawione)','po Twoich poprawkach'):'')+a(plik(pre+'pomieszczenia.csv'),'⬇ Pomieszczenia CSV (automat)','powierzchnie, wysokości, kubatury',!ma2('pomieszczenia.csv'))+a(plik(pre+'otwory.csv'),'⬇ Okna i drzwi CSV','',!ma2('otwory.csv'));
   const zaj=L2.stan=='czeka'||L2.stan=='liczy';

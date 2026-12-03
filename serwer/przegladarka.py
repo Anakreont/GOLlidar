@@ -20,7 +20,7 @@ import skan_web as SW          # tylko funkcje czytajace CSV inwentaryzacji
 
 ARGS = None
 SESJA_RE = re.compile(r'^[A-Za-z0-9_+\-]{1,100}$')
-PLIK_RE = re.compile(r'^((_wynik|_porownanie|_wynik/l2|_wynik/l2/petle)/)?[A-Za-z0-9_\-]{1,60}\.(jpg|csv|txt|bin|dxf|png|json|obj|log|pcd|npz|stl|ply|xml)$')
+PLIK_RE = re.compile(r'^((_wynik|_porownanie|_wynik/l2|_wynik/l2/petle)/)?[A-Za-z0-9_\-]{1,60}\.(jpg|csv|txt|bin|dxf|png|json|obj|log|pcd|npz|stl|ply|xml|las)$')
 KOLEJKA = queue.PriorityQueue()   # (0 = recznie z przycisku, 1 = automat, licznik, sesja)
 NR_ZLEC = __import__('itertools').count()
 W_TOKU = {}                    # sesja -> 'czeka' | 'liczy'
@@ -657,7 +657,7 @@ def licz_nakladke(n, k):
 
 
 # wyniki narzedzi L2 na zadanie (l2/l2_ciecia.py) i plan.json (l2_rzut.py)
-L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.ply|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
+L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
 ZAKRES3D = {}
@@ -1234,7 +1234,7 @@ class H(BaseHTTPRequestHandler):
                 with open(p, 'rb') as fh:
                     dane = fh.read()
             nag = [('Content-Disposition', f'attachment; filename="{q["n"]}_{nazwa}"')] \
-                if f.endswith(('.dxf', '.bin', '.csv', '.pcd', '.xml')) else []
+                if f.endswith(('.dxf', '.bin', '.csv', '.pcd', '.xml', '.las', '.ply')) else []
             return self._wyslij(200, typ, dane, nag)
         self.send_error(404)
 

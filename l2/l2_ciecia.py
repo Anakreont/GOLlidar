@@ -8,7 +8,8 @@
     python l2_ciecia.py usun <wynik_l2> --nazwa A
     python l2_ciecia.py model3d <wynik_l2>
         -> model3d.obj, model3d.stl, model3d.dxf (sciany wyciagniete od podlogi do sufitu, 3DFACE),
-           chmura3d.dxf (przerzedzona chmura jako POINT 3D), chmura.ply
+           chmura3d.dxf (przerzedzona chmura jako POINT 3D), chmura.ply,
+           chmura.las (najgestsza chmura, LAS 1.2 - do programow scan-to-BIM)
 
 <wynik_l2> = katalog z chmura.pcd i plan.json (l2_rzut.py). Wspolrzedne w metrach, skala 1:1.
 """
@@ -63,6 +64,51 @@ def uklad_planu(P, PL):
             a_, b_, x0, y0 = k['poz']
             P[m, 2] -= a_ * (P[m, 0] - x0) + b_ * (P[m, 1] - y0)
     return P
+
+
+def chmura_gesta(wy):
+    """Najgestsza chmura mapy w ukladzie planu: chmura_gesta.pcd (wszystkie punkty skanera), a gdy jej nie ma - chmura.pcd."""
+    g = os.path.join(wy, 'chmura_gesta.pcd')
+    if not os.path.exists(g):
+        return chmura(wy)
+    from l2_podglad3d import czytaj_pcd
+    P = czytaj_pcd(g); P = P[np.isfinite(P).all(1)]
+    pj = os.path.join(wy, 'plan.json')
+    if os.path.exists(pj):
+        PL = json.load(open(pj, encoding='utf-8'))
+        if 'obrot' not in PL:
+            try:
+                PL['obrot'] = float(json.load(open(os.path.join(wy, 'kondygnacje_reczne.json'))).get('obrot') or 0)
+            except (OSError, ValueError):
+                pass
+        P = uklad_planu(P, PL)
+    return P
+
+
+def zapisz_las(plik, P):
+    """Chmura jako LAS 1.2 (format punktu 0, metry, rozdzielczosc 1 mm) - dla programow scan-to-BIM (Cloud2BIM, Revit/ReCap,
+    CloudCompare). Bez bibliotek: naglowek 227 bajtow + rekordy po 20 bajtow."""
+    import datetime
+    P = np.asarray(P, float)[:, :3]
+    if not len(P):
+        raise SystemExit('pusta chmura - nie ma czego zapisac do LAS')
+    mn, mx = P.min(0), P.max(0); sk = 0.001; off = np.floor(mn)
+    d = datetime.date.today()
+    h = b'LASF' + struct.pack('<HH', 0, 0) + bytes(16) + struct.pack('<BB', 1, 2)
+    h += b'GOLlidar'.ljust(32, b'\0') + b'GOLlidar l2_ciecia'.ljust(32, b'\0')
+    h += struct.pack('<HHHIIBHI', d.timetuple().tm_yday, d.year, 227, 227, 0, 0, 20, len(P))
+    h += struct.pack('<5I', len(P), 0, 0, 0, 0)
+    h += struct.pack('<3d', sk, sk, sk) + struct.pack('<3d', *off)
+    h += struct.pack('<6d', mx[0], mn[0], mx[1], mn[1], mx[2], mn[2])
+    assert len(h) == 227
+    rek = np.zeros(len(P), dtype=[('x', '<i4'), ('y', '<i4'), ('z', '<i4'), ('i', '<u2'), ('fl', 'u1'), ('kl', 'u1'),
+                                  ('kat', 'i1'), ('uz', 'u1'), ('zr', '<u2')])
+    Q = np.round((P - off) / sk).astype(np.int32)
+    rek['x'], rek['y'], rek['z'] = Q[:, 0], Q[:, 1], Q[:, 2]
+    rek['fl'] = 0b00001001                        # odbicie 1 z 1
+    with open(plik + '.tmp', 'wb') as f:
+        f.write(h); f.write(rek.tobytes())
+    os.replace(plik + '.tmp', plik)
 
 
 def plan(wy):
@@ -319,7 +365,9 @@ def model3d(wy, grub_sc=0.10, voxel=0.06, maks=150000):
     with open(os.path.join(wy, 'chmura.ply'), 'wb') as f:
         f.write(f'ply\nformat binary_little_endian 1.0\ncomment GOLlidar L2\nelement vertex {len(P)}\nproperty float x\nproperty float y\nproperty float z\nend_header\n'.encode())
         f.write(P.astype('<f4').tobytes())
-    print(f'model 3D: {len(F)} trojkatow; chmura3d.dxf {len(Q)} pkt; chmura.ply {len(P)} pkt')
+    G = chmura_gesta(wy)
+    zapisz_las(os.path.join(wy, 'chmura.las'), G)
+    print(f'model 3D: {len(F)} trojkatow; chmura3d.dxf {len(Q)} pkt; chmura.ply {len(P)} pkt; chmura.las {len(G)} pkt')
 
 
 def main():
