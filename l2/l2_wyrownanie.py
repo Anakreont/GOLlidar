@@ -117,6 +117,9 @@ def kondygnacje_klatek(zt, odstep=1.8):
     return np.where(np.abs(zt - lv[kd]) < 1.3, kd, -1), lv
 
 
+_NORM = {}                                                   # normalne podmap (cel ICP) - liczone raz na klatke
+
+
 def szukaj_petli(pozK, K, trasa, ch, log, juz=(), max_odl=4.0, min_trasa=12.0, co_m=2.0, kand=3):
     """Petle miedzy klatkami bliskimi w 3D (takze z roznych kondygnacji - schody) i dalekimi po trasie. ICP 6 stopni swobody
     na podmapach. Zwraca [(a, b, T_ab, info)]."""
@@ -132,7 +135,9 @@ def szukaj_petli(pozK, K, trasa, ch, log, juz=(), max_odl=4.0, min_trasa=12.0, c
         st['kandydatow'] += 1; najl = None
         for a in sorted(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))[:kand]:
             T0 = PT.odwr(pozK[a]) @ pozK[b]
-            T, fit, rmse, ev = PT.icp(ch(K[b]), ch(K[a]), T0)
+            if K[a] not in _NORM:
+                _NORM[K[a]] = PT.normalne(ch(K[a]))
+            T, fit, rmse, ev = PT.icp(ch(K[b]), ch(K[a]), T0, prep=_NORM[K[a]])
             if najl is None or (fit, -rmse) > (najl[2], -najl[3]):
                 najl = (a, T0, fit, rmse, ev, T)
         a, T0, fit, rmse, ev, T = najl
@@ -240,7 +245,7 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
         if k not in chm:
             chm[k] = PT.chmura_klatki(k, poz, skany, czasy)
         return chm[k]
-    pozK = pozK0; petle = []; rap = {}
+    pozK = pozK0; petle = []; rap = {}; _NORM.clear()
     for nr in range(przebiegi):
         # plaszczyzny i kondygnacje z aktualnych pozycji (po pierwszym przebiegu przechyl i wysokosc sa juz poprawione)
         if nr == 0:

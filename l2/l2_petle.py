@@ -88,9 +88,10 @@ OKNO_KLATKI = 2.0 if WSPOLNA else 1.0
 KANDYDATOW = 3 if WSPOLNA else 1
 
 
-def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08)):
-    """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji)."""
-    tr, N, plas = normalne(dst)
+def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None):
+    """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji).
+    prep = normalne(dst) policzone wczesniej (ta sama podmapa jest celem wielu dopasowan)."""
+    tr, N, plas = prep if prep is not None else normalne(dst)
     dobre = plas < 0.08
     T = T0.copy(); H = np.eye(6)
     for etap, dmax in enumerate(progi):
