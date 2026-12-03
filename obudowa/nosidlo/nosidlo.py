@@ -49,7 +49,8 @@ OPT_NAD_PAS = 194.2            # srodek optyczny nad dolem pasa (z geometrii gie
 PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne plyty)
 RURA, RURA_SC = 25.0, 2.0
 RURA_Y0 = 203.0                # nad puszka (gora puszki 200)
-RURA_Y1 = PAS_Y0 + 150.0       # gora rury 20 mm pod poczatkiem giecia
+RURA_Y1 = PAS_Y0 + 108.0       # gora rury tuz pod poczatkiem poszerzenia pasa (zatyczka 25 x 25 na koniec rury)
+PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 25.0, 110.0, 55.0   # pas waski jak rura, potem lagodnie (dwa luki) do 80 przed gieciem
 RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5 przez rure do plyty
 
 # uchwyt baterii Parkside X20V (parkside_holder.stl: 79 x 69,8 x 20, 2 otwory O5,3 co 35 mm wzdluz wsuwania)
@@ -172,9 +173,25 @@ def dxf_plyta(msp, ob, kola, dx=0.0, dy=0.0, opis=True):
                      dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
 
 
+def pas_obrys():
+    """Rozwiniecie pasa w ukladzie (x od osi, y od dolu): waski 25 jak rura, przejscie po dwoch lukach stycznych do 80,
+    polka z naroznikami R14."""
+    h0, h1, L, y1 = PAS_WASKI / 2, PAS_W / 2, PAS_POSZ_L, PAS_POSZ0
+    d = h1 - h0; Rr = (L * L + d * d) / (4 * d)
+    bok = [(h0, 0.0), (h0, y1)]
+    for k in range(1, 41):
+        y = y1 + L / 2 * k / 40; bok.append((h0 + Rr - math.sqrt(Rr * Rr - (y - y1) ** 2), y))
+    for k in range(1, 41):
+        y = y1 + L / 2 + L / 2 * k / 40; bok.append((h1 - Rr + math.sqrt(max(Rr * Rr - (y - y1 - L) ** 2, 0)), y))
+    bok.append((h1, PAS_DL - 50))
+    p = Polygon(bok + [(-x, y) for x, y in bok[::-1]])
+    p = p.union(sbox(-h1, PAS_DL - 100, h1, PAS_DL).buffer(-14, join_style=2).buffer(14, quad_segs=32))
+    return p.buffer(-3, join_style=2).buffer(3, quad_segs=16)
+
+
 def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
-    msp.add_lwpolyline([(dx, dy), (dx + PAS_W, dy), (dx + PAS_W, dy + PAS_DL), (dx, dy + PAS_DL)], close=True,
-                       dxfattribs={'layer': 'KONTUR'})
+    msp.add_lwpolyline([(x + dx + PAS_W / 2, y + dy, b) for x, y, b in luki(pas_obrys().exterior.coords)], format='xyb',
+                       close=True, dxfattribs={'layer': 'KONTUR'})
     cx = dx + PAS_W / 2
     for y in PAS_M:
         msp.add_circle((cx, dy + y), 2.75, dxfattribs={'layer': 'OTWORY'})
@@ -183,7 +200,7 @@ def dxf_pas(msp, dx=0.0, dy=0.0, opis=True):
     yg = dy + PAS_PROSTY + PAS_LUK / 2
     msp.add_line((dx, yg), (dx + PAS_W, yg), dxfattribs={'layer': 'GIECIE'})
     if opis:
-        msp.add_text(f'PAS LIVOX  Al {PAS_GR:g} mm  {PAS_W:g} x {PAS_DL:.1f}', dxfattribs={'layer': 'OPIS', 'height': 4}).set_placement((dx, dy - 9))
+        msp.add_text(f'PAS LIVOX  Al {PAS_GR:g} mm  {PAS_WASKI:g}/{PAS_W:g} x {PAS_DL:.1f}', dxfattribs={'layer': 'OPIS', 'height': 4}).set_placement((dx, dy - 9))
         msp.add_text(f'giecie {PAS_KAT:g}st DO TYLU (od plecow), R wewn. {PAS_RW:g}, os giecia {PAS_PROSTY + PAS_LUK / 2:.1f} od dolu',
                      dxfattribs={'layer': 'OPIS', 'height': 2.5}).set_placement((dx, dy - 14))
         msp.add_text('2x %%c5,5 (M5) w osi', dxfattribs={'layer': 'OPIS', 'height': 2.2}).set_placement((dx + PAS_W + 2, dy + 12))
@@ -325,10 +342,21 @@ def pas_bryla():
     ty, tz = math.cos(a_k), math.sin(a_k)
     pts_i.append((pts_i[-1][0] + ty * PAS_ZA, pts_i[-1][1] + tz * PAS_ZA))
     pts_o.append((pts_o[-1][0] + ty * PAS_ZA, pts_o[-1][1] + tz * PAS_ZA))
-    prof = np.array(pts_i + pts_o[::-1])
-    cs = m3.CrossSection([prof], m3.FillRule.EvenOdd)
-    b = m3.Manifold.extrude(cs, PAS_W)               # (y, z) -> (X', Y'), wyciagniecie wzdluz Z'
+    # luk giecia (stala szerokosc 80)
+    prof = np.array(pts_i[1:-1] + pts_o[1:-1][::-1])
+    b = m3.Manifold.extrude(m3.CrossSection([prof], m3.FillRule.EvenOdd), PAS_W)
     b = b.transform([[0, 0, 1, PAS_X0], [1, 0, 0, 0], [0, 1, 0, 0]])
+    O = pas_obrys()
+    # odcinek prosty na rurze
+    dol = O.intersection(sbox(-50, -1, 50, PAS_PROSTY))
+    b += przekroj(dol, PAS_GR).translate([W / 2, y0, zs])
+    # polka za gieciem: uklad (x, u wzdluz polki), grubosc w strone srodka luku
+    gora = O.intersection(sbox(-50, PAS_PROSTY + PAS_LUK, 50, PAS_DL + 1))
+    from shapely import affinity
+    gora = affinity.translate(gora, 0, -(PAS_PROSTY + PAS_LUK))
+    nY, nZ = math.sin(a_k), -math.cos(a_k)
+    S = pts_i[-2]
+    b += przekroj(gora, PAS_GR).transform([[1, 0, 0, W / 2], [0, ty, -nY, S[0]], [0, tz, -nZ, S[1]]])
     # czujnik stoi na gornej stronie polki (ta strona pasa, ktora nizej przylega do plyty)
     d = 43.0
     sy, sz = pts_i[-2][0] + ty * d, pts_i[-2][1] + tz * d
@@ -448,7 +476,7 @@ def rysunek(ob, kola, plik):
     ax.text(0, H + 14, f'PŁYTA PLECOWA  Al {GR:g} mm, widok od strony sprzętu (plecy operatora pod spodem)', fontsize=10, weight='bold')
     # pas
     X0 = W + 75
-    ax.add_patch(Rectangle((X0, 0), PAS_W, PAS_DL, fc='#f1e3c8', ec='k', lw=1.3))
+    ax.add_patch(MPoly(np.asarray(pas_obrys().exterior.coords) + [X0 + PAS_W / 2, 0], closed=True, fc='#f1e3c8', ec='k', lw=1.3))
     ax.add_patch(Rectangle((X0, PAS_PROSTY), PAS_W, PAS_LUK, fc='green', alpha=.25, lw=0))
     ax.plot([X0, X0 + PAS_W], [PAS_PROSTY + PAS_LUK / 2] * 2, 'g--', lw=0.9)
     for y in PAS_M:
@@ -462,7 +490,8 @@ def rysunek(ob, kola, plik):
     ax.text(xr, PAS_PROSTY + PAS_LUK / 2, f'gięcie {PAS_KAT:g}° · oś {PAS_PROSTY + PAS_LUK / 2:.1f}', color='g', **t)
     ax.text(xr, PAS_CZ - 24, f'2 × Ø3,4 · {PAS_CZ - 24:.1f}', **t); ax.text(xr, PAS_CZ + 24, f'2 × Ø3,4 · {PAS_CZ + 24:.1f}', **t)
     ax.text(xr, PAS_CZ, 'Livox 65 × 65\n(M3: 36 × 48)', color='gray', **t)
-    wym(X0, -10, X0 + PAS_W, -10, f'{PAS_W:g}', (0, 4)); wym(X0 - 10, 0, X0 - 10, PAS_DL, f'{PAS_DL:.1f}', (-5, 0), rotation=90)
+    wym(X0, PAS_DL + 8, X0 + PAS_W, PAS_DL + 8, f'{PAS_W:g}', (0, 4)); wym(X0 + 27.5, -10, X0 + 52.5, -10, f'{PAS_WASKI:g}', (0, 4))
+    ax.text(X0 + PAS_W + 4, PAS_POSZ0 + PAS_POSZ_L / 2, f'poszerzenie {PAS_POSZ0:g}…{PAS_POSZ0 + PAS_POSZ_L:g}\n(2 łuki R{((PAS_POSZ_L**2 + ((PAS_W - PAS_WASKI) / 2)**2) / (2 * (PAS_W - PAS_WASKI))):.1f})', fontsize=7, va='center'); wym(X0 - 10, 0, X0 - 10, PAS_DL, f'{PAS_DL:.1f}', (-5, 0), rotation=90)
     ax.text(X0 - 14, H + 14, f'PAS LIVOXA  Al {PAS_GR:g} mm (rozwinięcie)', fontsize=10, weight='bold')
     ax.set_xlim(-40, X0 + PAS_W + 70); ax.set_ylim(-34, H + 24)
     fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)

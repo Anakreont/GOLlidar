@@ -20,8 +20,11 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 ## Maszt (od 3.12.2026, 22:10)
 - Pomiar Piotra: górna krawędź sztywnej płyty nosidła 150 cm od ziemi, wzrost 178 cm. Cel: środek optyczny Livoxa ok. 8 cm nad głową.
-- Rura Al 25 × 25 × 2, długość 413 mm (y 203…616 w układzie płyty, wystaje 316 mm nad płytę), ok. 205 g. Pas Livoxa przykręcony do tylnej ścianki rury 2 × M5 w osi (12 i 88 mm od dołu pasa) (dół pasa 150 mm pod górną krawędzią rury).
+- Rura Al 25 × 25 × 2, długość 371 mm (y 203…574, wystaje 274 mm nad płytę), ok. 184 g. Pas Livoxa przykręcony do tylnej ścianki rury 2 × M5 w osi (12 i 88 mm od dołu pasa) (dół pasa 150 mm pod górną krawędzią rury).
 - Wynik: środek optyczny ok. 186 cm, góra czujnika ok. 189 cm od ziemi (drzwi 200 cm – przejdzie, przy niższych schylić się). Wysokość zmienia się parametrem `CEL_OPT`.
+
+## Pas Livoxa – kształt (22:15)
+- Dolna część 25 mm szeroka jak rura, od 110 do 165 mm łagodne poszerzenie (dwa łuki R34,4) do 80, półka z narożnikami R14. Do wycięcia na CNC razem z płytą (z płaskownika 80 × 4 tylko wyrzynarką). Rura krótsza: 371 mm, kończy się pod poszerzeniem; na koniec zatyczka 25 × 25.
 
 ## Pas Livoxa
 - Rozwinięcie 80 × 275,9; gięcie **125° do tyłu (od pleców)**, promień wewnętrzny 8 mm, oś gięcia 180,5 mm od dołu. Półka opada 35° do tyłu, Livox stoi na jej górnej stronie pochylony 35° do tyłu.
