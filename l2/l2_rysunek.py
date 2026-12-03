@@ -603,7 +603,7 @@ def rysuj_kondygnacje(k, kat, pokoje, wiel, m, zewn, otw, W, wymiary=True):
         R.tekst('OPISY', pt + [0, 0.20], f"{d.get('nr', '')}" + (f' {naz}' if naz else ''), h=0.16)
         R.tekst('OPISY', pt, f'{g.area:.2f} m²'.replace('.', ','), h=0.12)
         if d.get('wys_m'):
-            R.tekst('OPISY', pt - [0, 0.18], f"h = {float(d['wys_m']):.2f}".replace('.', ','), h=0.10)
+            R.tekst('OPISY', pt - [0, 0.18], f"h = {float(d['wys_m']) * 100:.0f}", h=0.10)
         if wymiary and g.area > 1.0:
             ph = przedzial_w(g, pt - [0, 0.45], 'H') or przedzial_w(g, pt, 'H')
             pv = przedzial_w(g, pt + [0.0, 0], 'V')

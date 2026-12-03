@@ -378,7 +378,7 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
   pob+='<h5>Rysunki 2D (DXF)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Rzut: ściany do lica, okna, drzwi, pomieszczenia',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'',!jest)+
    (jest?wr('Rysunek: ściany z grubością, wymiary, opisy','wersja próbna','<a href="#" onclick="l2Rysunek(0);return false">⬇ DXF</a><a href="#" onclick="l2Rysunek(1);return false">👁 podgląd</a>'):'')+
    b("l2PoziomyPlan()",'⬇ Przekrój poziomy','wysokość cięcia każdej kondygnacji – z zakładki Plan',ch);
-  if(prz.length)pob+='<h5>Przekroje pionowe</h5>'+prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+liczba(p.dl)+' m, kond. '+p.kond)).join('');
+  if(prz.length)pob+='<h5>Przekroje pionowe</h5>'+prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+cm(p.dl)+' cm, kond. '+p.kond)).join('');
   pob+='<h5>3D</h5>'+wr('Model ścian','od podłogi do sufitu',f3('model3d.dxf','DXF')+f3('model3d.obj','OBJ')+f3('model3d.stl','STL'))+
    wr('Chmura punktów',ma2('model3d.obj')?'':'pierwsze pobranie liczy się do minuty',f3('chmura_budynek.las','LAS budynek','przycięta do budynku – do Cloud2BIM, Revit')+f3('chmura.las','LAS cała','najgęstsza, bez przycięcia')+f3('chmura.ply','PLY')+
     (ma2('chmura.pcd')?'<a href="'+plik(pre+'chmura.pcd')+'">PCD</a>':'')+f3('chmura3d.dxf','DXF','przerzedzona, warstwa CHMURA'));
@@ -443,7 +443,7 @@ function panel(){if(!M){const cz=S.czujniki||{d500:true};$('panel').innerHTML='<
  '<h3>Obrót rzutu</h3><div class="rzad"><button class="btn" onclick="obroc(-90)">⟲90°</button><button class="btn" onclick="obroc(-1)">⟲1°</button><button class="btn" onclick="obroc(1)">⟳1°</button><button class="btn" onclick="obroc(90)">⟳90°</button></div>'+
  '<div class="rzad"><input type="text" id="ob" style="width:80px" value="'+obr().toFixed(1)+'" onchange="ustObrot(this.value)"> °</div>'+
  '<div class="rzad"><button class="btn gl" onclick="zapisz()">Zapisz nazwę i obrót</button></div><div class="mala">Zapis zmienia też pliki DXF i model 3D.</div>'+
- '<h3>Podsumowanie</h3><div class="stat"><div><b>'+k.szer.toFixed(1)+' × '+k.wys.toFixed(1)+' m</b>obrys</div><div><b>'+(k.wysokosc_m?k.wysokosc_m.toFixed(2)+' m':'–')+'</b>wysokość</div>'+
+ '<h3>Podsumowanie</h3><div class="stat"><div><b>'+cm(k.szer)+' × '+cm(k.wys)+' cm</b>obrys</div><div><b>'+(k.wysokosc_m?cm(k.wysokosc_m)+' cm':'–')+'</b>wysokość</div>'+
  '<div><b>'+zn.filter(r=>r.rodzaj=='foto').length+'</b>zdjęć</div><div><b>'+zn.filter(r=>r.rodzaj=='przekroj').length+'</b>przekrojów</div></div>'+
  '<p class="mala">'+esc(k.wysokosc_zrodlo||'')+' · policzono '+esc(M.policzono)+'</p>'+panelKontrola()}
 function odl(m){return Math.hypot(m.b[0]-m.a[0],m.b[1]-m.a[1])}
@@ -452,9 +452,9 @@ function statKontrola(L_){if(!L_.length)return null;const e=L_.map(m=>odl(m)-m.l
 function panelKontrola(){const k=M.kondygnacje[seg],L_=KO.filter(m=>m.seg==k.nr),s=statKontrola(L_);
  const Lm_=MIARY.filter(m=>m.seg==k.nr);
  return '<h3>Zmierz</h3><div class="rzad"><button class="btn'+(tryb=='miara'?' gl':'')+'" onclick="trybMiara()">📐 '+(tryb=='miara'?(pA?'kliknij drugi punkt…':'kliknij pierwszy punkt…'):'Zmierz odległość (2 punkty)')+'</button>'+(Lm_.length?'<button class="btn" onclick="MIARY=MIARY.filter(m=>m.seg!='+k.nr+');panel();rys()">✕ wyczyść</button>':'')+'</div>'+
- (Lm_.length?'<p class="mala">'+Lm_.map(m=>odl(m).toFixed(3).replace('.',',')+' m').join(' · ')+'</p>':'<p class="mala">Punkt przyciąga się do ściany lub chmury. Pomiary nie są zapisywane.</p>')+
+ (Lm_.length?'<p class="mala">'+Lm_.map(m=>cm(odl(m),1)+' cm').join(' · ')+'</p>':'<p class="mala">Punkt przyciąga się do ściany lub chmury. Pomiary nie są zapisywane.</p>')+
  '<h3>Pomiary kontrolne</h3><div class="rzad"><button class="btn'+(tryb=='kontrola'?' gl':'')+'" onclick="trybKontrola()">📏 '+(tryb=='kontrola'?(pA?'kliknij drugi punkt…':'kliknij pierwszy punkt…'):'Dodaj pomiar (2 punkty + dalmierz)')+'</button></div>'+
- (L_.length?'<table>'+L_.map(m=>'<tr><td>'+esc(m.opis||'pomiar')+'<br><span class="mala">skan '+odl(m).toFixed(3)+' · dalmierz '+m.laser_m.toFixed(3)+' m</span></td><td><b>'+((odl(m)-m.laser_m)*100).toFixed(1)+' cm</b></td><td><button class="btn" onclick="usunKontrola('+KO.indexOf(m)+')">✕</button></td></tr>').join('')+'</table>':'<p class="mala">Kliknij dwa punkty na ścianach i wpisz wymiar z dalmierza. Program liczy błąd mapy.</p>')+
+ (L_.length?'<table>'+L_.map(m=>'<tr><td>'+esc(m.opis||'pomiar')+'<br><span class="mala">skan '+cm(odl(m),1)+' · dalmierz '+cm(m.laser_m,1)+' cm</span></td><td><b>'+((odl(m)-m.laser_m)*100).toFixed(1)+' cm</b></td><td><button class="btn" onclick="usunKontrola('+KO.indexOf(m)+')">✕</button></td></tr>').join('')+'</table>':'<p class="mala">Kliknij dwa punkty na ścianach i wpisz wymiar z dalmierza. Program liczy błąd mapy.</p>')+
  (s?'<div class="stat"><div><b>'+(s.rmse*100).toFixed(1)+' cm</b>RMSE</div><div><b>'+(s.me*100).toFixed(1)+' cm</b>błąd średni</div><div><b>'+(s.mx*100).toFixed(1)+' cm</b>maks.</div><div><b>'+s.st+'</b>'+s.n+' pomiarów</div></div><p class="mala">PASS: RMSE ≤ 3 cm, WARNING ≤ 5 cm, FAIL > 5 cm; poniżej 3 pomiarów – NOT_VALIDATED. Pomiarów kontrolnych nie używamy do poprawiania mapy.</p>':'')}
 function trybMiara(){tryb=tryb=='miara'?null:'miara';pA=null;panel();c.style.cursor=tryb?'crosshair':'grab'}
 function trybKontrola(){tryb=tryb=='kontrola'?null:'kontrola';pA=null;panel();c.style.cursor=tryb?'crosshair':'grab'}
@@ -502,7 +502,7 @@ function rys(){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.wid
   z.wym.forEach(w=>{const[a1,b1]=P(w[0],w[1]),[a2,b2]=P(w[2],w[3]),L=Math.hypot(a2-a1,b2-b1)||1,ux=(a2-a1)/L,uy=(b2-b1)/L;
    g.strokeStyle=KOL.pomiar;g.lineWidth=1.5;g.beginPath();g.moveTo(a1,b1);g.lineTo(a2,b2);
    [[a1,b1],[a2,b2]].forEach(([x,y])=>{g.moveTo(x-uy*7,y+ux*7);g.lineTo(x+uy*7,y-ux*7)});g.stroke();
-   const t=liczba(w[4])+' m',mx=(a1+a2)/2,my=(b1+b2)/2;let an=Math.atan2(uy,ux);if(an>Math.PI/2)an-=Math.PI;if(an<-Math.PI/2)an+=Math.PI;
+   const t=cm(w[4])+' cm',mx=(a1+a2)/2,my=(b1+b2)/2;let an=Math.atan2(uy,ux);if(an>Math.PI/2)an-=Math.PI;if(an<-Math.PI/2)an+=Math.PI;
    g.save();g.translate(mx,my);g.rotate(an);g.font='bold 12px system-ui';const tw=g.measureText(t).width;g.fillStyle='rgba(255,255,255,.9)';g.fillRect(-tw/2-3,-16,tw+6,15);
    g.fillStyle=KOL.pomiar;g.textAlign='center';g.fillText(t,0,-4);g.restore();g.textAlign='left'})});
  k.znaczniki.forEach(z=>{if(z.rodzaj=='system'||z.rodzaj=='sala'||!W[z.rodzaj])return;const[a,b]=P(z.x,z.y),rr=z===wyb?11:8;
@@ -512,9 +512,9 @@ function rys(){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.wid
   if(wid.s>55){g.fillStyle='#374151';g.font='11px system-ui';g.fillText((etykieta(z)+(z.rodzaj=='pomiar'&&z.ile>1?'  ('+z.ile+' pomiary)':'')).slice(0,z.rodzaj=='pomiar'?60:34),a+rr+4,b+4)}});
  KO.filter(m=>m.seg==k.nr).forEach(m=>{const[a1,b1]=P(m.a[0],m.a[1]),[a2,b2]=P(m.b[0],m.b[1]);g.strokeStyle='#16a34a';g.lineWidth=2.5;g.beginPath();g.moveTo(a1,b1);g.lineTo(a2,b2);g.stroke();
   [[a1,b1],[a2,b2]].forEach(([x,y])=>{g.fillStyle='#16a34a';g.beginPath();g.arc(x,y,4,0,7);g.fill()});const e_=(odl(m)-m.laser_m)*100;g.fillStyle='#14532d';g.font='bold 12px system-ui';g.fillText((m.opis?m.opis+': ':'')+e_.toFixed(1)+' cm',(a1+a2)/2+6,(b1+b2)/2-6)});
- MIARY.filter(m=>m.seg==k.nr).forEach(m=>wymiar(g,P(m.a[0],m.a[1]),P(m.b[0],m.b[1]),odl(m).toFixed(3).replace('.',',')+' m','#2563eb'));
+ MIARY.filter(m=>m.seg==k.nr).forEach(m=>wymiar(g,P(m.a[0],m.a[1]),P(m.b[0],m.b[1]),cm(odl(m),1)+' cm','#2563eb'));
  if(pA){const[a,b]=P(pA[0],pA[1]);g.fillStyle=tryb=='miara'?'#2563eb':'#16a34a';g.beginPath();g.arc(a,b,6,0,7);g.fill()}
- const Lm=wid.s>=120?.5:wid.s>=50?1:wid.s>=20?2:5;g.fillStyle='#111827';g.fillRect(16,r.height-40,Lm*wid.s,4);g.font='12px system-ui';g.fillText(Lm+' m',16,r.height-46);
+ const Lm=wid.s>=120?.5:wid.s>=50?1:wid.s>=20?2:5;g.fillStyle='#111827';g.fillRect(16,r.height-40,Lm*wid.s,4);g.font='12px system-ui';g.fillText(Lm*100+' cm',16,r.height-46);
  g.fillStyle='#111827';g.font='bold 15px system-ui';g.fillText((NZ[k.nr]||{}).nazwa||'Odcinek '+k.nr,r.width-g.measureText((NZ[k.nr]||{}).nazwa||'Odcinek '+k.nr).width-16,26)}
 // kilka pomiarow jednego pomieszczenia (ta sama nazwa albo < 2,5 m od siebie): na rzucie tylko najlepszy -
 // najmniej zasloniety (obrys najblizej prostokata); reszta jako mala kropka bez linii
@@ -526,9 +526,11 @@ function grupujPom(Z){const P_=Z.filter(z=>z.rodzaj=='pomiar'),gr=[];
  P_.forEach(z=>{const n=(parsPom(z.opis).pom||'').toLowerCase();let g=gr.find(g=>g.some(q=>(n&&n==(parsPom(q.opis).pom||'').toLowerCase())||Math.hypot(q.x-z.x,q.y-z.y)<2.5));if(g)g.push(z);else gr.push([z])});
  gr.forEach(g=>{const b=g.reduce((a,z)=>jakoscPom(z)>jakoscPom(a)?z:a);g.forEach(z=>{z.ukryty=z!==b;z.ile=g.length})})}
 function parsPom(o){const d={};(o||'').split(' ').slice(1).forEach(x=>{const i=x.indexOf('=');if(i>0)d[x.slice(0,i)]=x.slice(i+1)});return d}
+// wymiary liniowe pokazujemy i wpisujemy w cm (3.12.2026, Piotr); m2 i m3 zostaja
+function cm(x,n){const v=parseFloat(x);return isFinite(v)?(v*100).toFixed(n??0).replace('.',','):'–'}
 function liczba(x,n){const v=parseFloat(x);return isFinite(v)?v.toFixed(n??2).replace('.',','):'–'}
 function opisPom(o){const p=parsPom(o),pole=parseFloat(p.obrys)||parseFloat(p.pole);
- return (p.przod&&p.bok?'↕ '+liczba(p.przod)+' ↔ '+liczba(p.bok)+' m':liczba(p.a)+' × '+liczba(p.b)+' m')+(pole?' · '+liczba(pole,1)+' m²':'')}
+ return (p.przod&&p.bok?'↕ '+cm(p.przod)+' ↔ '+cm(p.bok)+' cm':cm(p.a)+' × '+cm(p.b)+' cm')+(pole?' · '+liczba(pole,1)+' m²':'')}
 function etykieta(z){if(z.rodzaj=='pomiar'){const p=parsPom(z.opis);return (p.pom?p.pom.replace(/_/g,' ')+': ':'')+opisPom(z.opis)}return z.rodzaj=='foto'?'Zdjęcie '+(z.plik||'').replace('foto_','').replace('.jpg',''):z.opis}
 function trafiony(e){if(!M)return null;const r=c.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=14;
  M.kondygnacje[seg].znaczniki.forEach(z=>{if(z.rodzaj=='system'||z.rodzaj=='sala'||!W[z.rodzaj])return;const[a,b]=P(z.x,z.y),d=Math.hypot(a-mx,b-my);if(d<bd){bd=d;best=z}});return best}
@@ -540,7 +542,7 @@ c.addEventListener('pointermove',e=>{if(!drag){const z=trafiony(e),t=$('tip');if
 c.addEventListener('pointerup',e=>{if(drag&&drag.mv<5){
  if(tryb=='miara'&&M){const q=przyciagnij(e);if(!pA){pA=q;panel();rys()}else{MIARY.push({seg:M.kondygnacje[seg].nr,a:pA,b:q});pA=null;tryb=null;c.style.cursor='grab';panel();rys()}}
  else if(tryb=='kontrola'&&M){const q=przyciagnij(e);if(!pA){pA=q;panel();rys()}else{const k=M.kondygnacje[seg],d=Math.hypot(q[0]-pA[0],q[1]-pA[1]);
-  const v=prompt('Skan: '+d.toFixed(3)+' m. Wpisz wymiar z dalmierza (w cm albo m):','');const opis=v?prompt('Opis (np. sala 12 długość):',''):null;
+  const v=prompt('Skan: '+cm(d,1)+' cm. Wpisz wymiar z dalmierza (w cm albo m):','');const opis=v?prompt('Opis (np. sala 12 długość):',''):null;
   if(v){let L_=parseFloat(String(v).replace(',','.'));if(L_>30)L_/=100;KO.push({seg:k.nr,a:pA,b:q,laser_m:L_,opis:opis||'',kiedy:new Date().toISOString().slice(0,16)});zapiszKontrola()}
   pA=null;tryb=null;c.style.cursor='grab';panel();rys()}}
  else{const z=trafiony(e);if(z){wyb=z;rys();pokaz(z)}}}drag=null;if(!tryb)c.style.cursor='grab'});
@@ -579,9 +581,9 @@ function kawRys(){const r=ck.getBoundingClientRect(),d=devicePixelRatio||1;if(!r
  gk.globalAlpha=1;KE.sel.forEach(i=>{const P=KE.P[i];gk.fillStyle=i==KE.wyb?'#ea580c':'#f59e0b';for(let j=0;j<P.length;j+=2){const[x,y]=kawXY(i,P[j],P[j+1]),[a,b]=kP(x,y);gk.fillRect(a-.5,b-.5,2.4,2.4)}
   gk.strokeStyle='rgba(234,88,12,.6)';gk.setLineDash([4,3]);gk.beginPath();KE.T[i].length&&KE.T[i].reduce((_,v,j,T)=>{if(j%2)return;const[x,y]=kawXY(i,T[j],T[j+1]),[a,b]=kP(x,y);j?gk.lineTo(a,b):gk.moveTo(a,b)},0);gk.stroke();gk.setLineDash([])});
  if(KE.w.s>8)KE.P.forEach((P,i)=>{const s=KE.S[i],[a,b]=kP(s.c[0]+s.t[0],s.c[1]+s.t[1]);gk.font=(KE.sel.has(i)?'bold 13px':'11px')+' system-ui';gk.fillStyle=KE.sel.has(i)?'#ea580c':(KE_KOL[s.stan]||'#1f2937');gk.fillText('K'+s.nr,a,b)});
- KE.miary.forEach(m=>wymiar(gk,kP(m.a[0],m.a[1]),kP(m.b[0],m.b[1]),Math.hypot(m.b[0]-m.a[0],m.b[1]-m.a[1]).toFixed(3).replace('.',',')+' m','#2563eb'));
+ KE.miary.forEach(m=>wymiar(gk,kP(m.a[0],m.a[1]),kP(m.b[0],m.b[1]),cm(Math.hypot(m.b[0]-m.a[0],m.b[1]-m.a[1]),1)+' cm','#2563eb'));
  if(KE.pA){const[a,b]=kP(KE.pA[0],KE.pA[1]);gk.fillStyle='#2563eb';gk.beginPath();gk.arc(a,b,5,0,7);gk.fill()}
- const Lm=KE.w.s>=120?.5:KE.w.s>=50?1:KE.w.s>=20?2:5;gk.fillStyle='#111827';gk.fillRect(16,r.height-40,Lm*KE.w.s,4);gk.font='12px system-ui';gk.fillText(Lm+' m',16,r.height-46)}
+ const Lm=KE.w.s>=120?.5:KE.w.s>=50?1:KE.w.s>=20?2:5;gk.fillStyle='#111827';gk.fillRect(16,r.height-40,Lm*KE.w.s,4);gk.font='12px system-ui';gk.fillText(Lm*100+' cm',16,r.height-46)}
 function kawPanel(){const i=KE.wyb,s=i>=0?KE.S[i]:null,ile={};KE.S.forEach(x=>ile[x.stan]=(ile[x.stan]||0)+1);
  $('pk').innerHTML='<h3>Odcinki</h3><p class="mala">'+Object.keys(ile).map(k=>'<b style="color:'+(KE_KOL[k]||'#111')+'">■</b> '+(KE_NAZ[k]||k)+': '+ile[k]).join('<br>')+'</p>'+
  (s?'<h3>'+(KE.sel.size>1?'Wybrane ('+KE.sel.size+'): '+[...KE.sel].map(j=>'K'+KE.S[j].nr).join(', '):'Wybrany: K'+s.nr+' ('+(KE_NAZ[s.stan]||s.stan)+')')+'</h3><div class="rzad"><button class="btn" onclick="kawObr(-90)">⟲90°</button><button class="btn" onclick="kawObr(-5)">⟲5°</button><button class="btn" onclick="kawObr(-1)">⟲1°</button><button class="btn" onclick="kawObr(1)">⟳1°</button><button class="btn" onclick="kawObr(5)">⟳5°</button><button class="btn" onclick="kawObr(90)">⟳90°</button></div>'+
@@ -599,7 +601,7 @@ function kawCofnij(){KE.sel.forEach(i=>{KE.S[i]=JSON.parse(JSON.stringify(KE.S0[
 function kawDociagnij(){const i=KE.wyb;$('kawInfo').textContent='dociągam…';
  fetch('api/kawalki_dociagnij?n='+S.n+'&i='+i,{method:'POST',body:JSON.stringify(KE.S)}).then(r=>r.json()).then(j=>{if(j.blad){$('kawInfo').textContent=j.blad;return}
   const s=KE.S[i],a0=s.a,t0=s.t.slice();s.a=j.a;s.t=j.t;kawZmiana();kawRys();
-  $('kawInfo').innerHTML='Dociągnięto o '+j.przesuniecie_m.toFixed(2).replace('.',',')+' m i '+j.obrot_st.toFixed(1).replace('.',',')+'°. Zgodność ze ścianami sąsiadów: <b>'+Math.round(j.zgodnosc*100)+'%</b>'+(j.zgodnosc<0.5?' – słabo, ustaw dokładniej na oko i spróbuj jeszcze raz':'')+'. <a href="#" onclick="KE.S['+i+'].a='+a0+';KE.S['+i+'].t=['+t0+'];kawRys();return false">cofnij dociągnięcie</a>'})}
+  $('kawInfo').innerHTML='Dociągnięto o '+cm(j.przesuniecie_m)+' cm i '+j.obrot_st.toFixed(1).replace('.',',')+'°. Zgodność ze ścianami sąsiadów: <b>'+Math.round(j.zgodnosc*100)+'%</b>'+(j.zgodnosc<0.5?' – słabo, ustaw dokładniej na oko i spróbuj jeszcze raz':'')+'. <a href="#" onclick="KE.S['+i+'].a='+a0+';KE.S['+i+'].t=['+t0+'];kawRys();return false">cofnij dociągnięcie</a>'})}
 function kawZapisz(){const A=KE.rot*Math.PI/180;if(A%(2*Math.PI)){KE.S.forEach(s=>{const q=kR(s.c[0]+s.t[0],s.c[1]+s.t[1],A);s.a+=A;s.t=[q[0]-s.c[0],q[1]-s.c[1]]});
   KE.miary.forEach(m=>{m.a=kR(m.a[0],m.a[1],A);m.b=kR(m.b[0],m.b[1],A)});KE.rot=0}
  post('api/kawalki_reczne?n='+S.n,()=>{KE.S0=JSON.parse(JSON.stringify(KE.S));kawPanel();kawRys();const n=S.n;setTimeout(()=>fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(S&&S.n==n){S.kawalki=d.kawalki;naglowek()}}),8000)},JSON.stringify(KE.S))}
@@ -619,8 +621,8 @@ ck.addEventListener('dblclick',()=>{kawCalosc();kawRys()});addEventListener('res
 function pokaz(z){let h='';const prz=z.rodzaj=='przekroj'?(S.przekroje||[]).find(p=>String(p.nr)==String(z.nr)):null;
  if(z.plik)h+='<img src="'+plik(z.plik)+'">';
  if(z.obraz)h+='<img src="'+plik('_wynik/'+z.obraz)+'">';
- h+='<div class="opis"><div><b>'+esc(z.rodzaj=='pomiar'?'Pomiar: '+etykieta(z):z.rodzaj=='foto'?'Zdjęcie':prz?'Przekrój '+prz.nr+': wysokość '+prz.wysokosc.toFixed(2)+' m'+(prz.szerokosc?', szerokość '+prz.szerokosc.toFixed(2)+' m':''):z.opis)+'</b><div class="mala">'+(z.t!=null?z.t.toFixed(0)+' s od startu':'')+(z.wys!=null?' · wysokość wzgl. '+z.wys.toFixed(2)+' m':'')+
-  (z.szer_rzut!=null?'<br>Szerokość: z przekroju <b>'+z.szer_przekroj.toFixed(3)+' m</b>, z rzutu w tym miejscu '+z.szer_rzut.toFixed(3)+' m (różnica '+((z.szer_rzut-z.szer_przekroj)*100).toFixed(1)+' cm; linia '+esc(z.kier_przekroju)+' kierunku marszu)':'')+
+ h+='<div class="opis"><div><b>'+esc(z.rodzaj=='pomiar'?'Pomiar: '+etykieta(z):z.rodzaj=='foto'?'Zdjęcie':prz?'Przekrój '+prz.nr+': wysokość '+cm(prz.wysokosc)+' cm'+(prz.szerokosc?', szerokość '+cm(prz.szerokosc)+' cm':''):z.opis)+'</b><div class="mala">'+(z.t!=null?z.t.toFixed(0)+' s od startu':'')+(z.wys!=null?' · wysokość wzgl. '+cm(z.wys)+' cm':'')+
+  (z.szer_rzut!=null?'<br>Szerokość: z przekroju <b>'+cm(z.szer_przekroj,1)+' cm</b>, z rzutu w tym miejscu '+cm(z.szer_rzut,1)+' cm (różnica '+((z.szer_rzut-z.szer_przekroj)*100).toFixed(1)+' cm; linia '+esc(z.kier_przekroju)+' kierunku marszu)':'')+
   (z.rodzaj=='foto'&&z.kier!=null?'<br>Kierunek zdjęcia przyjęty jako przód operatora (stożek na rzucie).':'')+'</div></div><span class="sp"></span>'+
   (z.plik?'<a class="btn" href="'+plik(z.plik)+'" target="_blank">Otwórz oryginał</a>':'')+(z.obraz?'<a class="btn" href="'+plik('_wynik/przekroje.dxf')+'">Przekroje DXF</a>':'')+
   (M&&z.x!=null?'<button class="btn" onclick="naMapie('+z.x+','+z.y+')">Pokaż na rzucie</button>':'')+'<button class="btn" onclick="zamknij()">Zamknij ✕</button></div>';
@@ -634,10 +636,10 @@ function galeria(){const F=S.pliki.filter(p=>p.startsWith('foto_'));const zt={};
  $('gal').innerHTML=F.map(f=>'<figure onclick="pokazFoto(\''+f+'\')"><img loading="lazy" src="'+plik(f)+'"><figcaption><b>'+f.replace('foto_','').replace('.jpg','')+'</b>'+(zt[f]?zt[f].godz+' · '+zt[f].t+' s':'')+'</figcaption></figure>').join('')||'<div class="pusto">Brak zdjęć w tej sesji</div>'}
 function pokazFoto(f){pokaz(znPoTyp(z=>z.plik==f)||{rodzaj:'foto',plik:f,opis:f})}
 function przekroje(){const P_=S.przekroje||[];
- $('galp').innerHTML=P_.map(p=>'<figure class="prz" onclick="pokazPrz(\''+p.nr+'\')"><img loading="lazy" src="'+plik('_wynik/przekroj_'+String(p.nr).padStart(2,'0')+'.jpg')+'"><figcaption><b>Przekrój '+p.nr+': '+p.wysokosc.toFixed(2)+' m'+(p.szerokosc?' × '+p.szerokosc.toFixed(2)+' m':'')+'</b>'+p.t.toFixed(0)+' s od startu</figcaption></figure>').join('')||'<div class="pusto">Brak przekrojów pionowych (albo mapa jeszcze się liczy)</div>'}
+ $('galp').innerHTML=P_.map(p=>'<figure class="prz" onclick="pokazPrz(\''+p.nr+'\')"><img loading="lazy" src="'+plik('_wynik/przekroj_'+String(p.nr).padStart(2,'0')+'.jpg')+'"><figcaption><b>Przekrój '+p.nr+': '+cm(p.wysokosc)+' cm'+(p.szerokosc?' × '+cm(p.szerokosc)+' cm':'')+'</b>'+p.t.toFixed(0)+' s od startu</figcaption></figure>').join('')||'<div class="pusto">Brak przekrojów pionowych (albo mapa jeszcze się liczy)</div>'}
 function pokazPrz(nr){pokaz(znPoTyp(z=>z.rodzaj=='przekroj'&&String(z.nr)==String(nr))||{rodzaj:'przekroj',nr,opis:'Przekrój '+nr,obraz:'przekroj_'+String(nr).padStart(2,'0')+'.jpg'})}
 function znaczniki(){const Z=S.znaczniki.filter(z=>!/^(AUTO_|PRZEKROJ_(START|KONIEC|OK|OD_NOWA)|PAUZA|IMU_)/.test(z.opis));
- $('tzn').innerHTML=Z.length?'<table><tr><th>godz.</th><th>s</th><th>opis</th><th>wys. wzgl.</th></tr>'+Z.map((z,i)=>'<tr class="klik" onclick="pokazZn('+i+')"><td>'+z.godz+'</td><td>'+(z.t??'')+'</td><td>'+esc(z.opis)+'</td><td>'+(+z.wys||0).toFixed(2)+' m</td></tr>').join('')+'</table>':'<div class="pusto">Brak znaczników</div>';
+ $('tzn').innerHTML=Z.length?'<table><tr><th>godz.</th><th>s</th><th>opis</th><th>wys. wzgl.</th></tr>'+Z.map((z,i)=>'<tr class="klik" onclick="pokazZn('+i+')"><td>'+z.godz+'</td><td>'+(z.t??'')+'</td><td>'+esc(z.opis)+'</td><td>'+cm(+z.wys||0)+' cm</td></tr>').join('')+'</table>':'<div class="pusto">Brak znaczników</div>';
  window._Z=Z}
 function pokazZn(i){const z=_Z[i];const m=znPoTyp(q=>Math.abs(q.t-z.t)<0.15&&q.opis.slice(0,6)==z.opis.slice(0,6)||(q.plik&&z.opis.includes(q.plik)));pokaz(m||{rodzaj:'notatka',opis:z.opis,t:z.t,wys:+z.wys})}
 function tab(Lw,kol,naz){if(!Lw.length)return'<p class="mala">brak wpisów</p>';return'<table><tr>'+naz.map(n=>'<th>'+n+'</th>').join('')+'</tr>'+Lw.map(r=>'<tr>'+kol.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</table>'}
@@ -648,15 +650,15 @@ function pomiaryTab(){const Z=(S.znaczniki||[]).filter(z=>(z.opis||'').startsWit
   return{nr:(p.pom?p.pom.replace(/_/g,' '):(s_?s_.opis.slice(5)+' (z „Jestem tu”)':'—'))+(mz&&!mz.ukryty?' ✓':''),godz:z.godz||'',
    przod:p.przod?liczba(p.przod):liczba(p.a),bok:p.bok?liczba(p.bok):liczba(p.b),obrys:liczba(p.obrys||p.pole,1),prost:liczba(p.pole,1)}});
  return'<h3>Pomieszczenia – pomiar ze skanera</h3><p class="mala">↕ wymiar przed siebie, ↔ w bok (względem kierunku patrzenia przy pomiarze); powierzchnia z obrysu (uskoki, wnęki), prostokąt dla porównania. Kilka pomiarów jednego pomieszczenia – każdy w osobnym wierszu; ✓ = ten pokazany na rzucie (najmniej zasłonięty). Pozostałe na rzucie jako małe kropki – kliknij, by zobaczyć.</p>'+
-  tab(W_,['nr','godz','przod','bok','obrys','prost'],['pomieszczenie','godz.','↕ m','↔ m','pow. m²','prostokąt m²'])}
+  tab(W_,['nr','godz','przod','bok','obrys','prost'],['pomieszczenie','godz.','↕ cm','↔ cm','pow. m²','prostokąt m²'])}
 function inwent(){$('tinw').innerHTML=pomTab()+pomiaryTab()+'<h3>Oświetlenie</h3>'+tab(S.oprawy,['nr','typ','opraw','punktow','moc','moc_razem','uwagi'],['pomieszczenie','rodzaj','opraw','pkt/oprawę','W/pkt','W razem','uwagi'])+
  '<h3>Grzejniki</h3>'+tab(S.grzejniki,['nr','rodzaj','sztuk','zeberek','szer','dl','uwagi'],['pomieszczenie','rodzaj','szt.','żeberek','szer. cm','dł. cm','uwagi'])+
  '<h3>Okna i drzwi zewnętrzne</h3>'+tab(S.okna,['nr','typ','rodzaj','szer','wys_cm','rama','szyby','sztuk','uwagi'],['pomieszczenie','typ','rodzaj','szer. cm','wys. cm','rama','szyby','szt.','uwagi'])}
 function pomTab(){if(!POM)return'<h3>Pomieszczenia</h3><p class="mala">Nie policzone – przycisk „🏠 Pomieszczenia” u góry.</p>';let h='',sum=0,sk=0;
- (POM.kondygnacje||[]).forEach(K=>{const nz=(NZ[K.nr]||{}).nazwa||'Odcinek '+K.nr;h+='<h3>Pomieszczenia – '+esc(nz)+'</h3><table><tr><th>nr</th><th>nazwa</th><th>typ</th><th>pow. m²</th><th>wys. m</th><th>kub. m³</th><th>wymiary m</th><th>ocena</th></tr>';
-  K.pomieszczenia.forEach(p=>{sum+=p.pow_m2;sk+=p.kub_m3;h+='<tr><td>'+p.nr+'</td><td>'+esc(p.nazwa)+'</td><td>'+esc(p.typ)+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+liczba(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+liczba(p.dl_m)+' × '+liczba(p.szer_m)+
+ (POM.kondygnacje||[]).forEach(K=>{const nz=(NZ[K.nr]||{}).nazwa||'Odcinek '+K.nr;h+='<h3>Pomieszczenia – '+esc(nz)+'</h3><table><tr><th>nr</th><th>nazwa</th><th>typ</th><th>pow. m²</th><th>wys. cm</th><th>kub. m³</th><th>wymiary cm</th><th>ocena</th></tr>';
+  K.pomieszczenia.forEach(p=>{sum+=p.pow_m2;sk+=p.kub_m3;h+='<tr><td>'+p.nr+'</td><td>'+esc(p.nazwa)+'</td><td>'+esc(p.typ)+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+cm(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+cm(p.dl_m)+' × '+cm(p.szer_m)+
    '</td><td title="część obrysu zamknięta zmierzoną ścianą: '+Math.round(p.zamkniecie*100)+' %">'+esc(p.ocena)+'</td></tr>'});
-  const dr=(K.drzwi||[]).filter(d=>d.typ!='przejscie');h+='</table><p class="mala">Drzwi/otwory: '+dr.length+(dr.length?' ('+dr.map(d=>liczba(d.szer_m)).join(', ')+' m)':'')+'. Wnęki drzwiowe nie są wliczone do powierzchni. Wysokość: '+esc(K.wys_zrodlo||'')+'</p>'});
+  const dr=(K.drzwi||[]).filter(d=>d.typ!='przejscie');h+='</table><p class="mala">Drzwi/otwory: '+dr.length+(dr.length?' ('+dr.map(d=>cm(d.szer_m)).join(', ')+' cm)':'')+'. Wnęki drzwiowe nie są wliczone do powierzchni. Wysokość: '+esc(K.wys_zrodlo||'')+'</p>'});
  return h+'<p><b>Razem: '+liczba(sum)+' m², '+liczba(sk,1)+' m³</b></p>'}
 function pliki(){const opis={'rzut.dxf':'Rzut kondygnacji (DXF, metry)','przekroje.dxf':'Przekroje pionowe (DXF)','model3d.dxf':'Model 3D (DXF, 3DFACE)','model3d.obj':'Model 3D (OBJ)','podglad.png':'Podgląd rzutu (PNG)','pomieszczenia.csv':'Pomieszczenia: powierzchnie, kubatury, ocena (CSV, Excel)','pomieszczenia.png':'Podział na pomieszczenia (PNG)','log.txt':'Dziennik liczenia','kf.npz':'Kluczowe skany (dane do strojenia składania – dla Claude)','kawalki_zlozone_log.txt':'Dziennik składania kawałków','kawalki_cad_log.txt':'Dziennik układania na CAD','blad.txt':'Błąd liczenia'};
  $('tpl').innerHTML='<h3>Wyniki</h3><table>'+(S.wyniki.filter(f=>!f.includes('przekroj_')).map(f=>{const n=f.replace('_wynik/','');return'<tr><td><a href="'+plik(f)+'" target="_blank">'+esc(n)+'</a></td><td class="mala">'+(opis[n]||'')+'</td></tr>'}).join('')||'<tr><td class="mala">brak – mapa: '+esc(S.stan)+'</td></tr>')+'</table>'+
@@ -725,21 +727,21 @@ let l2T=null;
 function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeout(l2T);const zaj=X.stan=='czeka'||X.stan=='liczy',ma=f=>X.pliki.includes('_wynik/l2/'+f);
  let h='<h3>Mapa 3D z '+esc(X.czujnik||'Unitree L2')+'</h3>';if(X.surowe_usuniete&&X.surowe_usuniete.length)h+='<p class="mala">🗄 Surowe nagranie usunięte ('+esc(X.surowe_usuniete.join(', '))+') – mapa i chmura zostają, rzut można przeliczać z chmury, trasy już nie.</p>';
  if(!cz.l2){$('tl2').innerHTML=h+'<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';return}
- h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 1,0–1,2 m nad podłogą, wysokość w świetle.</p>';
+ h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 100–120 cm nad podłogą, wysokość w świetle.</p>';
  if(!X.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/l2/instaluj_l2.sh</code></p>';
  h+='<p><button class="btn gl" '+(zaj||!X.dostepne?'disabled ':'')+'onclick="l2Licz()">▶ '+(X.stan=='gotowe'?'Policz mapę L2 od nowa':'Policz mapę L2')+'</button> '+(zaj?'<button class="btn cz" onclick="zatrzymaj()">⏹ Zatrzymaj</button> ':'')+
   'Stan: <span class="pill '+esc(X.stan)+'">'+esc(X.stan)+(X.liczy_s!=null?' · '+minTxt(X.liczy_s)+(X.nagranie_s?' z ok. '+minTxt(X.nagranie_s+60):''):'')+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>'+pasekL2(X.postep,'520px');
- const w=X.wysokosci||{};if(w.wysokosc_w_swietle_m)h+='<div class="stat" style="max-width:520px"><div><b>'+liczba(w.wysokosc_w_swietle_m)+' m</b>wysokość w świetle</div><div><b>'+(+w.punktow||0).toLocaleString('pl')+'</b>punktów chmury</div></div>';
+ const w=X.wysokosci||{};if(w.wysokosc_w_swietle_m)h+='<div class="stat" style="max-width:520px"><div><b>'+cm(w.wysokosc_w_swietle_m)+' cm</b>wysokość w świetle</div><div><b>'+(+w.punktow||0).toLocaleString('pl')+'</b>punktów chmury</div></div>';
  if(X.zrodlo=='bag')h+='<p class="mala">Źródło: gotowy rosbag <code>l2.bag</code> (przykład / nagranie spoza rejestratora) – bez dekodowania l2.bin.</p>';if(X.zrodlo=='chmura')h+='<p class="mala">Źródło: zaimportowana gotowa chmura (cudze nagranie) – bez Point-LIO; rzut i pomieszczenia liczą się z chmury („Przelicz rzut z gotowej chmury”).</p>';
  h+='<p>'+(ma('chmura.pcd')?'<button class="btn gl" onclick="pokazWidok(\'wl3\')">☁ Chmura 3D w przeglądarce</button> ':'')+(ma('przebieg.log')?'<a class="btn" href="'+plik('_wynik/l2/przebieg.log')+'" target="_blank">dziennik</a> ':'')+(ma('blad.txt')?'<a class="btn cz" href="'+plik('_wynik/l2/blad.txt')+'" target="_blank">błąd</a> ':'')+'</p>';
  const K=X.kontrola;if(K){const u=K.uwagi||[];h+='<h3>Kontrola jakości mapy L2 '+(u.length?'<span class="pill błąd">uwagi: '+u.length+'</span>':'<span class="pill gotowe">OK</span>')+'</h3><p class="mala">Przed strojeniem: zamknięcie trasy (gdy wracasz na start), postoje, płaskość podłogi, ostrość ścian, log Point-LIO. Progi wstępne.</p><table><tr><th>kondygnacja</th><th>podłoga: grubość</th><th>falowanie</th><th>ściany: mediana</th><th>p90</th></tr>'+
   (K.kondygnacje||[]).map(k=>'<tr><td>'+k.nr+'</td><td>'+(k.podloga?liczba(k.podloga.grubosc_mad_cm,1)+' cm':'–')+'</td><td>'+(k.podloga&&k.podloga.falowanie_cm!=null?liczba(k.podloga.falowanie_cm,1)+' cm':'–')+'</td><td>'+(k.sciany?liczba(k.sciany.grubosc_p50_cm,1)+' cm':'–')+'</td><td>'+(k.sciany?liczba(k.sciany.grubosc_p90_cm,1)+' cm':'–')+'</td></tr>').join('')+'</table>'+
   '<p class="mala">Trasa '+liczba(K.dlugosc_trasy_m,1)+' m; koniec–start: XY '+liczba(K.zamkniecie.xy_cm,1)+' cm, Z '+liczba(K.zamkniecie.z_cm,1)+' cm; postoje: '+(K.postoje||[]).length+'</p>'+(u.length?'<ul class="mala">'+u.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')}
- const O=X.otwory||[];if(O.length){let no=0,nd=0;h+='<h3>Okna i drzwi wykryte w ścianach ('+O.filter(o=>o.typ=='okno').length+' okien, '+O.filter(o=>o.typ=='drzwi').length+' drzwi)</h3><p class="mala">Na rzucie DXF warstwy OKNA, DRZWI i OTWORY_OPIS – można je wyłączyć. Ściana bez punktów i bez przeszkody przed nią = otwór; zasłonięte meblami nie są liczone. Wymiary w świetle muru z chmury punktów – sprawdzić na miejscu.</p><table><tr><th>nr</th><th>typ</th><th>szer. m</th><th>wys. m</th><th>parapet m</th><th>nadproże m</th></tr>'+
-  O.map((o,i)=>'<tr><td>'+(o.typ=='okno'?'O':'D')+(i+1)+'</td><td>'+o.typ+'</td><td>'+liczba(o.szer)+'</td><td>'+liczba(o.wys)+'</td><td>'+(o.typ=='okno'?liczba(o.parapet):'–')+'</td><td>'+liczba(o.nadproze)+'</td></tr>').join('')+'</table>'}
+ const O=X.otwory||[];if(O.length){let no=0,nd=0;h+='<h3>Okna i drzwi wykryte w ścianach ('+O.filter(o=>o.typ=='okno').length+' okien, '+O.filter(o=>o.typ=='drzwi').length+' drzwi)</h3><p class="mala">Na rzucie DXF warstwy OKNA, DRZWI i OTWORY_OPIS – można je wyłączyć. Ściana bez punktów i bez przeszkody przed nią = otwór; zasłonięte meblami nie są liczone. Wymiary w świetle muru z chmury punktów – sprawdzić na miejscu.</p><table><tr><th>nr</th><th>typ</th><th>szer. cm</th><th>wys. cm</th><th>parapet cm</th><th>nadproże cm</th></tr>'+
+  O.map((o,i)=>'<tr><td>'+(o.typ=='okno'?'O':'D')+(i+1)+'</td><td>'+o.typ+'</td><td>'+cm(o.szer)+'</td><td>'+cm(o.wys)+'</td><td>'+(o.typ=='okno'?cm(o.parapet):'–')+'</td><td>'+cm(o.nadproze)+'</td></tr>').join('')+'</table>'}
  const Pm=X.pomieszczenia||[];if(Pm.length){const sum=Pm.reduce((q,p)=>q+(+p.pow_m2||0),0),kub=Pm.reduce((q,p)=>q+(+p.kub_m3||0),0),wk=new Set(Pm.map(p=>p.kond)).size>1;
-  h+='<h3>Pomieszczenia z chmury L2 ('+Pm.length+', razem '+liczba(sum)+' m², '+liczba(kub,1)+' m³)</h3><p class="mala">Powierzchnia do lica ścian, bez wnęk drzwiowych; wysokość z mapy sufitu. Nazwy ze znaczników „Jestem tu”. Ocena „niepewne” = obrys w dużej części niezmierzony – sprawdzić na rzucie. </p><table><tr>'+(wk?'<th>kond.</th>':'')+'<th>nr</th><th>nazwa</th><th>m²</th><th>dł. × szer. m</th><th>wys. m</th><th>m³</th><th>ocena</th></tr>'+
-  Pm.map(p=>'<tr>'+(wk?'<td>'+p.kond+'</td>':'')+'<td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+'</td><td><b>'+liczba(p.pow_m2)+'</b>'+(p.pow_pn_iso_9836!=null?' <span class="mala">(PN-ISO '+liczba(p.pow_pn_iso_9836)+')</span>':'')+'</td><td>'+liczba(p.dl_m)+' × '+liczba(p.szer_m)+'</td><td>'+liczba(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+esc(p.ocena||'')+'</td></tr>').join('')+'</table>'}
+  h+='<h3>Pomieszczenia z chmury L2 ('+Pm.length+', razem '+liczba(sum)+' m², '+liczba(kub,1)+' m³)</h3><p class="mala">Powierzchnia do lica ścian, bez wnęk drzwiowych; wysokość z mapy sufitu. Nazwy ze znaczników „Jestem tu”. Ocena „niepewne” = obrys w dużej części niezmierzony – sprawdzić na rzucie. </p><table><tr>'+(wk?'<th>kond.</th>':'')+'<th>nr</th><th>nazwa</th><th>m²</th><th>dł. × szer. cm</th><th>wys. cm</th><th>m³</th><th>ocena</th></tr>'+
+  Pm.map(p=>'<tr>'+(wk?'<td>'+p.kond+'</td>':'')+'<td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+'</td><td><b>'+liczba(p.pow_m2)+'</b>'+(p.pow_pn_iso_9836!=null?' <span class="mala">(PN-ISO '+liczba(p.pow_pn_iso_9836)+')</span>':'')+'</td><td>'+cm(p.dl_m)+' × '+cm(p.szer_m)+'</td><td>'+cm(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+esc(p.ocena||'')+'</td></tr>').join('')+'</table>'}
  if(ma('rzut.png'))h+='<a href="'+plik('_wynik/l2/rzut.png')+'" target="_blank"><img src="'+plik('_wynik/l2/rzut.png')+'&v='+Date.now()+'" style="max-width:100%;border:1px solid var(--linia);border-radius:8px;background:#fff"></a>';
  const Pt=X.petle;
  if(Pt){const r=Pt.raport||{},mp=f=>Pt.pliki.includes('_wynik/l2/petle/'+f),pp=f=>plik('_wynik/l2/petle/'+f);
@@ -757,7 +759,7 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
 const P2={d:null,n:null,klucz:null,k:0,w:{x:0,y:0,s:40},nar:'reka',A:null,kur:null,grub:10,poly:[],pomiary:[],shift:false,
  war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,przek:1,siatka:1}};
 try{if(localStorage.getItem('p2lupa')==='0')P2.lupa=false}catch(e){}
-const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',przek:'Przekroje',siatka:'Siatka 1 m'};
+const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',przek:'Przekroje',siatka:'Siatka 100 cm'};
 const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',przek:'#9333ea',siatka:'#cbd5e1'};
 function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
@@ -833,17 +835,17 @@ function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;co
   g.beginPath();p.obrys.forEach((q,j)=>{const[x,y]=E(q[0],q[1]);j?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();g.stroke();g.setLineDash([])});
  (PR.sciany||[]).forEach((w,i)=>{const[a,b]=E(w[0],w[1]),[c,d_]=E(w[2],w[3]);g.strokeStyle='#dc2626';g.lineWidth=4;g.beginPath();g.moveTo(a,b);g.lineTo(c,d_);g.stroke()});
  PR.pomieszczenia.forEach(p=>{const s_=p.srodek||p.seed;if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle=p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827';
-  g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-3);g.font='12px system-ui';if(p.pow_m2!=null)g.fillText(liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+liczba(p.wys_m):''),x,y+12);
+  g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-3);g.font='12px system-ui';if(p.pow_m2!=null)g.fillText(liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+cm(p.wys_m):''),x,y+12);
   if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillText('⚠ '+p.ocena,x,y+26)}})}
 function p2PomTraf(x,y){const PR=p2PomK();if(!PR)return null;const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
  return PR.pomieszczenia.filter(p=>p.obrys&&w(p.obrys,x,y)).sort((a,b)=>a.pow_m2-b.pow_m2)[0]||null}
 function p2PomPanel(){const PR=p2PomK(),pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',d=P2.d;if(!PR)return'';const P=PR.pomieszczenia.filter(p=>p.pow_m2!=null);
- let h='<h3>Pomieszczenia – poprawione ('+P.length+', '+liczba(P.reduce((a,p)=>a+p.pow_m2,0))+' m²)</h3>'+p2TempNagl()+'<div class="tw"><table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>h</th><th>m³</th><th>°C</th><th></th></tr>'+
-  PR.pomieszczenia.map((p,i)=>'<tr'+(p.ocena&&p.ocena!='ok'?' style="color:#b91c1c" title="'+esc(p.ocena)+'"':'')+'><td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+(p.ocena&&p.ocena!='ok'?' ⚠':'')+'</td><td'+(p.dl_m?' title="'+liczba(p.dl_m)+' × '+liczba(p.szer_m)+' m"':'')+'>'+liczba(p.pow_m2)+'</td><td>'+liczba(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+p2TempPole(p,i,1)+'</td>'+
+ let h='<h3>Pomieszczenia – poprawione ('+P.length+', '+liczba(P.reduce((a,p)=>a+p.pow_m2,0))+' m²)</h3>'+p2TempNagl()+'<div class="tw"><table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>h cm</th><th>m³</th><th>°C</th><th></th></tr>'+
+  PR.pomieszczenia.map((p,i)=>'<tr'+(p.ocena&&p.ocena!='ok'?' style="color:#b91c1c" title="'+esc(p.ocena)+'"':'')+'><td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+(p.ocena&&p.ocena!='ok'?' ⚠':'')+'</td><td'+(p.dl_m?' title="'+cm(p.dl_m)+' × '+cm(p.szer_m)+' cm"':'')+'>'+liczba(p.pow_m2)+'</td><td>'+cm(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+p2TempPole(p,i,1)+'</td>'+
    '<td style="white-space:nowrap"><button class="btn" onclick="p2PomNazwa('+p.id+')">✎</button><button class="btn cz" onclick="p2Pom(\'usun\',{id:'+p.id+'})">🗑</button></td></tr>').join('')+'</table></div>';
  if((PR.sciany||[]).length)h+='<div class="mala">Dorysowane ściany: '+PR.sciany.map((w,i)=>'<button class="btn" onclick="p2Pom(\'usun_sciane\',{id:'+i+'})">'+(i+1)+' ×</button>').join(' ')+'</div>';
  const r=(d.pom_reczne||{}).r_drzwi||0.55;
- h+='<div class="p2it"><span class="sp mala">same domykaj przejścia do</span><input type="number" step="0.1" min="0" max="2" value="'+(2*r).toFixed(1)+'" style="width:58px" onchange="p2Pom(\'drzwi\',{r:(+this.value||0)/2})"> m</div>'+
+ h+='<div class="p2it"><span class="sp mala">same domykaj przejścia do</span><input type="number" step="5" min="0" max="200" value="'+(200*r).toFixed(0)+'" style="width:58px" onchange="p2Pom(\'drzwi\',{r:(+this.value||0)/200})"> cm</div>'+
   '<div class="p2it"><span class="sp mala">CSV i rzut DXF z poprawkami: menu ⬇ Pobierz</span><button class="btn cz" onclick="if(confirm(\'Usunąć wszystkie ręczne poprawki pomieszczeń?\'))p2Pom(\'reset\',{}).then(()=>{P2.pomTryb=false;p2Narz(\'reka\')})">Cofnij poprawki</button></div>'+
   '<div class="mala">⚠ otwarte = pomieszczenie styka się z zewnątrz bez ściany (domknij kreską); „to samo co” = dwa punkty w jednym obszarze (podziel kreską albo połącz).</div>';
  return h}
@@ -855,10 +857,10 @@ function p2Kat(){const k=p2K();if(!k)return 0;if(k._kat!=null)return k._kat;let 
 function p2Prosto(a,p){if(!a||!P2.shift)return p;const b=p2Kat(),v=[p[0]-a[0],p[1]-a[1]],t=Math.atan2(v[1],v[0]),ts=b+Math.round((t-b)/(Math.PI/2))*Math.PI/2,L_=Math.hypot(...v)*Math.cos(t-ts);
  return[a[0]+L_*Math.cos(ts),a[1]+L_*Math.sin(ts)]}
 function p2Pole(pts){let A=0,O=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];A+=p[0]*q[1]-q[0]*p[1];O+=Math.hypot(q[0]-p[0],q[1]-p[1])}return[Math.abs(A)/2,O]}
-function p2Zamknij(){if(P2.poly.length>=3){const[A,O]=p2Pole(P2.poly);P2.pomiary.push({typ:'pole',k:P2.k,pts:P2.poly.slice(),pole:A,obw:O});dymek('Powierzchnia '+liczba(A)+' m², obwód '+liczba(O)+' m')}
+function p2Zamknij(){if(P2.poly.length>=3){const[A,O]=p2Pole(P2.poly);P2.pomiary.push({typ:'pole',k:P2.k,pts:P2.poly.slice(),pole:A,obw:O});dymek('Powierzchnia '+liczba(A)+' m², obwód '+cm(O,1)+' cm')}
  P2.poly=[];p2Narzedzia();p2Panel();p2Rys()}
-function p2PomCSV(){const w=['typ;kondygnacja;dlugosc_m;powierzchnia_m2;obwod_m;punkty'];P2.pomiary.forEach(m=>{const kn=(P2.d.kondygnacje[m.k]||{}).nr;
-  w.push(m.typ=='linia'?'linia;'+kn+';'+m.dl.toFixed(3)+';;;'+m.pts.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join(' | '):'powierzchnia;'+kn+';;'+m.pole.toFixed(3)+';'+m.obw.toFixed(3)+';'+m.pts.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join(' | '))});
+function p2PomCSV(){const w=['typ;kondygnacja;dlugosc_cm;powierzchnia_m2;obwod_cm;punkty_cm'];P2.pomiary.forEach(m=>{const kn=(P2.d.kondygnacje[m.k]||{}).nr;
+  w.push(m.typ=='linia'?'linia;'+kn+';'+(m.dl*100).toFixed(1)+';;;'+m.pts.map(p=>(p[0]*100).toFixed(1)+' '+(p[1]*100).toFixed(1)).join(' | '):'powierzchnia;'+kn+';;'+m.pole.toFixed(3)+';'+(m.obw*100).toFixed(1)+';'+m.pts.map(p=>(p[0]*100).toFixed(1)+' '+(p[1]*100).toFixed(1)).join(' | '))});
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+w.join('\n').replace(/\./g,',')],{type:'text/csv'}));a.download=S.n+'_pomiary.csv';a.click()}
 function p2Dopasuj(){const k=p2K(),c=$('cp2'),r=c.getBoundingClientRect();if(!k||!r.width)return;
  // zakres wg scian (2.-98. percentyl punktow scian), nie wg calej chmury - pojedyncze dalekie odczyty nie zmniejszaja planu
@@ -889,7 +891,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.pkt)kropki(k.sciany_pkt,'rgba(75,85,99,.55)',Math.max(1.2,Math.min(3,s*0.03)));
  if(V.ciecie){const c_=p2Cie(),C=c_?c_.pkt:k.ciecie_1m;kropki(C,'rgba(220,38,38,.6)',Math.max(1,Math.min(3,s*0.04)))}
  if(V.sciany)(k.sciany||[]).forEach(pl=>linia(pl,P2KOL.sciany,2));
- if(V.otwory)(k.otwory||[]).forEach(o=>{linia([[o.x0,o.y0],[o.x1,o.y1]],o.typ=='okno'?'#06b6d4':'#16a34a',5);if(s>25){const[x,y]=E((o.x0+o.x1)/2,(o.y0+o.y1)/2);g.fillStyle='#0f172a';g.font='11px system-ui';g.textAlign='center';g.fillText((o.typ=='okno'?'O ':'D ')+liczba(o.szer)+'×'+liczba(o.wys),x,y-7)}});
+ if(V.otwory)(k.otwory||[]).forEach(o=>{linia([[o.x0,o.y0],[o.x1,o.y1]],o.typ=='okno'?'#06b6d4':'#16a34a',5);if(s>25){const[x,y]=E((o.x0+o.x1)/2,(o.y0+o.y1)/2);g.fillStyle='#0f172a';g.font='11px system-ui';g.textAlign='center';g.fillText((o.typ=='okno'?'O ':'D ')+cm(o.szer)+'×'+cm(o.wys),x,y-7)}});
  if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.srodek)return;const[x,y]=E(p.srodek[0],p.srodek[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13)});
  const tr=(P2.d.trasa||[]).filter(p=>(p[4]||0)==P2.k);if(V.trasa)linia(tr.map(p=>[p[1],p[2]]),'rgba(219,39,119,.7)',1.5);
  if(V.przek)(P2.d.przekroje||[]).filter(p=>p.kond==k.nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
@@ -901,14 +903,14 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  const napis=(t,x,y,kol)=>{g.font='700 13px system-ui';g.textAlign='center';const w_=g.measureText(t).width+10;g.fillStyle='rgba(255,255,255,.9)';g.fillRect(x-w_/2,y-15,w_,19);g.fillStyle=kol;g.fillText(t,x,y)};
  const wiel=(pts,zamk,kol)=>{if(!pts.length)return;g.fillStyle='rgba(234,88,12,.15)';g.strokeStyle=kol;g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});if(zamk){g.closePath();g.fill()}g.stroke();
   pts.forEach(p=>{const[x,y]=E(p[0],p[1]);g.fillStyle=kol;g.fillRect(x-3,y-3,6,6)})};
- P2.pomiary.filter(m=>m.k==P2.k).forEach(m=>{if(m.typ=='linia'){linia(m.pts,'#ea580c',2.5);const[x,y]=E((m.pts[0][0]+m.pts[1][0])/2,(m.pts[0][1]+m.pts[1][1])/2);napis(liczba(m.dl)+' m',x,y-6,'#c2410c')}
-  else{wiel(m.pts,1,'#ea580c');const c_=m.pts.reduce((a,p)=>[a[0]+p[0]/m.pts.length,a[1]+p[1]/m.pts.length],[0,0]),[x,y]=E(c_[0],c_[1]);napis(liczba(m.pole)+' m²',x,y,'#c2410c');napis('obw. '+liczba(m.obw)+' m',x,y+20,'#9a3412')}});
+ P2.pomiary.filter(m=>m.k==P2.k).forEach(m=>{if(m.typ=='linia'){linia(m.pts,'#ea580c',2.5);const[x,y]=E((m.pts[0][0]+m.pts[1][0])/2,(m.pts[0][1]+m.pts[1][1])/2);napis(cm(m.dl,1)+' cm',x,y-6,'#c2410c')}
+  else{wiel(m.pts,1,'#ea580c');const c_=m.pts.reduce((a,p)=>[a[0]+p[0]/m.pts.length,a[1]+p[1]/m.pts.length],[0,0]),[x,y]=E(c_[0],c_[1]);napis(liczba(m.pole)+' m²',x,y,'#c2410c');napis('obw. '+cm(m.obw,1)+' cm',x,y+20,'#9a3412')}});
  const kur=P2.kur&&(P2.A||P2.poly.length)?p2Prosto(P2.A||P2.poly[P2.poly.length-1],P2.kur):null;
- if(P2.A&&kur){linia([P2.A,kur],P2.nar=='przekroj'?P2KOL.przek:'#ea580c',2,[6,4]);const d=Math.hypot(kur[0]-P2.A[0],kur[1]-P2.A[1]),[x,y]=E(kur[0],kur[1]);napis(liczba(d)+' m'+(P2.shift?' ⟂':''),x+34,y-10,'#111827')}
- if(P2.poly.length){const pts=kur?P2.poly.concat([kur]):P2.poly;wiel(pts,pts.length>2,'#ea580c');if(pts.length>2){const[A,O]=p2Pole(pts),[x,y]=kur?E(kur[0],kur[1]):[0,0];napis(liczba(A)+' m² · obw. '+liczba(O)+' m',x+60,y-12,'#111827')}}
+ if(P2.A&&kur){linia([P2.A,kur],P2.nar=='przekroj'?P2KOL.przek:'#ea580c',2,[6,4]);const d=Math.hypot(kur[0]-P2.A[0],kur[1]-P2.A[1]),[x,y]=E(kur[0],kur[1]);napis(cm(d,1)+' cm'+(P2.shift?' ⟂':''),x+34,y-10,'#111827')}
+ if(P2.poly.length){const pts=kur?P2.poly.concat([kur]):P2.poly;wiel(pts,pts.length>2,'#ea580c');if(pts.length>2){const[A,O]=p2Pole(pts),[x,y]=kur?E(kur[0],kur[1]):[0,0];napis(liczba(A)+' m² · obw. '+cm(O,1)+' cm',x+60,y-12,'#111827')}}
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
- const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5);p2Roza(g);p2SnapRys(g);p2Lupa(g)}
+ const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m*100+' cm',x0,y0-5);p2Roza(g);p2SnapRys(g);p2Lupa(g)}
 // ---- ustawienia budynku z Planu (3.12.2026, Piotr): polnoc ustawiana roza wiatrow, temperatury w tabeli pomieszczen
 function p2Ust(){return (P2.d&&P2.d.ustawienia)||{}}
 function p2UstZapisz(kom){const U=p2Ust();return fetch('api/l2_ustaw?n='+encodeURIComponent(S.n)+'&w='+p2W(),{method:'POST',body:JSON.stringify(U)}).then(r=>r.json()).then(j=>{if(j.blad){dymek(j.blad,1);return}if(P2.d)P2.d.ustawienia=j.ustawienia;dymek(kom)}).catch(()=>dymek('Brak połączenia z serwerem – nie zapisano',1))}
@@ -974,40 +976,40 @@ function p2ObPoWczytaniu(j,nowy){const jest=+(j.obrot!=null?j.obrot:((j.kond_rec
  dymek('Gotowe – obrót '+liczba(cel,1)+'° utrwalony: plan, pomieszczenia, przekroje i 3D przeliczone');
  if($('wl3')&&$('wl3').classList.contains('akt')&&typeof l3Wczytaj=='function')l3Wczytaj();
  return 1}
-function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');
+function p2Kond(usun){const g=id=>{const v=$(id)&&!usun?parseFloat($(id).value.replace(',','.')):NaN;return isFinite(v)?(v/100).toFixed(3):''};   // pola w cm, serwer w m
  post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&l2_wys='+g('p2kl2')+'&h='+g('p2kh'),()=>{dymek(usun?'Korekta usunięta – przeliczam rzut (ok. 1 min)':'Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 // wysokosc ciecia pamietana osobno dla kazdej kondygnacji (3.12.2026): przelaczenie kondygnacji nie gubi ustawienia drugiej,
 // a DXF ciecia bierze dla kazdej kondygnacji jej wlasna wysokosc
 function p2Cie(){return (P2.cieK||{})[P2.klucz+'|'+P2.k]||null}
 function p2CieHk(){const pre=P2.klucz+'|';return Object.entries(P2.cieK||{}).filter(([k])=>k.startsWith(pre)).map(([k,v])=>k.slice(pre.length)+':'+v.h).join(',')}
-function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.'));if(!(h>0))return;
- const kl=P2.klucz+'|'+P2.k;dymek('Liczę cięcie '+liczba(h)+' m…');
+function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'100').replace(',','.'))/100;if(!(h>0))return;
+ const kl=P2.klucz+'|'+P2.k;dymek('Liczę cięcie '+cm(h)+' cm…');
  fetch('api/l2_ciecie?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&h='+h+'&grub='+(P2.grub/100)).then(r=>r.json()).then(j=>{
-  if(j.blad){dymek('Błąd: '+j.blad);return}(P2.cieK=P2.cieK||{})[kl]={h:j.h,pkt:j.pkt};P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+liczba(j.h)+' m nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
+  if(j.blad){dymek('Błąd: '+j.blad);return}(P2.cieK=P2.cieK||{})[kl]={h:j.h,pkt:j.pkt};P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+cm(j.h)+' cm nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
- let h='<h3>'+esc(k.nazwa||'Kondygnacja '+k.nr)+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
+ let h='<h3>'+esc(k.nazwa||'Kondygnacja '+k.nr)+'</h3><div class="mala">podłoga '+cm(k.podl)+' cm · sufit '+cm(k.suf)+' cm · <b>wysokość w świetle '+cm(k.wys)+' cm</b></div>';
  const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null,OB=p2ObPlan();
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">nazwa kondygnacji</span><input id="p2knaz" type="text" maxlength="40" placeholder="np. PARTER" value="'+esc(KR.nazwa||k.nazwa||'')+'" style="width:130px"> <button class="btn" onclick="p2KZap(\'nazwa\')">Zapisz</button></div>'+
   '<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">obrót rzutu (cały budynek'+(OB?', teraz '+liczba(OB,1)+'°':'')+')</span>'+
   '<button class="btn" onclick="p2Ob(-90)">⟲90°</button><button class="btn" onclick="p2Ob(-1)">⟲1°</button><button class="btn" onclick="p2Ob(1)">⟳1°</button><button class="btn" onclick="p2Ob(90)">⟳90°</button>'+
   '<input id="p2ob" type="number" step="0.1" value="'+p2ObNorm(OB+(P2.pob||0)).toFixed(1)+'" style="width:64px" onchange="p2ObPole()">° <button class="btn" title="ściany równolegle do osi rysunku – od razu widać na planie i w 3D" onclick="p2ObAuto()">Wyrównaj do osi</button><button class="btn gl" title="utrwala obrót na serwerze (przelicza rzut, ok. 1 min)" onclick="p2KZap(\'obrot\')">Zapisz obrót</button> <span id="p2obinf" class="mala"></span></div>';
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">korekta z dalmierza'+(KR.l2_wys||KR.h?' <b>(włączona)</b>':'')+':</span>'+
-  (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="0.01" min="0.3" max="3" placeholder="'+liczba(zt-k.podl)+'" value="'+(KR.l2_wys||'')+'" style="width:64px"> m':'')+
-  ' wys. pomieszczenia <input id="p2kh" type="number" step="0.01" min="1" max="8" placeholder="'+liczba(k.wys)+'" value="'+(KR.h||'')+'" style="width:64px"> m'+
+  (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="1" min="30" max="300" placeholder="'+cm(zt-k.podl)+'" value="'+(KR.l2_wys?Math.round(KR.l2_wys*1000)/10:'')+'" style="width:64px"> cm':'')+
+  ' wys. pomieszczenia <input id="p2kh" type="number" step="1" min="100" max="800" placeholder="'+cm(k.wys)+'" value="'+(KR.h?Math.round(KR.h*1000)/10:'')+'" style="width:64px"> cm'+
   ' <button class="btn" onclick="p2Kond()">Zastosuj i przelicz</button>'+(KR.l2_wys||KR.h?'<button class="btn" onclick="p2Kond(1)">Usuń korektę</button>':'')+'</div>';
  const c_=p2Cie(),cH=c_?c_.h:1;
- h+='<div class="p2it"><span class="sp mala">wysokość cięcia rzutu (czerwone punkty) nad podłogą</span><input id="p2cieh" type="number" min="0.05" max="5" step="0.05" value="'+cH.toFixed(2)+'" style="width:64px" onkeydown="if(event.key==\'Enter\')p2Ciecie()"> m <button class="btn" onclick="p2Ciecie()">Pokaż</button></div>';
+ h+='<div class="p2it"><span class="sp mala">wysokość cięcia rzutu (czerwone punkty) nad podłogą</span><input id="p2cieh" type="number" min="5" max="500" step="5" value="'+(cH*100).toFixed(0)+'" style="width:64px" onkeydown="if(event.key==\'Enter\')p2Ciecie()"> cm <button class="btn" onclick="p2Ciecie()">Pokaż</button></div>';
  const P=(d.przekroje||[]);
- h+='<h3>Przekroje pionowe ('+P.length+')</h3>'+(P.length?P.map(p=>'<div class="p2it"><span class="sp" onclick="p2Pokaz(\''+p.nazwa+'\')" title="pokaż przekrój"><b>'+esc(p.nazwa+'–'+p.nazwa)+'</b> · '+liczba(p.dl)+' m · kond. '+p.kond+'</span><button class="btn cz" onclick="p2Usun(\''+p.nazwa+'\')" title="usuń">🗑</button></div>').join(''):'<div class="mala">Brak. Narzędzie ✂ Przekrój: kliknij 2 punkty na planie.</div>')+
+ h+='<h3>Przekroje pionowe ('+P.length+')</h3>'+(P.length?P.map(p=>'<div class="p2it"><span class="sp" onclick="p2Pokaz(\''+p.nazwa+'\')" title="pokaż przekrój"><b>'+esc(p.nazwa+'–'+p.nazwa)+'</b> · '+cm(p.dl)+' cm · kond. '+p.kond+'</span><button class="btn cz" onclick="p2Usun(\''+p.nazwa+'\')" title="usuń">🗑</button></div>').join(''):'<div class="mala">Brak. Narzędzie ✂ Przekrój: kliknij 2 punkty na planie.</div>')+
   '<div class="p2it"><span class="sp mala">grubość plastra</span><input type="number" min="2" max="50" value="'+P2.grub+'" style="width:56px" onchange="P2.grub=+this.value||10"> cm</div>';
  const Pz=P2.pomiary;
- if(Pz.length)h+='<h3>Pomiary ('+Pz.length+')</h3>'+Pz.map((m,i)=>'<div class="p2it"><span class="sp">'+(m.typ=='linia'?'📏 '+liczba(m.dl)+' m':'⬠ '+liczba(m.pole)+' m² · obw. '+liczba(m.obw)+' m')+(m.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[m.k]||{}).nr+')</span>':'')+'</span><button class="btn cz" onclick="P2.pomiary.splice('+i+',1);p2Panel();p2Rys()">×</button></div>').join('')+
+ if(Pz.length)h+='<h3>Pomiary ('+Pz.length+')</h3>'+Pz.map((m,i)=>'<div class="p2it"><span class="sp">'+(m.typ=='linia'?'📏 '+cm(m.dl,1)+' cm':'⬠ '+liczba(m.pole)+' m² · obw. '+cm(m.obw,1)+' cm')+(m.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[m.k]||{}).nr+')</span>':'')+'</span><button class="btn cz" onclick="P2.pomiary.splice('+i+',1);p2Panel();p2Rys()">×</button></div>').join('')+
   '<div class="p2it"><button class="btn" onclick="p2PomCSV()">⬇ Pomiary CSV</button><button class="btn" onclick="P2.pomiary=[];p2Panel();p2Rys()">Wyczyść</button></div>';
  const Z=(d.znaczniki||[]).filter(z=>z.rodzaj!='sala');
  h+='<h3>Zdjęcia i notatki ('+Z.length+')</h3>'+(Z.length?Z.map((z,i)=>'<div class="p2it"><span class="sp" onclick="p2Idz('+(d.znaczniki.indexOf(z))+')">'+(z.rodzaj=='foto'?'📷':'✎')+' '+esc(z.opis||z.plik||'')+(z.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[z.k]||{}).nr+')</span>':'')+'</span></div>').join(''):'<div class="mala">Zdjęcia z telefonu i notatki zrobione w czasie nagrania L2 pojawią się tu i na planie (w miejscu, gdzie byłeś).</div>');
  const Pm=k.pomieszczenia||[];
  if(p2PomK())h+=p2PomPanel();else{if(Pm.length||P2.d)h+='<p><button class="btn gl" onclick="p2PomTryb()">🏠 Popraw pomieszczenia</button></p>';
- if(Pm.length)h+='<h3>Pomieszczenia ('+Pm.length+', '+liczba(Pm.reduce((a,p)=>a+(p.pow_m2||0),0))+' m²)</h3>'+p2TempNagl()+'<table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>wys.</th><th>°C</th></tr>'+Pm.map((p,i)=>'<tr><td>'+esc(p.nr)+'</td><td>'+esc(p.nazwa||'')+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+liczba(p.wys_m)+'</td><td>'+p2TempPole(p,i,0)+'</td></tr>').join('')+'</table><div class="mala">Podział automatyczny – do sprawdzenia.</div>'}
+ if(Pm.length)h+='<h3>Pomieszczenia ('+Pm.length+', '+liczba(Pm.reduce((a,p)=>a+(p.pow_m2||0),0))+' m²)</h3>'+p2TempNagl()+'<table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>wys. cm</th><th>°C</th></tr>'+Pm.map((p,i)=>'<tr><td>'+esc(p.nr)+'</td><td>'+esc(p.nazwa||'')+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+cm(p.wys_m)+'</td><td>'+p2TempPole(p,i,0)+'</td></tr>').join('')+'</table><div class="mala">Podział automatyczny – do sprawdzenia.</div>'}
  if(d.liczy)h='<p>⏳ trwa: '+esc(d.liczy)+'</p>'+h;
  $('p2pan').innerHTML=h}
 function p2Pokaz(nz){const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',o=$('p2img');o.innerHTML='<img src="'+plik(pre+'przekroj_'+nz+'.png')+'&v='+Date.now()+'"><div>Przekrój '+esc(nz+'–'+nz)+' · <a style="color:#93c5fd" href="'+plik(pre+'przekroj_'+nz+'.dxf')+'" onclick="event.stopPropagation()">⬇ DXF</a> · kliknij, aby zamknąć</div>';o.style.display='flex'}
@@ -1102,7 +1104,7 @@ async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/1
   const sf=parseFloat((S.l2.wysokosci||{}).sufit_m);   // domyslnie ciecie 25 cm pod sufitem - widac wnetrze z gory
   $('l3gora').value=isFinite(sf)&&sf-o[2]-0.25>0.5&&sf-o[2]-0.25<L3.zmax?Math.round((sf-o[2]-0.25)/L3.zmax*1000):1000;$('l3dol').value=0;l3Kolory();l3Ciecie();l3Pkt();l3Gest();L3.rozm();l3Kamera('skos');
   (async()=>{await l3Trasa();L3.pomiary=[];L3.A=null;l3Rysuj();l3Pom(1)})()};
- const opis=()=>{const wys=(S.l2.wysokosci||{});inf.innerHTML=(koniec?n.toLocaleString('pl')+' pkt':'wczytuję '+Math.round(ile/n*100)+' % ('+ile.toLocaleString('pl')+' z '+n.toLocaleString('pl')+' pkt)')+' (podgląd, siatka '+(gesty?2:3)+' cm) · '+liczba(L3.ext[0],1)+' × '+liczba(L3.ext[1],1)+' × '+liczba(L3.ext[2],1)+' m'+
+ const opis=()=>{const wys=(S.l2.wysokosci||{});inf.innerHTML=(koniec?n.toLocaleString('pl')+' pkt':'wczytuję '+Math.round(ile/n*100)+' % ('+ile.toLocaleString('pl')+' z '+n.toLocaleString('pl')+' pkt)')+' (podgląd, siatka '+(gesty?2:3)+' cm) · '+cm(L3.ext[0])+' × '+cm(L3.ext[1])+' × '+cm(L3.ext[2])+' cm'+
   (Object.keys(wys).length?' · '+esc(Object.entries(wys).slice(0,3).map(([a,b])=>a+' '+b).join(' · ')):'')+' · lewy – obrót, prawy/dwa palce – przesuń, kółko – zoom'};
  try{for(;;){const {done,value}=await rd.read();
   if(!ok()||(pokazane&&L3.klucz!=klucz)){try{rd.cancel()}catch(_){}return}
@@ -1155,7 +1157,7 @@ async function l3Klik(e){if(!L3.pkt)return;
   const w=(S.l2||{}).wybor=='petle'?'petle':'bez';dymek('Wyznaczam pomieszczenie…');$('dymek').style.background='#374151';
   let j;try{j=await (await fetch('api/l2_pom?n='+encodeURIComponent(S.n)+'&w='+w+'&op=dodaj&k='+naj.k.nr+'&x='+naj.x.toFixed(3)+'&y='+naj.y.toFixed(3),{method:'POST'})).json()}catch(e_){dymek('Brak połączenia',1);return}
   if(j.blad){dymek(j.blad,1);return}dymek('Gotowe');P2.klucz=null;await l3Pom(1);return}
- const h=L3.ray.intersectObjects(L3.pg.children.filter(o=>o.userData.p));if(h.length){const p=h[0].object.userData.p;$('l3info').innerHTML='🏠 <b>'+p.nr+(p.nazwa?' '+esc(p.nazwa):'')+'</b> · '+liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+liczba(p.wys_m)+' m':'')+(p.kub_m3?' · '+liczba(p.kub_m3,1)+' m³':'')+(p.ocena&&p.ocena!='ok'?' · ⚠ '+esc(p.ocena):'')}}
+ const h=L3.ray.intersectObjects(L3.pg.children.filter(o=>o.userData.p));if(h.length){const p=h[0].object.userData.p;$('l3info').innerHTML='🏠 <b>'+p.nr+(p.nazwa?' '+esc(p.nazwa):'')+'</b> · '+liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+cm(p.wys_m)+' cm':'')+(p.kub_m3?' · '+liczba(p.kub_m3,1)+' m³':'')+(p.ocena&&p.ocena!='ok'?' · ⚠ '+esc(p.ocena):'')}}
 async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).wybor=='petle'?'petle':'bez',kl=S.n+'|'+w;
  if(P2.d&&P2.klucz==kl&&!wymus){L3.plan=P2.d;L3.planK=kl}   // zawsze ten sam obiekt co Plan 2D - po poprawkach na Planie 3D nie zostaje ze starymi pomieszczeniami
  else if(wymus||!L3.plan||L3.planK!=kl){{try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);L3.plan=r.ok?await r.json():null}catch(e){L3.plan=null}}L3.planK=kl}
@@ -1176,7 +1178,7 @@ function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const
   K[3*i]=k[0];K[3*i+1]=k[1];K[3*i+2]=k[2]}
  C.needsUpdate=true;
  $('l3skala').style.background=tr=='z'?'linear-gradient(to top,'+[0,.2,.4,.6,.8,1].map(t=>'rgb('+l3Paleta(t).map(v=>Math.round(v*255))+')').join(',')+')':'none';
- $('l3zmax').textContent=tr=='z'?liczba(hi,1)+' m':'';$('l3zmin').textContent=tr=='z'?liczba(lo,1)+' m':''}
+ $('l3zmax').textContent=tr=='z'?cm(hi)+' cm':'';$('l3zmin').textContent=tr=='z'?cm(lo)+' cm':''}
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
@@ -1218,7 +1220,7 @@ function l3Podloga(){   // pelna podloga kondygnacji na jednym poziomie (plan.js
   const kol=l3Paleta((zf-L3.zlo)/((L3.zhi-L3.zlo)||1)).map(v=>v*.6);let ile=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!M[x+W*y])continue;let xe=x;while(xe+1<W&&M[xe+1+W*y])xe++;   // ciag komorek w wierszu = jeden prostokat
    const a=x0+x*K,b=x0+(xe+1)*K,c=y0+y*K,d=c+K,v=V.length/3;V.push(a,c,zf,b,c,zf,b,d,zf,a,d,zf);for(let q=0;q<4;q++)C.push(kol[0],kol[1],kol[2]);I.push(v,v+1,v+2,v,v+2,v+3);ile+=xe-x+1;x=xe}
-  pow.push((k.nazwa||'kond. '+k.nr)+' '+liczba(ile*K*K,0)+' m², poziom '+liczba(zf,2)+' m (plan '+liczba(k.podl-o2,2)+')')});
+  pow.push((k.nazwa||'kond. '+k.nr)+' '+liczba(ile*K*K,0)+' m², poziom '+cm(zf)+' cm (plan '+cm(k.podl-o2)+')')});
  if(!I.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(V,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);
  L3.fl=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,clippingPlanes:[L3.gora,L3.dol]}));L3.fl.frustumCulled=false;L3.sc.add(L3.fl);L3.flPow=pow}
 function l3KdPrz(){$('l3kd').innerHTML=' <span class="seg">'+['<button class="'+(L3.kw==null?'akt':'')+'" onclick="l3Kond(null)">wszystkie</button>'].concat(L3.kd.map((k,i)=>'<button class="'+(L3.kw===i?'akt':'')+'" onclick="l3Kond('+i+')">'+esc(k.nazwa||'kond. '+k.nr)+'</button>')).join('')+'</span>'}
@@ -1229,7 +1231,7 @@ function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Ma
  l3Ciecie();l3KdPrz();
  if(i!=null){const k=L3.kd[i];L3.ctl.target.z=Math.max(0,(k.podl+Math.min(k.suf,k.podl+3))/2-o);L3.ctl.update()}}
 function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*zm,d=$('l3dol').value/1000*zm;
- L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=liczba(g,1)+' m';$('l3dv').textContent=liczba(d,1)+' m'}
+ L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=cm(g)+' cm';$('l3dv').textContent=cm(d)+' cm'}
 function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.min(L3.zal==null?L3.n:L3.zal,Math.round(L3.n*p/100))));$('l3gestw').textContent=p+' % · '+(Math.round(L3.n*p/100)/1e6).toFixed(1).replace('.',',')+' mln pkt'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);
@@ -1263,7 +1265,7 @@ async function tryb3d(){if(!M){$('info3d').textContent='Model 3D pojawi się po 
  k.znaczniki.forEach(z=>{if(z.rodzaj=='system'||z.rodzaj=='sala'||!W[z.rodzaj])return;const s=new THREE.Mesh(new THREE.SphereGeometry(0.13,16,12),new THREE.MeshStandardMaterial({color:KOL[z.rodzaj]||'#16a34a',emissive:KOL[z.rodzaj]||'#16a34a',emissiveIntensity:.35}));
   s.position.set(z.x,z.y,z.rodzaj=='przekroj'?h*0.5:1.6);s.userData.z=z;grp.add(s);R3.znaczniki.push(s)});
  const cx=k.szer/2,cy=k.wys/2,dl=Math.max(k.szer,k.wys);R3.cam.up.set(0,0,1);R3.cam.position.set(cx+dl*0.2,cy-dl*1.0,dl*0.9);R3.ctl.target.set(cx,cy,0);R3.ctl.update();
- $('info3d').innerHTML='<b>'+esc((NZ[k.nr]||{}).nazwa||'Odcinek '+k.nr)+'</b> · wysokość '+h.toFixed(2)+' m<br><span class="mala">'+esc(k.wysokosc_zrodlo||'')+'. Obracaj myszą, kółko – zoom, prawy przycisk – przesuwanie, kliknij kulkę – szczegóły.</span>'}
+ $('info3d').innerHTML='<b>'+esc((NZ[k.nr]||{}).nazwa||'Odcinek '+k.nr)+'</b> · wysokość '+cm(h)+' cm<br><span class="mala">'+esc(k.wysokosc_zrodlo||'')+'. Obracaj myszą, kółko – zoom, prawy przycisk – przesuwanie, kliknij kulkę – szczegóły.</span>'}
 lista();setInterval(()=>fetch('api/sesje').then(r=>r.json()).then(d=>{const zm=JSON.stringify(d)!=JSON.stringify(L);L=d;if(zm)rysujListe();
  if(S){const t=d.find(x=>x.n==S.n);if(t&&(t.stan!=S.stan||JSON.stringify(t.postep)!=JSON.stringify(S.postep))){const by=S.stan;S.stan=t.stan;S.postep=t.postep;naglowek();if(by!='gotowe'&&t.stan=='gotowe')otworz(S.n)}}}),15000);
 </script>

@@ -407,13 +407,13 @@ def start(PL, ED):
 def zapisz_wyniki(wy, PL, POP):
     zapisz_json(wy, 'pomieszczenia_poprawione.json', POP)
     with open(os.path.join(wy, 'pomieszczenia_poprawione.csv'), 'w', encoding='utf-8-sig') as f:
-        f.write('kondygnacja;nr;nazwa;powierzchnia m2;dl. m;szer. m;wysokosc m;kubatura m3;PN-ISO 9836 m2;ocena\n')
+        f.write('kondygnacja;nr;nazwa;powierzchnia m2;dl. cm;szer. cm;wysokosc cm;kubatura m3;PN-ISO 9836 m2;ocena\n')
         for k in POP['kondygnacje']:
             for p in k['pomieszczenia']:
                 if 'pow_m2' not in p:
                     continue
-                f.write(f"{k['nr']};{p['nr']};{p.get('nazwa', '')};{p['pow_m2']:.2f};{p['dl_m']:.2f};{p['szer_m']:.2f};"
-                        f"{p.get('wys_m', 0):.2f};{p.get('kub_m3', 0):.1f};{p.get('pow_pn_iso_9836', '')};{p['ocena']}\n".replace('.', ','))
+                f.write(f"{k['nr']};{p['nr']};{p.get('nazwa', '')};{p['pow_m2']:.2f};{p['dl_m'] * 100:.0f};{p['szer_m'] * 100:.0f};"
+                        f"{p.get('wys_m', 0) * 100:.0f};{p.get('kub_m3', 0):.1f};{p.get('pow_pn_iso_9836', '')};{p['ocena']}\n".replace('.', ','))
     # rzut z poprawionymi pomieszczeniami: rzut (z przekrojami, jesli sa) bez automatycznych konturow i opisow + poprawione
     import ezdxf
     from ezdxf.enums import TextEntityAlignment as TA
@@ -441,7 +441,7 @@ def zapisz_wyniki(wy, PL, POP):
             msp.add_text(t1, height=0.15, dxfattribs={'layer': 'POM_OPIS'}).set_placement((x, y + 0.05), align=TA.BOTTOM_CENTER)
             msp.add_text(f"{p['pow_m2']:.2f} m²".replace('.', ','), height=0.15, dxfattribs={'layer': 'POM_OPIS'}).set_placement((x, y - 0.05), align=TA.TOP_CENTER)
             if p.get('wys_m'):
-                msp.add_text(f"hśw={p['wys_m']:.2f}m".replace('.', ','), height=0.10, dxfattribs={'layer': 'POM_OPIS'}).set_placement((x, y - 0.32), align=TA.TOP_CENTER)
+                msp.add_text(f"hśw={p['wys_m'] * 100:.0f} cm", height=0.10, dxfattribs={'layer': 'POM_OPIS'}).set_placement((x, y - 0.32), align=TA.TOP_CENTER)
     d.saveas(os.path.join(wy, 'rzut_poprawiony.dxf'))
 
 

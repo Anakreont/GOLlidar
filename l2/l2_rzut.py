@@ -1168,9 +1168,9 @@ def main():
     with open(os.path.join(a.wyjscie, 'otwory.json'), 'w', encoding='utf-8') as f:
         json.dump(ot_all, f, ensure_ascii=False, indent=1)
     with open(os.path.join(a.wyjscie, 'otwory.csv'), 'w', encoding='utf-8') as f:
-        f.write('nr;kondygnacja;typ;szerokosc_m;wysokosc_m;parapet_m;nadproze_m;x0;y0;x1;y1\n')
+        f.write('nr;kondygnacja;typ;szerokosc_cm;wysokosc_cm;parapet_cm;nadproze_cm;x0_m;y0_m;x1_m;y1_m\n')
         for i, o in enumerate(ot_all, 1):
-            f.write(f"{i};{o['kondygnacja']};{o['typ']};{o['szer']};{o['wys']};{o['parapet']};{o['nadproze']};{o['x0']};{o['y0']};{o['x1']};{o['y1']}\n".replace('.', ','))
+            f.write(f"{i};{o['kondygnacja']};{o['typ']};{o['szer'] * 100:.0f};{o['wys'] * 100:.0f};{o['parapet'] * 100:.0f};{o['nadproze'] * 100:.0f};{o['x0']};{o['y0']};{o['x1']};{o['y1']}\n".replace('.', ','))
     print(f"otwory: {sum(o['typ'] == 'okno' for o in ot_all)} okien, {sum(o['typ'] == 'drzwi' for o in ot_all)} drzwi")
     with open(os.path.join(a.wyjscie, 'wysokosci.txt'), 'w', encoding='utf-8') as f:
         r0 = wyniki[0]
@@ -1224,7 +1224,7 @@ def main():
                 o_ = np.asarray(p['obrys']); ax.fill(o_[:, 0] + dx, o_[:, 1], alpha=0.18, color='tab:green', lw=0)
                 ax.text(p['srodek'][0] + dx, p['srodek'][1], (f"{p['nr']} {p['nazwa']}\n{p['pow_m2']:.2f} m²" +
                         (f"\nPN-ISO {p['pow_pn_iso_9836']:.2f}" if 'pow_pn_iso_9836' in p else '')).replace('.', ','), ha='center', va='center', fontsize=8)
-        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": h {r['wys']:.2f} m" + (f" | PN-ISO 9836: {r['sk']['pow_uzytkowa_pn_iso_9836']:.2f} m²" if r['sk'] else '')
+        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": h {r['wys'] * 100:.0f} cm" + (f" | PN-ISO 9836: {r['sk']['pow_uzytkowa_pn_iso_9836']:.2f} m²" if r['sk'] else '')
         ax.text(r['P'][:, 0].min() + dx, r['P'][:, 1].max() + 0.5, opis.replace('.', ','), fontsize=10, color='g')
     ax.set_aspect('equal'); ax.grid(alpha=.3); ax.legend(loc='upper right', markerscale=10)
     ax.set_title(f'{os.path.basename(a.pcd)}: {len(wyniki)} kondygnacji')
@@ -1264,7 +1264,7 @@ def main():
                 msp.add_line(tuple(p0), tuple(p0 + nn * rr), dxfattribs={'layer': war})
                 a0, a1 = sorted((kat0, kn)); a1 = a1 if a1 - a0 <= 180 else a1 - 360
                 msp.add_arc(tuple(p0), rr, min(a0, a1), max(a0, a1), dxfattribs={'layer': war})
-            txt = (f"O{i} {o['szer']:.2f}x{o['wys']:.2f} p.{o['parapet']:.2f}" if o['typ'] == 'okno' else f"D{i} {o['szer']:.2f}x{o['wys']:.2f}").replace('.', ',')
+            txt = (f"O{i} {o['szer'] * 100:.0f}x{o['wys'] * 100:.0f} p.{o['parapet'] * 100:.0f}" if o['typ'] == 'okno' else f"D{i} {o['szer'] * 100:.0f}x{o['wys'] * 100:.0f}")
             c_ = (p0 + p1) / 2 + nn * 0.35
             msp.add_text(txt, height=0.12, dxfattribs={'layer': 'OTWORY_OPIS'}).set_placement((float(c_[0]), float(c_[1])))
         for o in r.get('przejscia', []):                                 # otwarte przejscie (bez nadproza): linia przerywana
@@ -1274,10 +1274,10 @@ def main():
                 for c in r['sk']['kontury'][prog]:
                     msp.add_lwpolyline([(float(x_ + dx), float(y)) for x_, y in c[::2]], dxfattribs={'layer': war, 'linetype': 'DASHED'})
         m0 = r['P'][:, :2].min(0)
-        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys']:.2f} m"
+        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys'] * 100:.0f} cm"
         if r['sk']:
             s_ = r['sk']
-            opis += (f"; pod skosami: >=2,20 m {s_['pow_100']:.2f} m2, 1,40-2,20 m {s_['pow_50']:.2f} m2 (50 %), <1,40 m {s_['pow_pominieta']:.2f} m2; "
+            opis += (f"; pod skosami: >=220 cm {s_['pow_100']:.2f} m2, 140-220 cm {s_['pow_50']:.2f} m2 (50 %), <140 cm {s_['pow_pominieta']:.2f} m2; "
                      f"pow. wg PN-ISO 9836 {s_['pow_uzytkowa_pn_iso_9836']:.2f} m2, kubatura {s_['kubatura_m3']:.1f} m3")
         msp.add_text(opis.replace('.', ','), height=0.3, dxfattribs={'layer': 'OPIS'}).set_placement((float(m0[0] + dx), float(r['P'][:, 1].max() + 0.8)))
         podzialka(msp, float(m0[0] + dx), float(m0[1]) - 1.5)
