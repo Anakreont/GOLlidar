@@ -44,9 +44,24 @@ def _sprawdz(token, sesja, plik):
     return KATALOG / sesja / plik
 
 
+def _usuniety(sciezka):
+    """Surowy plik usuniety w przegladarce (usuniete_surowe.json w katalogu sesji) -> jego dawny rozmiar, inaczej None.
+    Malina dostaje wtedy pelny rozmiar i nie wysyla pliku ponownie."""
+    try:
+        import json
+        with open(sciezka.parent / "usuniete_surowe.json", encoding="utf-8") as f:
+            r = json.load(f).get(sciezka.name)
+        return int(r) if r is not None else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 @router.get("/rozmiar")
 def rozmiar(sesja: str, plik: str, x_lidar_token: str = Header(None)):
     sciezka = _sprawdz(x_lidar_token, sesja, plik)
+    u = _usuniety(sciezka)
+    if u is not None and not sciezka.exists():
+        return {"rozmiar": u}
     return {"rozmiar": sciezka.stat().st_size if sciezka.exists() else 0}
 
 
@@ -56,6 +71,9 @@ async def dopisz(sesja: str, plik: str, offset: int, request: Request, x_lidar_t
     dane = await request.body()
     if len(dane) > MAX_KAWALEK:
         raise HTTPException(413, "za duzy kawalek")
+    u = _usuniety(sciezka)
+    if u is not None and not sciezka.exists():           # usuniety na serwerze - nie odtwarzamy z maliny
+        return {"rozmiar": max(u, offset + len(dane))}
     with _blokada:
         sciezka.parent.mkdir(parents=True, exist_ok=True)
         obecny = sciezka.stat().st_size if sciezka.exists() else 0

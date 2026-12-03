@@ -137,6 +137,7 @@ body.bez-listy{grid-template-columns:0 1fr}body.bez-listy aside{display:none}
    <button onclick="zatrzymajWszystko()">⏹ Zatrzymaj wszystkie liczenia i wyczyść kolejkę</button>
    <button onclick="usunWszystkieMapy()">🔄 Przelicz wszystkie mapy od nowa</button>
    <div class="mala" style="padding:6px 10px">Mapy liczą się same tylko dla nowych nagrań. Nieaktualne (stara wersja programu) przeliczasz sam: zaznacz je na liście i „Przelicz zaznaczone”.</div>
+   <button onclick="surowe()">🗄 Usuń surowe nagrania (zostają mapy i chmury)…</button>
    <button onclick="przywrocKosz()">♻️ Przywróć wszystko z kosza</button>
    <button onclick="oproznijKosz()">🗑 Opróżnij kosz (nieodwracalne)</button>
    <div class="mala" style="padding:6px 10px">Usunięte sesje i budynki trafiają do kosza. Usuń je też na skanerze – inaczej malina może je wysłać ponownie (po „Sprawdź, co jest na serwerze”).</div>
@@ -208,7 +209,7 @@ function ustawJedn(j){JEDN=j;try{localStorage.setItem('lidar_jedn',j)}catch(e){}
 // komunikat po kazdym kliknieciu przycisku, ktory cos zleca serwerowi: dymek u dolu ekranu (zielony = przyjeto, czerwony = blad)
 const POST_OPIS={kawalki_reczne:'Poprawki zapisane – nowy DXF „⬇ złożone” będzie gotowy za chwilę',nazwy:'Zapisano',kontrola:'Zapisano pomiary kontrolne',przelicz:'Przyjęto – mapa się liczy',pomieszczenia:'Przyjęto – liczę pomieszczenia',
  kawalki:'Przyjęto – liczę kawałki',zloz_kawalki:'Przyjęto – składam kawałki',uloz_kawalki:'Przyjęto – układam kawałki na rzucie',porownaj:'Przyjęto – porównanie SLAM się liczy',nakladka:'Przyjęto – liczę nakładkę',dopasuj:'Przyjęto – dopasowuję do rzutu CAD',
- cad_ustaw:'Zapisano ustawienia rzutu CAD',cad_wgraj:'Rzut CAD wgrany',l2_licz:'Przyjęto – liczę L2',l2_rzut:'Przeliczam rzut z chmury (ok. 1 min)',l2_wybor:'Zapisano',zatrzymaj:'Zatrzymano liczenie',zatrzymaj_wszystko:'Zatrzymano wszystkie obliczenia',usun_mape:'Mapa usunięta',usun_sesje:'Nagranie przeniesione do kosza',
+ cad_ustaw:'Zapisano ustawienia rzutu CAD',cad_wgraj:'Rzut CAD wgrany',l2_licz:'Przyjęto – liczę L2',l2_rzut:'Przeliczam rzut z chmury (ok. 1 min)',l2_wybor:'Zapisano',zatrzymaj:'Zatrzymano liczenie',zatrzymaj_wszystko:'Zatrzymano wszystkie obliczenia',usun_mape:'Mapa usunięta',usun_sesje:'Nagranie przeniesione do kosza',usun_surowe:'Surowe nagrania usunięte',
  usun_budynek:'Budynek przeniesiony do kosza',usun_puste:'Puste nagrania usunięte',usun_wszystkie_mapy:'Mapy usunięte',oproznij_kosz:'Kosz opróżniony',przywroc_kosz:'Przywrócono z kosza'};
 function dymek(t,zle){let d=$('dymek');if(!d){d=document.createElement('div');d.id='dymek';d.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;padding:11px 18px;border-radius:10px;color:#fff;font:600 14px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:80vw;transition:opacity .4s';document.body.appendChild(d)}
  d.textContent=(zle?'✕ ':'✓ ')+t;d.style.background=zle?'#b91c1c':'#15803d';d.style.opacity=1;clearTimeout(dymek.t);dymek.t=setTimeout(()=>d.style.opacity=0,zle?7000:3500)}
@@ -282,6 +283,32 @@ function usunSesjeN(n,opis){if(confirm('Przenieść do kosza nagranie '+opis+'? 
 function usunPuste(){post('api/usun_puste',j=>{alert('Przeniesiono do kosza '+j.ile+' pustych nagrań');lista()})}
 function usunWszystkieMapy(){if(confirm('Przeliczyć wszystkie mapy od nowa? Nagrania zostają, mapy policzą się w tle (ok. 1 min na nagranie).'))post('api/usun_wszystkie_mapy',j=>{alert('Usunięto mapy '+j.ile+' sesji – liczą się od nowa');lista();if(S)otworz(S.n)})}
 function przywrocKosz(){post('api/przywroc_kosz',j=>{alert('Przywrócono '+j.ile+' nagrań'+(j.pominieto?' (pominięto '+j.pominieto+' – już są na liście)':''));lista()})}
+// ---------------------------------------------------------------- surowe nagrania 3D (livox.bin / l2.bin): usuwanie po policzeniu mapy
+let SUR=[];
+function surowe(){fetch('api/surowe').then(r=>r.json()).then(L=>{SUR=L;surRys()}).catch(()=>dymek('Brak połączenia z serwerem',1))}
+function surRys(){const L=SUR,mb=x=>x>=1000?liczba(x/1000,1)+' GB':liczba(x,0)+' MB';
+ const doUs=L.filter(x=>x.mb>0),razem=doUs.reduce((a,x)=>a+x.mb,0),zwoln=L.reduce((a,x)=>a+x.usuniete_mb,0);
+ let h='<div style="padding:16px 18px;min-width:min(760px,92vw)"><h3 style="margin:0 0 6px">🗄 Surowe nagrania LiDAR-u 3D</h3>'+
+ '<p class="mala" style="margin:0 0 10px">Usuwane są tylko surowe pliki czujnika (livox.bin / l2.bin, surowe klatki kamery, gdy jest kopia z zamazanymi twarzami). '+
+ 'Zostają: rzut DXF, chmury punktów, podgląd 3D, pomieszczenia, TERMOCAD, zdjęcia, inwentaryzacja. Rzut da się dalej przeliczać z chmury, ale <b>trasy (SLAM) już nie</b>. '+
+ 'Usunąć można tylko nagranie z gotową mapą. Plików nie przyjmie już ponownie wysyłka z maliny (po aktualizacji odbioru w BMS API).</p>'+
+ '<p style="margin:0 0 10px">Surowe dane na Dellu: <b>'+mb(razem)+'</b> w '+doUs.length+' nagraniach'+(zwoln?' · już zwolniono '+mb(zwoln):'')+'</p>'+
+ '<p><button class="btn" onclick="surZazn(1)">Zaznacz wszystkie z gotową mapą</button> <button class="btn" onclick="surZazn(0)">Odznacz</button> '+
+ '<button class="btn cz" onclick="surUsun()">🗑 Usuń zaznaczone</button> <span id="surSuma" class="mala"></span></p>'+
+ '<table><tr><th></th><th>budynek</th><th>kondygnacja</th><th>nagranie</th><th>surowe</th><th>mapa</th></tr>';
+ let bud='';
+ for(const x of L){if(x.budynek!=bud){bud=x.budynek;h+='<tr><td colspan="6" style="background:#f3f4f6"><b>'+esc(bud)+'</b></td></tr>'}
+  const mozna=x.mb>0&&x.mapa&&!x.liczy;
+  h+='<tr><td>'+(x.mb>0?'<input type="checkbox" class="surCh" value="'+esc(x.n)+'" data-mb="'+x.mb+'" onchange="surSum()"'+(mozna?'':' disabled')+'>':'')+'</td><td></td><td>'+esc(x.kondygnacja)+'</td><td>'+esc(x.start)+'</td>'+
+   '<td>'+(x.mb>0?mb(x.mb):'<span class="mala">usunięte ('+mb(x.usuniete_mb)+')</span>')+'</td>'+
+   '<td>'+(x.liczy?'liczy się…':x.mapa?'<span class="pill gotowe">gotowa</span>':'<span class="pill błąd">brak – nie usuwać</span>')+'</td></tr>'}
+ h+='</table><p style="text-align:right"><button class="btn" onclick="zamknij()">Zamknij</button></p></div>';
+ $('mokno').innerHTML=h;$('modal').classList.add('otw');surSum()}
+function surZazn(t){document.querySelectorAll('.surCh').forEach(c=>{if(!c.disabled)c.checked=!!t});surSum()}
+function surSum(){const z=[...document.querySelectorAll('.surCh:checked')],m=z.reduce((a,c)=>a+(+c.dataset.mb),0);const e=$('surSuma');if(e)e.textContent=z.length?'zaznaczono '+z.length+' · zwolni '+(m>=1000?liczba(m/1000,1)+' GB':liczba(m,0)+' MB'):''}
+function surUsun(){const z=[...document.querySelectorAll('.surCh:checked')].map(c=>c.value);if(!z.length){dymek('Nic nie zaznaczono',1);return}
+ if(!confirm('Usunąć NA STAŁE surowe nagrania z '+z.length+' sesji? Mapy, chmury i zdjęcia zostają, ale trasy nie będzie już można policzyć od nowa. Tego nie da się cofnąć.'))return;
+ post('api/usun_surowe',j=>{alert('Zwolniono '+liczba(j.zwolniono_mb,0)+' MB'+(j.bledy.length?'\n\nPominięte:\n'+j.bledy.join('\n'):''));surowe();lista()},JSON.stringify(z))}
 function oproznijKosz(){if(confirm('Opróżnić kosz? Tego nie da się cofnąć.'))post('api/oproznij_kosz',()=>alert('Kosz opróżniony'))}
 function czysc(){P2.d=null;P2.n=null;$('nag').innerHTML='<div class="tyt"><b>Wybierz nagranie z listy</b></div>';$('panel').innerHTML='';rys()}
 // ---------------------------------------------------------------- sesja
@@ -666,7 +693,7 @@ function porLicz(m){post('api/porownaj?n='+S.n+'&metody='+m,()=>fetch('api/sesja
 // ---------------------------------------------------------------- Unitree L2 (l2/l2_mapa.sh: l2.bin -> rosbag -> Point-LIO -> rzut)
 let l2T=null;
 function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeout(l2T);const zaj=X.stan=='czeka'||X.stan=='liczy',ma=f=>X.pliki.includes('_wynik/l2/'+f);
- let h='<h3>Mapa 3D z '+esc(X.czujnik||'Unitree L2')+'</h3>';
+ let h='<h3>Mapa 3D z '+esc(X.czujnik||'Unitree L2')+'</h3>';if(X.surowe_usuniete&&X.surowe_usuniete.length)h+='<p class="mala">🗄 Surowe nagranie usunięte ('+esc(X.surowe_usuniete.join(', '))+') – mapa i chmura zostają, rzut można przeliczać z chmury, trasy już nie.</p>';
  if(!cz.l2){$('tl2').innerHTML=h+'<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';return}
  h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 1,0–1,2 m nad podłogą, wysokość w świetle.</p>';
  if(!X.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/l2/instaluj_l2.sh</code></p>';

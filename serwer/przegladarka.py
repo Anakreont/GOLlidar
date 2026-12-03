@@ -839,6 +839,71 @@ def postep_l2(n, k):
     return {'proc': 2, 'etap': 'przygotowanie (zamazywanie twarzy, dekodowanie L2)', 'eta_s': round(dl + 180)}
 
 
+SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D (duze); D500 lidar.bin zostaje
+PLIK_USUNIETE = 'usuniete_surowe.json'          # spis usunietych surowych plikow (nazwa -> rozmiar); czyta go tez lidar_upload.py
+
+
+def usuniete_surowe(k):
+    try:
+        return json.load(open(os.path.join(k, PLIK_USUNIETE), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def surowe_pliki(k):
+    """Surowe pliki do usuniecia: nagranie 3D i kamera.bin (gdy jest zamazana kopia kamera_anon.bin)."""
+    pl = [p for p in SUROWE_3D if rozmiar(os.path.join(k, p)) > 0]
+    if rozmiar(os.path.join(k, 'kamera.bin')) > 0 and rozmiar(os.path.join(k, 'kamera_anon.bin')) > 0:
+        pl.append('kamera.bin')
+    return pl
+
+
+def surowe_lista():
+    """Nagrania z surowymi danymi 3D: rozmiar, czy mapa i chmura gotowe (wtedy wolno usunac)."""
+    out = []
+    for s_ in sesje():
+        k = katalog(s_['n'])
+        pl = surowe_pliki(k) if k else []
+        us = usuniete_surowe(k) if k else {}
+        if not pl and not us:
+            continue
+        wy = os.path.join(k, '_wynik', 'l2')
+        chmura = os.path.exists(os.path.join(wy, 'chmura.pcd')) or os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))
+        with BLOK:
+            liczy = s_['n'] in W_L2 or s_['n'] in W_TOKU
+        out.append({'n': s_['n'], 'budynek': s_['budynek'], 'kondygnacja': s_['kondygnacja'], 'start': s_['start'],
+                    'pliki': {p: rozmiar(os.path.join(k, p)) for p in pl}, 'mb': round(sum(rozmiar(os.path.join(k, p)) for p in pl) / 1e6, 1),
+                    'mapa': chmura and s_.get('l2_stan') == 'gotowe', 'liczy': liczy,
+                    'usuniete_mb': round(sum(us.values()) / 1e6, 1) if us else 0})
+    return out
+
+
+def usun_surowe(n):
+    """Usuwa surowe nagranie (zostaja mapy, chmury, podglady, zdjecia, inwentaryzacja). -> (zwolnione_bajty, blad)."""
+    k = katalog(n)
+    if not k:
+        return 0, 'nie ma takiej sesji'
+    with BLOK:
+        if n in W_L2 or n in W_TOKU:
+            return 0, 'ta sesja sie liczy - poczekaj'
+    wy = os.path.join(k, '_wynik', 'l2')
+    if not (os.path.exists(os.path.join(wy, 'chmura.pcd')) or os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))):
+        return 0, 'brak policzonej chmury - najpierw policz mape'
+    us = usuniete_surowe(k); zw = 0
+    for p in surowe_pliki(k):
+        r = rozmiar(os.path.join(k, p))
+        us[p] = max(r, us.get(p, 0)); zw += r
+    # spis najpierw (lidar_upload.py nie przyjmie tych plikow ponownie z maliny), potem kasowanie
+    with open(os.path.join(k, PLIK_USUNIETE), 'w', encoding='utf-8') as f:
+        json.dump(us, f)
+    for p in list(us):
+        try:
+            os.remove(os.path.join(k, p))
+        except FileNotFoundError:
+            pass
+    return zw, None
+
+
 def stan_l2(n, k):
     wy = os.path.join(k, '_wynik', 'l2')
     with BLOK:
@@ -907,7 +972,7 @@ def stan_l2(n, k):
             'wybor': wybor if (wybor == 'bez' or (petle and '_wynik/l2/petle/rzut.dxf' in petle['pliki'])) else 'bez',
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
-            'zrodlo': zrodlo_l2(k),
+            'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)),
             'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Unitree L2',
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
@@ -1022,6 +1087,8 @@ class H(BaseHTTPRequestHandler):
                 return self._wyslij(200, 'text/javascript; charset=utf-8', f.read(), [('Cache-Control', 'max-age=86400')])
         if u.path == '/api/sesje':
             return self._json(sesje())
+        if u.path == '/api/surowe':
+            return self._json(surowe_lista())
         k = katalog(q.get('n'))
         if u.path.startswith('/api/') and not k:
             return self._json({'blad': 'nie ma takiej sesji'}, 404)
@@ -1257,6 +1324,20 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/oproznij_kosz':
             shutil.rmtree(os.path.join(ARGS.katalog, '_kosz'), ignore_errors=True)
             return self._json({'ok': True})
+        if u.path == '/api/usun_surowe':
+            # n=sesja albo tresc JSON ["sesja", ...]
+            dl = int(self.headers.get('Content-Length') or 0)
+            try:
+                lista = json.loads(self.rfile.read(dl) or b'[]') if dl else [q.get('n')]
+            except ValueError:
+                return self._json({'blad': 'zla lista nagran'}, 400)
+            zw, bledy = 0, []
+            for n_ in lista:
+                b_, e_ = usun_surowe(str(n_))
+                zw += b_
+                if e_:
+                    bledy.append(f'{n_}: {e_}')
+            return self._json({'ok': True, 'zwolniono_mb': round(zw / 1e6, 1), 'bledy': bledy})
         k = katalog(q.get('n'))
         if not k:
             return self._json({'blad': 'nie ma takiej sesji'}, 404)
