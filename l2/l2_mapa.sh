@@ -18,6 +18,10 @@ if [ "$CZUJNIK" = livox ]; then           # sesja z Livox Mid-360S -> rosbag (/l
 elif [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesja z gotowym rosbagiem (np. przyklad Unitree) - bez dekodowania
   WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
   BAG="$WE/l2.bag"
+  # gotowy rosbag z Livoxa (przyklad_livox.sh: czujnik.txt = livox) - tematy /livox/..., polozenie IMU jak w Mid-360
+  if [ "$(tr -d '[:space:]' < "$WE/czujnik.txt" 2>/dev/null)" = livox ]; then
+    CZUJNIK=livox; export L2_EXT_T="-0.011,-0.02329,0.04412"
+  fi
 elif [ -d "$WE" ]; then                   # katalog sesji skanera z l2.bin -> najpierw rosbag
   [ -f "$WE/l2.bin" ] || { echo "brak $WE/l2.bin"; exit 1; }
   # twarze w klatkach kamery i zdjeciach - zamazane na stale (kamera_anon.bin, _anon/), systemowy python z OpenCV

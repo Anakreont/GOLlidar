@@ -938,6 +938,14 @@ def usun_surowe(n):
     return zw, None
 
 
+def czujnik_bag(k):
+    """Sesja z gotowym rosbagiem: czujnik zapisany w czujnik.txt (przyklad_livox.sh) - domyslnie Unitree L2."""
+    try:
+        return open(os.path.join(k, 'czujnik.txt')).read().strip().lower()
+    except OSError:
+        return ''
+
+
 def stan_l2(n, k):
     wy = os.path.join(k, '_wynik', 'l2')
     with BLOK:
@@ -948,7 +956,7 @@ def stan_l2(n, k):
                             'kontrola_l2.txt', 'skosy.json', 'trasa.csv', 'pomieszczenia.csv', 'pomieszczenia.png')
                    or re.fullmatch(L2_WYNIKI_NARZ, p)) if os.path.isdir(wy) else []
     if not st:
-        st = 'błąd' if jest('blad.txt') else 'gotowe' if (jest('rzut.png') or jest('rzut.dxf')) else 'zatrzymane' if jest('zatrzymane.txt') else 'brak'
+        st = 'błąd' if jest('blad.txt') else 'gotowe' if (jest('rzut.png') or jest('rzut.dxf') or jest('petle/rzut.dxf') or jest('petle/plan.json')) else 'zatrzymane' if jest('zatrzymane.txt') else 'brak'
     wys = {}
     if jest('wysokosci.txt'):
         for l in open(os.path.join(wy, 'wysokosci.txt'), encoding='utf-8', errors='replace'):
@@ -1007,7 +1015,7 @@ def stan_l2(n, k):
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)),
-            'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Unitree L2',
+            'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Livox Mid-360 (cudzy rosbag)' if czujnik_bag(k) == 'livox' else 'Unitree L2',
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
             'narzedzia': {w_: W_L2N.get((n, w_)) for w_ in ('bez', 'petle') if W_L2N.get((n, w_))}}
