@@ -273,6 +273,21 @@ def grawer_poly(txt=GRAWER, wys=11.0):
     return affinity.translate(wynik, MASZT_W / 2 - (x0 + x1) / 2, 159.0 - (y0 + y1) / 2)
 
 
+def napis_pokrywy(txt=GRAWER, dl=110.0, srodek=(130.0, 160.0)):
+    """Napis na wieczku puszki (wspolrzedne plyty, czytany normalnie patrzac na puszke od strony sprzetu)."""
+    from matplotlib.textpath import TextPath
+    from matplotlib.font_manager import FontProperties
+    from shapely import affinity
+    tp = TextPath((0, 0), txt, size=10, prop=FontProperties(family='DejaVu Sans', weight='bold'))
+    wynik = Polygon()
+    for p in sorted([Polygon(p).buffer(0) for p in tp.to_polygons(closed_only=True) if len(p) > 2], key=lambda q: -q.area):
+        wynik = wynik.symmetric_difference(p)
+    x0, y0, x1, y1 = wynik.bounds
+    k = dl / (x1 - x0)
+    wynik = affinity.scale(affinity.translate(wynik, -(x0 + x1) / 2, -(y0 + y1) / 2), k, k, origin=(0, 0))
+    return affinity.translate(wynik.simplify(0.03), *srodek)
+
+
 def zapisz_cnc(ob, kola):
     """Pliki do wyceny/ciecia (np. sklep.nesta.pl): jedna czesc w pliku, tylko kontury ciecia jako LINE/ARC/CIRCLE,
     warstwa 0, mm, bez tekstow i bez linii giecia (giecie opisane w README)."""
@@ -459,6 +474,10 @@ def pokrywa():
     for x, y in KAM_OTW:
         p += walec(x, y, zg - 9, zg, 2.3) - walec(x, y, zg - 10, zg - 1, 0.8, 24)
     p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, 6.5)
+    # napis GOLlidar wglebiony 0,8 mm w wierzch wieczka (przy druku od strony stolu, bez podpor)
+    n = napis_pokrywy()
+    for q in getattr(n, 'geoms', [n]):
+        p -= przekroj(q, 2.0, zg + POKR - 0.8)
     return p
 
 
