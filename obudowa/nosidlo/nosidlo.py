@@ -75,7 +75,7 @@ RURA = MASZT_GR                # grubosc masztu (pas Livoxa lezy na tylnej stron
 RURA_Y0 = 203.0                # dol masztu, nad puszka (gora puszki 200)
 RURA_Y1 = PAS_Y0 - 50.0 + PAS_PROSTY - 10.0   # gora masztu: 10 mm pod gieciem przy najnizszym polozeniu pasa
 RURA_NIT_PAS = (PAS_Y0 + PAS_M[PAS_K], PAS_Y0 + PAS_M[PAS_K + 4])   # 2 otwory gwintowane M5 pod pas (rozstaw 40)
-ZIP = [(W / 2 + dx, y) for y in (232.0, 268.0) for dx in (1.0, 13.0)]   # kolejnosc: (y232,x1),(y232,x13),(y268,x1),(y268,x13)  # otwory O4 na opaski kabla (dolna czesc masztu)
+ZIP = [(W / 2 + 13.0, y) for y in (262.0, 300.0, 338.0, 376.0)]   # pojedyncze O5,5 na trytytki: opaska przez otwor i dookola prawej krawedzi masztu, kabel miedzy otworem a krawedzia (obok napisu, ponizej pasa)
 PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0
 RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5 x 10 stozkowe od plecow przez plyte w gwint masztu
 
@@ -328,8 +328,7 @@ def rys_maszt(o, g):
     for y in RURA_OTW: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (do płyty)', fontsize=6.5, va='center')
     for y in RURA_NIT_PAS: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (pas Livoxa)', fontsize=6.5, va='center')
     for x, y in ZIP: ax.add_patch(Circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='steelblue'))
-    ax.text(MASZT_W + 3, ZIP[0][1] - RURA_Y0, '2 × Ø5,5 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
-    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0, '2 × Ø5,5 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
+    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0 + 8, f'{len(ZIP)} × Ø5,5 – trytytki\n(przez otwór i wokół\nprawej krawędzi)', fontsize=6.5, va='center', color='steelblue')
     ax.annotate('', (0, -8), (MASZT_W, -8), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(MASZT_W / 2, -13, f'{MASZT_W:g}', ha='center', fontsize=7)
     ax.annotate('', (-8, 0), (-8, L), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(-14, L / 2, f'{L:.0f}', rotation=90, va='center', fontsize=7)
     ax.text(0, L + 12, f'MASZT  Al {MASZT_GR:g} mm (płaskownik z CNC)\notwory Ø5,5 przelotowe (M5 + nakrętka), grawer od tyłu', fontsize=8, weight='bold')
@@ -696,9 +695,9 @@ def main():
     bz = lambda p0, k1, k2, p3, n=40: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3
                                        for u in np.linspace(0, 1, n)]
     D = np.array([xg, 470.0, zk + 45]); dd = np.array([0, -1.0, -0.6]); dd /= np.linalg.norm(dd)
-    E2 = np.array([xg, 340.0, zk]); F = np.array([xd, 260.0, zk]); G = np.array([xd, 196.0, zk])
+    E2 = np.array([xg, 340.0, zk]); F = np.array([xg, 256.0, zk]); G = np.array([xd, 196.0, zk])   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
     P = [c0] + bz(c1, c1 + 60 * kz * tv, D - 30 * dd, D)[:-1] + bz(D, D + 30 * dd, E2 + [0, 90, 0], E2)[:-1] \
-        + bz(E2, E2 - [0, 40, 0], F + [0, 40, 0], F)[:-1] + bz(F, F - [0, 20, 0], G + [0, 20, 0], G, 8)
+        + bz(E2, E2 - [0, 40, 0], F + [0, 40, 0], F)[:-1] + bz(F, F - [0, 30, 0], G + [0, 30, 0], G, 20)
     wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))
     kabel = wt
     for a_, b_ in zip(P[1:-1], P[2:]):
