@@ -262,7 +262,12 @@ def grawer_poly(txt=GRAWER, wys=11.0):
     x0, y0, x1, y1 = wynik.bounds
     wynik = affinity.translate(wynik, -(x0 + x1) / 2, -(y0 + y1) / 2)
     wynik = affinity.rotate(wynik, 90, origin=(0, 0))               # czytany od dolu do gory
-    return affinity.translate(wynik, 12.0, 60.0)                     # srodek napisu: 12 mm od lewej krawedzi, 60 mm od dolu
+    # polozenie i wielkosc jak w pliku poprawionym przez Piotra (3.12.2026 23:07): napis w osi masztu, 106 mm dlugi, y 106...212
+    x0, y0, x1, y1 = wynik.bounds
+    k = 106.2 / (y1 - y0)
+    wynik = affinity.scale(wynik, k, k, origin=(0, 0))
+    x0, y0, x1, y1 = wynik.bounds
+    return affinity.translate(wynik, MASZT_W / 2 - (x0 + x1) / 2, 159.0 - (y0 + y1) / 2)
 
 
 def zapisz_cnc(ob, kola):
