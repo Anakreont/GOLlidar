@@ -65,7 +65,9 @@ BAT = (115.0, 75.0, 65.0)      # bateria: dlugosc (wsuwanie) x szerokosc x wysok
 # puszka (druk): obrys zewnetrzny na plycie
 BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 200.0
 SC, DNO, WEW, POKR = 3.0, 2.5, 28.0, 2.5
-LAPY = [(50.0, 102.0), (200.0, 102.0), (50.0, 206.0), (200.0, 206.0)]   # M4
+# mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), od spodu wtopiona mufka M4,
+# sruby M4 x 10 stozkowe od plecow przez plyte; z zewnatrz nic nie widac
+LAPY = [(41.5, 114.5), (181.5, 114.5), (208.5, 161.5), (118.0, 192.5)]
 
 # otwory montazowe plyty: (x, y, srednica, opis)
 OTW = [(W / 2, y, 5.5, 'maszt M5') for y in RURA_OTW]
@@ -75,7 +77,7 @@ def fasolki_uchwytu():
     c = sum(UCHW_X) / 2
     return [Polygon(LineString([(c + s * UCHW_ROZ[0] / 2, UCHW_Y), (c + s * UCHW_ROZ[1] / 2, UCHW_Y)]).buffer(2.75, quad_segs=24).exterior.coords)
             for s in (-1, 1)]
-OTW += [(x, y, 4.5, 'puszka M4') for x, y in LAPY]
+OTW += [(x, y, 4.5, 'puszka M4 (od spodu w mufki)') for x, y in LAPY]
 
 
 # ------------------------------------------------------------------ geometria plyty
@@ -275,7 +277,7 @@ def przekroj(poly, h, z0=0.0):
 
 
 # elementy w puszce (wspolrzedne plyty)
-RPI = (41.0, 138.0, 85.0, 56.0)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
+RPI = (41.0, 131.0, 85.0, 56.0)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
 RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 5.0                                        # slupki pod maline
 PRZ = (143.0, 163.0, 46.0, 32.0)                   # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 53
@@ -283,7 +285,7 @@ PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 26.5, PRZ[1] + PRZ[3] / 2) for s in (-1, 1
 KAM = (90.0, 122.0)                                # os obiektywu kamery (pokrywa)
 KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
-SRUBY_POKR = [(41.5, 114.5), (181.5, 114.5), (208.5, 161.5), (131.5, 193.75)]
+SRUBY_POKR = LAPY
 WYL = (205.0, 18.0, 6.1)                           # wylacznik O12 w gornej sciance: x, z, r
 Z0 = GR                                            # puszka stoi na plycie
 
@@ -291,10 +293,6 @@ Z0 = GR                                            # puszka stoi na plycie
 def puszka():
     zg = Z0 + DNO + WEW                             # gorna krawedz scianek
     b = kost(BX0, BY0, Z0, BX1, BY1, zg) - kost(BX0 + SC, BY0 + SC, Z0 + DNO, BX1 - SC, BY1 - SC, zg + 1)
-    # lapy do plyty (M4)
-    for x, y in LAPY:
-        y0, y1 = (y - 6, BY0) if y < BY0 else (BY1, y + 6)
-        b += kost(x - 8, y0, Z0, x + 8, y1, Z0 + 5) - walec(x, y, Z0 - 1, Z0 + 6, 2.2)
     zd = Z0 + DNO
     # slupki maliny
     for x, y in RPI_OTW:
@@ -318,7 +316,9 @@ def puszka():
         b -= kost(x0 + dx / 2 - 3, y0 + dy - 0.5, zd, x0 + dx / 2 + 3, y0 + dy + 2, zd + 5)   # wyjscie przewodow
     # slupki srub pokrywy (M3 wkret / mufka wtapiana)
     for x, y in SRUBY_POKR:
-        b += walec(x, y, zd, zg, 3.5) - walec(x, y, zg - 12, zg + 1, 1.3)
+        b += walec(x, y, zd, zg, 4.8) - walec(x, y, zg - 12, zg + 1, 1.3)
+    for x, y in LAPY:                                                               # mufka M4 od spodu (O5,6 x 8)
+        b -= walec(x, y, Z0 - 1, Z0 + 8, 2.8)
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -344,7 +344,7 @@ def pokrywa():
     wp = kost(BX0 + SC + lz, BY0 + SC + lz, zg - 2.5, BX1 - SC - lz, BY1 - SC - lz, zg) \
         - kost(BX0 + SC + lz + 1.6, BY0 + SC + lz + 1.6, zg - 3, BX1 - SC - lz - 1.6, BY1 - SC - lz - 1.6, zg + 1)
     # wpust nie moze kolidowac ze slupkami, scianka komory i przepustami kabli
-    for x, y in SRUBY_POKR: wp -= walec(x, y, zg - 3, zg + 1, 4.3)
+    for x, y in SRUBY_POKR: wp -= walec(x, y, zg - 3, zg + 1, 5.6)
     wp -= kost(KOM[0] - 3, BY0, zg - 3, KOM[0] + 1, KOM[3] + 3, zg + 1)
     wp -= kost(KOM[0] - 3, KOM[3] - 1, zg - 3, BX1, KOM[3] + 3, zg + 1)
     wp -= kost(BX1 - SC - 3, 140, zg - 3, BX1, 180, zg + 1)
@@ -543,9 +543,6 @@ def rysunek_puszki(plik):
     fig, ax = plt.subplots(figsize=(12, 6.6), dpi=140); ax.set_aspect('equal'); ax.axis('off')
     ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, fc='#e9e3f2', ec='k', lw=1.4))
     ax.add_patch(Rectangle((BX0 + SC, BY0 + SC), BX1 - BX0 - 2 * SC, BY1 - BY0 - 2 * SC, fc='w', ec='k', lw=0.8))
-    for x, y in LAPY:
-        y0 = y - 6 if y < BY0 else BY1
-        ax.add_patch(Rectangle((x - 8, y0), 16, 12, fc='#e9e3f2', ec='k', lw=0.8)); ax.add_patch(Circle((x, y), 2.2, fc='w', ec='k', lw=0.8))
     ax.add_patch(Rectangle(RPI[:2], RPI[2], RPI[3], fc='#cfe8cf', ec='darkgreen', lw=1))
     ax.text(RPI[0] + 36, RPI[1] + 30, 'Raspberry Pi 3B+\nGPIO u góry, karta SD w lewo', ha='center', va='center', fontsize=7.5)
     ax.add_patch(Rectangle((RPI[0] + 85 - 19, RPI[1] + 2.25), 21, 16, fc='#bbb', ec='k', lw=0.6)); ax.text(RPI[0] + 77, RPI[1] + 10, 'Eth', fontsize=6, ha='center', va='center')
@@ -563,8 +560,11 @@ def rysunek_puszki(plik):
     ax.text((kx0 + kx1) / 2, ky0 + 16, 'SHT40', fontsize=6.5, ha='center', color='teal')
     ax.add_patch(Rectangle((158, 113), 14.1, 16.3, fc='#cde', ec='navy', lw=0.8)); ax.text(165, 121, 'GPS', fontsize=6.5, ha='center', va='center', color='navy')
     ax.add_patch(Rectangle((131, 113), 22.8, 7.3, fc='#cde', ec='navy', lw=0.8)); ax.text(142.4, 124, 'antena', fontsize=6.5, ha='center', color='navy')
-    for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 3.5, fc='#ddd', ec='k', lw=0.7))
-    ax.annotate('Ethernet Livoxa', (BX1, 148.5), (BX1 + 12, 148.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 4.8, fc='#ddd', ec='k', lw=0.7)); ax.add_patch(Circle((x, y), 1.3, fc='w', ec='k', lw=0.5))
+    ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, od spodu mufka M4 – śruba M4×10 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
+    for x, y in RPI_OTW: ax.text(x, y - 5, 'M2,5', fontsize=5, ha='center')
+    for x, y in PRZ_OTW: ax.add_patch(Circle((x, y), 3.5, fc='none', ec='darkorange', lw=0.8)); ax.text(x, y - 6, 'M3', fontsize=5, ha='center')
+    ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('zasilanie z baterii', (BX1, 172.5), (BX1 + 12, 172.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] + 14, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
