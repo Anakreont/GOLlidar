@@ -417,7 +417,7 @@ def puszka():
     for x, y in LAPY:
         d = np.array([125.0 - x, 154.0 - y]); d /= np.linalg.norm(d)
         cx, cy = x - 1.5 * d[0], y - 1.5 * d[1]                                       # pogrubienie przesuniete do scianki
-        b += walec(cx, cy, zd, zn + hn + 2.5, 6.3)
+        b += walec(cx, cy, zd, zn + hn + 2.5, 6.3) ^ kost(BX0, BY0, zd, BX1, BY1, zg)   # nie wystaje poza scianki
         b -= walec(x, y, Z0 - 1, zn + hn + 3.5, 2.25)
         kat = np.degrees(np.arctan2(d[1], d[0]))
         b -= m3.Manifold.cylinder(hn, sw / np.sqrt(3), sw / np.sqrt(3), 6).rotate([0, 0, kat + 60]).translate([x, y, zn])
