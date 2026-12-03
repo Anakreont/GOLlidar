@@ -137,6 +137,9 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
 .menu .lista .wr{display:flex;align-items:center;gap:4px;padding:5px 10px;flex-wrap:wrap}.menu .lista .wr>span{flex:1;min-width:120px}
 .menu .lista .wr a{display:inline-flex;width:auto;padding:3px 9px;border:1px solid var(--linia);font-size:12px}
 .menu .lista .wr small{display:block;margin:0}
+.nag .menu.lewo .lista{left:auto;right:0;max-width:min(420px,94vw)}
+.menu .lista a{flex-wrap:wrap}.menu .lista a small{flex-basis:100%;margin-left:0}
+#p2pan td .btn{padding:1px 5px;font-size:12px}
 #p2pan input.tp{width:50px;padding:2px 4px;border:1px solid var(--linia);border-radius:6px;font:inherit}
 </style>
 </head>
@@ -191,7 +194,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
   <section class="widok" id="wl2"><div class="tabela" id="tl2"></div></section>
   <section class="widok akt" id="wpl2">
    <div class="plotno" id="pp2"><canvas id="cp2"></canvas><div class="warstwy" id="p2war"></div><div class="p2nar" id="p2nar"></div>
-    <div class="podp" id="p2podp">przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość · róża wiatrów: przeciągnij N na północ</div></div>
+    <div class="podp" id="p2podp">przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość</div></div>
    <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie z L2.</div></div>
   </section>
   <section class="widok" id="wl3"><div class="plotno" id="pl3">
@@ -784,7 +787,7 @@ function p2Narzedzia(){const d=P2.d;let h='';
   p_usun:'🗑 kliknij pomieszczenie albo dorysowaną ścianę do usunięcia',p_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
  if(PT[P2.nar]){$('p2podp').textContent=PT[P2.nar];$('cp2').style.cursor='crosshair';return}
  $('p2podp').textContent=P2.nar=='przekroj'?(P2.A?'kliknij koniec linii przekroju'+sh:'✂ kliknij początek linii przekroju'):P2.nar=='miara'?(P2.A?'kliknij drugi punkt'+sh:'📏 kliknij pierwszy punkt'):
-  P2.nar=='pole'?(P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter'+sh:'⬠ kliknij pierwszy narożnik powierzchni'):'przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość · kliknij 📷 lub literę przekroju · róża wiatrów: przeciągnij N na północ';
+  P2.nar=='pole'?(P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter'+sh:'⬠ kliknij pierwszy narożnik powierzchni'):'przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość · kliknij 📷 lub literę przekroju';
  $('cp2').style.cursor=P2.nar=='reka'?'grab':'crosshair'}
 function p2Narz(n){P2.nar=n;P2.A=null;P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
 // ---- reczne poprawianie pomieszczen (l2/l2_pom_edycja.py przez /api/l2_pom)
@@ -806,8 +809,8 @@ function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;co
 function p2PomTraf(x,y){const PR=p2PomK();if(!PR)return null;const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
  return PR.pomieszczenia.filter(p=>p.obrys&&w(p.obrys,x,y)).sort((a,b)=>a.pow_m2-b.pow_m2)[0]||null}
 function p2PomPanel(){const PR=p2PomK(),pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',d=P2.d;if(!PR)return'';const P=PR.pomieszczenia.filter(p=>p.pow_m2!=null);
- let h='<h3>Pomieszczenia – poprawione ('+P.length+', '+liczba(P.reduce((a,p)=>a+p.pow_m2,0))+' m²)</h3>'+p2TempNagl()+'<div class="tw"><table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>dł.×szer.</th><th>h</th><th>m³</th><th>°C</th><th></th></tr>'+
-  PR.pomieszczenia.map((p,i)=>'<tr'+(p.ocena&&p.ocena!='ok'?' style="color:#b91c1c" title="'+esc(p.ocena)+'"':'')+'><td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+(p.ocena&&p.ocena!='ok'?' ⚠':'')+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+(p.dl_m?liczba(p.dl_m)+'×'+liczba(p.szer_m):'')+'</td><td>'+liczba(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+p2TempPole(p,i,1)+'</td>'+
+ let h='<h3>Pomieszczenia – poprawione ('+P.length+', '+liczba(P.reduce((a,p)=>a+p.pow_m2,0))+' m²)</h3>'+p2TempNagl()+'<div class="tw"><table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>h</th><th>m³</th><th>°C</th><th></th></tr>'+
+  PR.pomieszczenia.map((p,i)=>'<tr'+(p.ocena&&p.ocena!='ok'?' style="color:#b91c1c" title="'+esc(p.ocena)+'"':'')+'><td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+(p.ocena&&p.ocena!='ok'?' ⚠':'')+'</td><td'+(p.dl_m?' title="'+liczba(p.dl_m)+' × '+liczba(p.szer_m)+' m"':'')+'>'+liczba(p.pow_m2)+'</td><td>'+liczba(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+p2TempPole(p,i,1)+'</td>'+
    '<td style="white-space:nowrap"><button class="btn" onclick="p2PomNazwa('+p.id+')">✎</button><button class="btn cz" onclick="p2Pom(\'usun\',{id:'+p.id+'})">🗑</button></td></tr>').join('')+'</table></div>';
  if((PR.sciany||[]).length)h+='<div class="mala">Dorysowane ściany: '+PR.sciany.map((w,i)=>'<button class="btn" onclick="p2Pom(\'usun_sciane\',{id:'+i+'})">'+(i+1)+' ×</button>').join(' ')+'</div>';
  const r=(d.pom_reczne||{}).r_drzwi||0.55;
