@@ -824,6 +824,9 @@ const p2E0=(x,y)=>{const r=$('cp2').getBoundingClientRect();return[(x-P2.w.x)*P2
 const p2S0=(px,py)=>{const r=$('cp2').getBoundingClientRect();return[(px-r.width/2)/P2.w.s+P2.w.x,(r.height/2-py)/P2.w.s+P2.w.y]};
 const p2E=(x,y)=>{[x,y]=p2Obr(x,y,P2.pob||0);return p2E0(x,y)};
 const p2S=(px,py)=>{const[x,y]=p2S0(px,py);return p2Obr(x,y,-(P2.pob||0))};
+// reczne pomieszczenia serwer obraca juz przy zapisie obrotu (sa w ukladzie obrotu ZAPISANEGO), a plan
+// dopiero po przeliczeniu rzutu - do czasu przeliczenia maja wiec inny kat podgladu niz reszta planu
+const p2ER=(x,y)=>{[x,y]=p2Obr(x,y,(P2.pob||0)+p2ObPlan()-p2ObZapisany());return p2E0(x,y)};
 function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))return;const r=c.getBoundingClientRect(),dp=devicePixelRatio||1;
  c.width=r.width*dp;c.height=r.height*dp;const g=c.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,r.width,r.height);
  const k=p2K();if(!k){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?'Plan L2: patrz panel obok':'Wybierz nagranie z listy',r.width/2,r.height/2);return}
@@ -832,7 +835,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
   for(let x=Math.floor(a0);x<=a1;x++){const p=p2E0(x,0)[0];g.moveTo(p,0);g.lineTo(p,r.height)}for(let y=Math.floor(b0);y<=b1;y++){const p=p2E0(0,y)[1];g.moveTo(0,p);g.lineTo(r.width,p)}g.stroke()}
  const linia=(pts,kol,sz,dash)=>{if(pts.length<2)return;g.strokeStyle=kol;g.lineWidth=sz;g.setLineDash(dash||[]);g.beginPath();pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.setLineDash([])};
  const kropki=(pts,kol,rr)=>{g.fillStyle=kol;for(const p of pts){const[x,y]=E(p[0],p[1]);g.fillRect(x-rr/2,y-rr/2,rr,rr)}};
- const PR=p2PomK();if(V.pom&&PR)p2RysPom(g,E,PR);
+ const PR=p2PomK();if(V.pom&&PR)p2RysPom(g,p2ER,PR);
  if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.obrys)return;g.fillStyle='rgba(22,163,74,.10)';g.beginPath();p.obrys.forEach((q,i)=>{const[x,y]=E(q[0],q[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill()});
  if(V.skosy)Object.entries(k.skosy||{}).forEach(([h,cs])=>cs.forEach(c_=>linia(c_,h.startsWith('1.4')?'#f59e0b':'#a855f7',1.2,[6,4])));
  if(V.pkt)kropki(k.sciany_pkt,'rgba(75,85,99,.55)',Math.max(1.2,Math.min(3,s*0.03)));
@@ -859,10 +862,11 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  // podzialka
  const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5)}
 function p2ObPlan(){const d=P2.d||{};return +(d.obrot!=null?d.obrot:((d.kond_reczne||{}).obrot||0))}      // obrot, z ktorym policzono wczytany plan
+function p2ObZapisany(){const d=P2.d||{},z=(d.kond_reczne||{}).obrot;return z!=null?+z:p2ObPlan()}      // obrot zapisany na serwerze (moze wyprzedzac plan)
 function p2ObNorm(a){return ((a+540)%360)-180}
 function p2ObUstaw(pob,cicho){P2.pob=p2ObNorm(pob);if(Math.abs(P2.pob)<0.05)P2.pob=0;const e=$('p2ob');if(e)e.value=p2ObNorm(p2ObPlan()+P2.pob).toFixed(1);
  if(L3.sc){L3.sc.rotation.z=P2.pob*Math.PI/180;L3.sc.updateMatrixWorld(true)}
- const b=$('p2obinf');if(b)b.innerHTML=P2.obCel!=null?'⏳ zapisane – przeliczam rzut…':P2.pob?'<b style="color:#b45309">podgląd, niezapisane</b> <button class="btn" onclick="p2ObUstaw(0);dymek(\'Podgląd obrotu cofnięty\')">Cofnij</button>':'';
+ const b=$('p2obinf');if(b)b.innerHTML=P2.obCel!=null?'⏳ zapisane – przeliczam rzut…':!P2.pob?'':Math.abs(p2ObNorm(p2ObPlan()+P2.pob-p2ObZapisany()))<0.06?'<b style="color:#b91c1c">zapisany, ale rzut nieprzeliczony – kliknij „Zapisz obrót”</b>':'<b style="color:#b45309">podgląd, niezapisane</b> <button class="btn" onclick="p2ObUstaw(0);dymek(\'Podgląd obrotu cofnięty\')">Cofnij</button>';
  if(!cicho){p2Dopasuj();p2Rys()}}
 function p2Ob(d){p2ObUstaw((P2.pob||0)+d);dymek('Podgląd obrotu '+liczba(p2ObNorm(p2ObPlan()+P2.pob),1)+'° – „Zapisz obrót” utrwala')}
 function p2ObPole(){const v=parseFloat(($('p2ob').value||'0').replace(',','.'));if(isNaN(v))return;p2ObUstaw(v-p2ObPlan())}
@@ -880,12 +884,14 @@ function p2KZap(co){let u='api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+
  u+='&nazwa='+encodeURIComponent($('p2knaz').value);
  post(u,()=>{dymek('Nazwa zapisana – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;L3.klucz=null;L3.wyrK=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 // po wczytaniu planu: podglad obrotu trzyma sie do konca przeliczania (plan z serwera jest jeszcze stary), potem znika i jest komunikat
-function p2ObPoWczytaniu(j,nowy){if(P2.obCel==null){if(nowy)P2.pob=0;if(L3.sc)L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;return 0}
- const jest=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0)),roz=p2ObNorm(P2.obCel-jest);
+function p2ObPoWczytaniu(j,nowy){const jest=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0)),zap=(j.kond_reczne||{}).obrot!=null?+j.kond_reczne.obrot:jest;
+ if(P2.obCel==null){if(nowy){P2.pob=p2ObNorm(zap-jest);if(Math.abs(P2.pob)<0.06)P2.pob=0;if(P2.pob&&j.liczy)P2.obCel=zap}   // otwarcie nagrania: pokaz obrot zapisany, nawet gdy rzut go jeszcze nie ma
+  if(L3.sc)L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;return 0}
+ const roz=p2ObNorm(P2.obCel-jest);
  if(j.liczy){P2.pob=roz;return 0}
+ if(Math.abs(roz)>0.06){const cel=P2.obCel;P2.obCel=null;P2.pob=roz;dymek('Obrót '+liczba(cel,1)+'° zapisany, ale rzut się nie przeliczył'+(j.rzut_blad?': '+j.rzut_blad:' (serwer nie podał przyczyny)'),1);return 0}
  const cel=P2.obCel;P2.obCel=null;P2.pob=0;L3.klucz=null;L3.wyrK=null;L3.planK=null;if(L3.sc){L3.sc.rotation.z=0;L3.sc.updateMatrixWorld(true)}
- if(Math.abs(roz)>0.06)dymek('Obrót '+liczba(cel,1)+'° zapisany, ale rzut się nie przeliczył – użyj ⚙ Przelicz → rzut',1);
- else dymek('Gotowe – obrót '+liczba(cel,1)+'° utrwalony: plan, pomieszczenia, przekroje i 3D przeliczone');
+ dymek('Gotowe – obrót '+liczba(cel,1)+'° utrwalony: plan, pomieszczenia, przekroje i 3D przeliczone');
  if($('wl3')&&$('wl3').classList.contains('akt')&&typeof l3Wczytaj=='function')l3Wczytaj();
  return 1}
 function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');

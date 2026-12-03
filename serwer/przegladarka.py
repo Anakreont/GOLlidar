@@ -658,6 +658,7 @@ def licz_nakladke(n, k):
 
 # wyniki narzedzi L2 na zadanie (l2/l2_ciecia.py) i plan.json (l2_rzut.py)
 L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|chmura_budynek\.las|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
+W_L2_BLAD = {}                 # (sesja, wersja) -> dlaczego ostatnie przeliczenie rzutu sie nie udalo (pokazywane na stronie)
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
 ZAKRES3D = {}
@@ -758,12 +759,31 @@ def l2_przelicz_rzut(n, k, w):
         cmd += ['--trasa', tr]
     if os.path.isfile(zn):
         cmd += ['--znaczniki', zn]
+    blad = None
     try:
-        with LICZ_RECZNE, open(os.path.join(wy, 'rzut.log'), 'w') as f:
-            uruchom(('l2r', n), cmd, stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+        log = os.path.join(wy, 'rzut.log')
+        with LICZ_RECZNE:
+            try:
+                f = open(log, 'w')
+            except OSError:                       # plik zalozony przez innego uzytkownika (liczenie z terminala) - podmiana
+                os.remove(log); f = open(log, 'w')
+            with f:
+                r = uruchom(('l2r', n), cmd, stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+        if r.returncode != 0:
+            try:
+                blad = f'rzut zakonczony bledem ({r.returncode}): ' + open(log, errors='replace').read()[-400:].strip()
+            except OSError:
+                blad = f'rzut zakonczony bledem ({r.returncode})'
+    except Exception as e:                        # 3.12: watek ginal po cichu i strona nie wiedziala, czemu rzut sie nie przeliczyl
+        blad = f'{type(e).__name__}: {e}'
+        import traceback; traceback.print_exc()
     finally:
         with BLOK:
             W_L2N.pop((n, w), None)
+            if blad:
+                W_L2_BLAD[(n, w)] = blad[-500:]
+            else:
+                W_L2_BLAD.pop((n, w), None)
 
 
 def znaczniki_na_trasie(k, trasa):
@@ -1159,6 +1179,7 @@ class H(BaseHTTPRequestHandler):
             pl['przekroje'] = json.load(open(pj, encoding='utf-8')) if os.path.isfile(pj) else []
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
             pl['liczy'] = W_L2N.get((q['n'], q.get('w') or 'bez'))
+            pl['rzut_blad'] = W_L2_BLAD.get((q['n'], q.get('w') or 'bez'))
             pr = os.path.join(wy, 'pomieszczenia_poprawione.json')     # reczne poprawki pomieszczen (l2_pom_edycja.py)
             pl['pom_reczne'] = json.load(open(pr, encoding='utf-8')) if os.path.isfile(pr) else None
             pk_ = os.path.join(wy, 'kondygnacje_reczne.json')
