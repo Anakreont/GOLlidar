@@ -2,6 +2,7 @@
 """
 skan_web.py - rejestrator LiDAR 2D (D500 / LD19 / STL-19P) + IMU BNO085 (UART-RVC) + barometr BMP280/BME280
               + GPS (NMEA na /dev/serial0, PPS /dev/pps0) + SHT40 (I2C-3, 0x44, czujnik w rurze uchwytu L2)
+              + LiDAR 3D przez Ethernet: Unitree L2 (l2.bin) albo Livox Mid-360S (livox.bin, od 3.12.2026)
 z podgladem i sterowaniem w przegladarce telefonu.
 
 Uruchomienie na Raspberry Pi:
@@ -40,8 +41,9 @@ def czas_ns():
 LOCK = threading.Lock()
 STAN = {
     "nagrywa": False, "nazwa": "", "katalog": "", "t_start": 0.0,
-    "bajty": {"lidar": 0, "lidar2": 0, "imu": 0, "baro": 0, "l2": 0, "kamera": 0, "gps": 0, "klimat": 0},
-    "ost": {"lidar": 0.0, "lidar2": 0.0, "imu": 0.0, "baro": 0.0, "l2": 0.0, "gps": 0.0, "klimat": 0.0},
+    "bajty": {"lidar": 0, "lidar2": 0, "imu": 0, "baro": 0, "l2": 0, "livox": 0, "kamera": 0, "gps": 0, "klimat": 0},
+    "ost": {"lidar": 0.0, "lidar2": 0.0, "imu": 0.0, "baro": 0.0, "l2": 0.0, "livox": 0.0, "gps": 0.0, "klimat": 0.0},
+    "livox_info": {}, "livox_push_t": 0.0, "livox_ip": "",   # Livox Mid-360S: informacje push (SN, FW, stan, temp.)
     "gps": {},                 # fix, sats, hdop, lat, lon, alt, t (ostatnie GGA)
     "pps_t": 0.0, "pps_n": 0,  # ostatni impuls PPS
     "sht": None, "sht_t": 0.0,  # (temp, RH) z SHT40 w rurze
@@ -167,8 +169,19 @@ def l2_tryb_zapisany():
 
 
 def tryb_l2():
-    """Glownym czujnikiem jest Unitree L2: L2 wlaczony w opcjach i nie ma podlaczonego D500 (albo --l2 tak)."""
-    return ARGS.l2 != "nie" and (ARGS.l2 == "tak" or not os.path.exists(ARGS.lidar))
+    """Glownym czujnikiem jest LiDAR 3D przez Ethernet (Unitree L2 albo Livox Mid-360S): wlaczony w opcjach i nie ma
+    podlaczonego D500 (albo --l2 / --livox tak). Pola STAN "l2_*" (podglad, POMIAR, usypianie) sa wspolne dla obu."""
+    return ((ARGS.l2 != "nie" or ARGS.livox != "nie") and
+            (ARGS.l2 == "tak" or ARGS.livox == "tak" or not os.path.exists(ARGS.lidar)))
+
+
+def livox_aktywny():
+    """Livox Mid-360S podlaczony (dane albo informacje push w ostatnich 5 s) - wtedy watek L2 nie rusza wspolnych pol."""
+    return ARGS.livox != "nie" and time.time() - max(STAN["ost"]["livox"], STAN["livox_push_t"]) < 5
+
+
+def nazwa_3d():
+    return "Livox Mid-360S" if livox_aktywny() else "Unitree L2"
 
 
 def watek_lidar(port, baud, nazwa="lidar"):
@@ -754,10 +767,12 @@ def start(budynek, kondygnacja):
                     f"imu_pitch0={STAN['pion0'][0]:.2f}\nimu_roll0={STAN['pion0'][1]:.2f}\n"
                     f"imu_tryb={STAN.get('imu_tryb', '')}\n"
                     + (f"kamera={ARGS.kamera_rozm}@{ARGS.kamera_fps}fps,ostrosc={ARGS.kamera_ostrosc}dpt\n" if ARGS.kamera != "nie" and STAN["kam_ost"] > 0 else "") +
-                    f"l2={(ARGS.l2_ip + ':' + str(ARGS.l2_port)) if (ARGS.l2 != 'nie' and (ARGS.l2 == 'tak' or time.time() - STAN['ost']['l2'] < 5)) else ''}\n")
+                    f"l2={(ARGS.l2_ip + ':' + str(ARGS.l2_port)) if (ARGS.l2 != 'nie' and (ARGS.l2 == 'tak' or time.time() - STAN['ost']['l2'] < 5)) else ''}\n"
+                    + (livox_opis() if livox_aktywny() or ARGS.livox == "tak" else ""))
         l2 = ARGS.l2 != "nie" and (ARGS.l2 == "tak" or time.time() - STAN["ost"]["l2"] < 5)
+        lvx = livox_aktywny() or ARGS.livox == "tak"
         kam = ARGS.kamera != "nie" and time.time() - STAN["kam_ost"] < 5
-        for s in ("lidar", "imu", "baro", "gps", "klimat") + (("lidar2",) if ARGS.lidar2 else ()) + (("l2",) if l2 else ()) + (("kamera",) if kam else ()):
+        for s in ("lidar", "imu", "baro", "gps", "klimat") + (("lidar2",) if ARGS.lidar2 else ()) + (("l2",) if l2 else ()) + (("livox",) if lvx else ()) + (("kamera",) if kam else ()):
             PLIKI[s] = open(os.path.join(kat, s + ".bin"), "ab")
             STAN["bajty"][s] = 0
         STAN["bajty"]["kamera"] = 0; STAN["kam_n"] = 0
@@ -782,7 +797,9 @@ def stop():
                     "".join(f"{k}_bajty={v}\n" for k, v in STAN["bajty"].items()) +
                     f"max_przechyl={STAN['max_przechyl']:.1f}\n" +
                     (f"l2_tryb={l2_tryb_zapisany()}\nl2_zgubione_pakiety={STAN.get('l2_zgubione')}\nl2_przerwy_s={STAN.get('l2_przerwy') or []}\n"
-                     if STAN["l2_pkt"] else ""))
+                     if STAN["l2_pkt"] and not livox_aktywny() else "") +
+                    (f"livox_zgubione_pakiety={STAN.get('l2_zgubione')}\nlivox_przerwy_s={STAN.get('l2_przerwy') or []}\n"
+                     if livox_aktywny() else ""))
     return True
 
 
@@ -1209,7 +1226,7 @@ def lista_sesji():
                     "opraw": sum(x["opraw"] for x in pom), "w": round(sum(x["moc_razem"] for x in pom)),
                     "kopia": kopia_sesji(n, p, kolejka, stan_k),
                     "d500": os.path.exists(os.path.join(p, "lidar.bin")) and os.path.getsize(os.path.join(p, "lidar.bin")) > 2000,
-                    "l2": os.path.exists(os.path.join(p, "l2.bin")) and os.path.getsize(os.path.join(p, "l2.bin")) > 2000,
+                    "l2": any(os.path.exists(os.path.join(p, f)) and os.path.getsize(os.path.join(p, f)) > 2000 for f in ("l2.bin", "livox.bin")),
                     "aktywna": STAN["nagrywa"] and os.path.abspath(p) == os.path.abspath(STAN["katalog"])})
     return wyn
 
@@ -1340,7 +1357,9 @@ def watek_l2():
             while not KONIEC.is_set():
                 teraz = time.monotonic()
                 praca = l2_ma_pracowac()
-                if praca:
+                if livox_aktywny():                          # podlaczony Livox - L2 nie steruje wspolnymi polami
+                    pass
+                elif praca:
                     if STAN["l2_spi"] or (STAN["nagrywa"] and time.time() - STAN["l2_chm_t"] > 2):
                         STAN["komunikat"] = "L2 się rozkręca – stój chwilę w miejscu"
                     elif STAN["komunikat"].startswith("L2 się rozkręca"):
@@ -1444,6 +1463,233 @@ def watek_l2():
                 stop_odb.set(); s.close()
             except Exception:
                 pass
+
+
+def livox_opis():
+    """Linia do info.txt: adres, SN, FW, format danych, predkosc silnika."""
+    li = STAN["livox_info"]
+    return (f"livox={STAN['livox_ip']} sn={li.get('sn', '')} fw={li.get('fw', '')} typ_danych={li.get('typ_danych', '')} "
+            f"predkosc={li.get('predkosc', '')} temp_c={li.get('temp_c', '')}\n")
+
+
+def watek_livox():
+    """Livox Mid-360S przez Ethernet (UDP, protokol SDK 2 - livox_protokol.py). Kazdy datagram chmury i IMU oraz
+    informacje push zapisywane surowo do livox.bin z czasem maliny (jak l2.bin); mape liczy Dell (l2/livox_bag.py).
+    Sterowanie: czujnik znajdowany z informacji push (fabrycznie rozglaszane) albo wyszukiwaniem, potem ustawiany
+    adres docelowy chmury i IMU (adres maliny na kablu), format danych i IMU; poza nagrywaniem tryb spoczynku (idle -
+    cisza, najmniejszy pobor), przy START / POMIAR / podgladzie tryb pomiaru. Pola STAN "l2_*" wspolne z L2.
+    Napisane przed dostawa (3.12.2026) - sprawdzone z symulatorem l2/livox_symulator.py."""
+    import select, socket, ipaddress
+    import livox_protokol as LX
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    typ_danych = LX.DANE_MM if ARGS.livox_dane == "mm" else LX.DANE_CM
+
+    def gniazdo(port, bufor=0):
+        g = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        g.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        g.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        if bufor:
+            g.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, bufor)
+        g.bind(("0.0.0.0", port))
+        return g
+
+    while not KONIEC.is_set():
+        gn = []
+        try:
+            s_cmd = gniazdo(LX.HOST_POLECENIA); s_push = gniazdo(LX.HOST_PUSH)
+            s_ch = gniazdo(LX.HOST_CHMURA, 8 * 1024 * 1024); s_imu = gniazdo(LX.HOST_IMU, 1024 * 1024)
+            gn = [s_cmd, s_push, s_ch, s_imu]
+            if s_ch.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF) < 2 * 1024 * 1024:
+                STAN["livox_uwaga"] = ("bufor UDP za maly - sudo cp ~/skaner/l2/99-gollidar-udp.conf /etc/sysctl.d/ "
+                                       "&& sudo sysctl --system")
+            # odbior w osobnym, lekkim watku (jak L2): ok. 2100 pakietow chmury + 200 IMU na sekunde
+            kolejka, stop_odb = collections.deque(), threading.Event()
+            def odbior():
+                while not stop_odb.is_set() and not KONIEC.is_set():
+                    try:
+                        gotowe, _, _ = select.select(gn, [], [], 0.5)
+                    except (OSError, ValueError):
+                        break
+                    for g in gotowe:
+                        try:
+                            dd, adr = g.recvfrom(65535)
+                        except OSError:
+                            continue
+                        kolejka.append((czas_ns(), g, dd, adr[0]))
+            w_odb = threading.Thread(target=odbior, daemon=True); w_odb.start()
+            ip = "" if ARGS.livox_ip == "auto" else ARGS.livox_ip
+            skonf, ost_konf, ost_szuk, ost_tryb, tryb_wyslany = False, 0.0, 0.0, 0.0, None
+            seq = 0
+            t_ost_pak, przerwy, drop0 = None, [], udp_zgubione(LX.HOST_CHMURA)
+            n_ch, n_imu, t_lic, n_pak = 0, 0, time.monotonic(), 0
+            plaster, chmura3d, t_pl = [], [], time.monotonic()
+
+            def wyslij(cmd, dane=b""):
+                nonlocal seq
+                seq = (seq + 1) & 0xFFFF
+                try:
+                    s_cmd.sendto(LX.ramka(cmd, dane, seq=seq), (ip, LX.PORT_POLECENIA))
+                except OSError:
+                    pass
+
+            while not KONIEC.is_set():
+                teraz = time.monotonic()
+                if not w_odb.is_alive():
+                    raise OSError("watek odbioru Livox zakonczony")
+                # --- wyszukiwanie (gdy nie znamy adresu): rozgloszenie na kablu co 3 s
+                if not ip and teraz - ost_szuk > 3:
+                    for a in (ARGS.livox_rozgl, "255.255.255.255"):
+                        try:
+                            s_cmd.sendto(LX.ramka(LX.WYSZUKAJ, seq=seq), (a, LX.PORT_WYSZUKIWANIE))
+                        except OSError:
+                            pass
+                    ost_szuk = teraz
+                # --- konfiguracja odbioru (adres maliny na kablu) i tryb pracy
+                if ip:
+                    if not skonf and teraz - ost_konf > 3:
+                        try:
+                            t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); t.connect((ip, LX.PORT_POLECENIA))
+                            moj = t.getsockname()[0]; t.close()
+                        except OSError:
+                            moj = ""
+                        if moj and ipaddress.ip_address(moj) in ipaddress.ip_network(ip + "/24", strict=False):
+                            wyslij(LX.USTAW, LX.konfiguracja_hosta(moj, typ_danych))
+                            if ARGS.livox_predkosc != "bez_zmian":
+                                wyslij(LX.USTAW, LX.ustaw(LX.kv_bajt(LX.K_PREDKOSC, 1 if ARGS.livox_predkosc == "wolna" else 0)))
+                            wyslij(LX.ODCZYTAJ, LX.odczytaj(LX.K_SN, LX.K_WERSJA, LX.K_TYP_DANYCH, LX.K_PREDKOSC, LX.K_STAN))
+                            STAN["livox_uwaga"] = ""
+                        else:
+                            STAN["livox_uwaga"] = (f"czujnik ma adres {ip} spoza kabla - zmien raz: sudo systemctl stop skaner; "
+                                                   "sudo python3 ~/skaner/l2/livox_ustaw.py --ip auto")
+                        ost_konf = teraz
+                    praca = l2_ma_pracowac()
+                    if skonf and praca and time.time() - STAN["l2_chm_t"] > 6 and teraz - ost_konf > 6:
+                        skonf = False                    # brak chmury mimo pomiaru (restart czujnika?) - ustaw od nowa
+                    cel = LX.TRYB_POMIAR if praca else LX.TRYB_IDLE
+                    if skonf and (cel != tryb_wyslany or teraz - ost_tryb > 3):
+                        wyslij(LX.USTAW, LX.ustaw(LX.kv_tryb(cel)))
+                        tryb_wyslany, ost_tryb = cel, teraz
+                    if praca:
+                        if STAN["l2_spi"] or (STAN["nagrywa"] and time.time() - STAN["l2_chm_t"] > 2):
+                            STAN["komunikat"] = "Livox się uruchamia – stój chwilę w miejscu"
+                        elif STAN["komunikat"].startswith("Livox się uruchamia"):
+                            STAN["komunikat"] = ""
+                        STAN["l2_spi"] = False
+                    else:
+                        STAN["l2_spi"] = time.time() - STAN["livox_push_t"] < 5 and time.time() - STAN["l2_chm_t"] > 1
+                # --- odebrane datagramy
+                if not kolejka:
+                    time.sleep(0.005)
+                while kolejka:
+                    t_odb, g, d, nad = kolejka.popleft()
+                    if g is s_ch or g is s_imu:
+                        if ARGS.livox_ip == "auto" and nad != ip and nad not in ("127.0.0.1",):
+                            ip, skonf = nad, False
+                        zapisz("livox", d, t_odb)
+                        h = d[10] if len(d) >= 36 and d[0] == 0 else None
+                        if h is None:
+                            continue
+                        if h == LX.DANE_IMU:
+                            n_imu += 1
+                            if n_imu % 25 == 0:
+                                try:
+                                    _, _, a = LX.imu(d)
+                                    gg = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
+                                    if gg > 5:
+                                        STAN["l2_acc"] = tuple(a)
+                                        STAN["l2_prz"] = math.degrees(math.acos(min(1.0, abs(a[2]) / gg)))
+                                        STAN["l2_prz_t"] = time.time()
+                                except struct.error:
+                                    pass
+                            continue
+                        n_ch += 1; n_pak += 1
+                        STAN["l2_chm_t"] = time.time()
+                        if STAN["nagrywa"] and t_ost_pak and t_odb - t_ost_pak > 200_000_000:
+                            przerwy.append(round((t_odb - t_ost_pak) / 1e9, 2))
+                        t_ost_pak = t_odb
+                        if np is None or not tryb_l2():
+                            continue
+                        try:
+                            if STAN["pmr_faza"] == 1 and len(STAN["pmr_l2"]) < 3000 and n_pak % 2 == 0:
+                                c = LX.chmura(d, np)          # POMIAR: wypoziomowane wg grawitacji z akcelerometru
+                                u = np.array(STAN.get("l2_acc") or (0.0, 0.0, 1.0), float); u /= np.linalg.norm(u)
+                                e1 = np.array([1.0, 0.0, 0.0]) - u[0] * u; e1 /= np.linalg.norm(e1)
+                                e2 = np.cross(u, e1)
+                                pts = np.stack([c["x"], c["y"], c["z"]], 1)
+                                STAN["pmr_l2"].append((pts @ e1, pts @ e2, pts @ u))
+                            if n_pak % 12 == 0:              # podglad: ok. 170 pakietow/s z 2100
+                                c = LX.chmura(d, np)
+                                m = np.abs(c["z"]) < ARGS.l2_plaster
+                                x, y = c["x"][m], c["y"][m]
+                                kat = (np.degrees(np.arctan2(-y, x)) + 360) % 360
+                                odl = np.hypot(x, y) * 1000
+                                plaster += [(round(float(a), 1), int(o)) for a, o in zip(kat, odl) if o > 100]
+                                xs, ys, zs = c["x"][::3], c["y"][::3], c["z"][::3]
+                                chmura3d += [[int(a * 100), int(b * 100), int(z * 100)] for a, b, z in zip(xs, ys, zs)]
+                        except (struct.error, ValueError, IndexError):
+                            pass
+                    elif g is s_push or g is s_cmd:
+                        r = LX.czytaj_ramke(d)
+                        if not r or r["nadawca"] != 1:
+                            continue
+                        if r["cmd_id"] == LX.PUSH:
+                            zapisz("livox", d, t_odb)            # informacje o stanie (temp., stan) tez w nagraniu
+                            STAN["livox_push_t"] = time.time()
+                            STAN["livox_info"].update(LX.opis_kv(LX.push(r["dane"])))
+                            if ARGS.livox_ip == "auto" and nad != ip:
+                                ip, skonf = nad, False
+                        elif r["cmd_id"] == LX.WYSZUKAJ:
+                            w = LX.odp_wyszukaj(r["dane"])
+                            if w and w["ret"] == 0 and ARGS.livox_ip == "auto" and not ip:
+                                ip, skonf = w["ip"], False
+                                STAN["livox_info"].update(nazwa=w["nazwa"], sn=w["sn"])
+                        elif r["cmd_id"] == LX.USTAW:
+                            ret, klucz = LX.odp_ustaw(r["dane"])
+                            if ret == 0:
+                                skonf = True
+                            else:
+                                STAN["livox_uwaga"] = f"czujnik odrzucil ustawienie (kod {ret}, klucz 0x{klucz or 0:04x})"
+                        elif r["cmd_id"] == LX.ODCZYTAJ:
+                            ret, kvs = LX.odp_odczytaj(r["dane"])
+                            if ret == 0:
+                                STAN["livox_info"].update(LX.opis_kv(kvs))
+                    STAN["livox_ip"] = ip
+                if (plaster or chmura3d) and teraz - t_pl >= 0.5:
+                    with LOCK:
+                        if tryb_l2():
+                            STAN["obrot"], STAN["pkt_obrot"] = plaster[-4000:], len(plaster)
+                            STAN["hz"] = 1.0 / (teraz - t_pl)
+                            STAN["l2_3d"] = (STAN.get("l2_3d_nowe") or []) + chmura3d
+                            STAN["l2_3d"] = STAN["l2_3d"][-3000:]
+                            STAN["l2_3d_nowe"] = chmura3d
+                    plaster, chmura3d, t_pl = [], [], teraz
+                if teraz - t_lic >= 1.0:
+                    if livox_aktywny():
+                        with LOCK:
+                            STAN["l2_hz"], STAN["l2_imu_hz"] = n_ch / (teraz - t_lic), n_imu / (teraz - t_lic)
+                            STAN["l2_pkt"] += n_ch
+                            drop = udp_zgubione(LX.HOST_CHMURA)
+                            STAN["l2_zgubione"] = (drop - drop0) if (drop is not None and drop0 is not None) else None
+                            STAN["l2_przerwy"] = przerwy[-20:]; STAN["l2_kolejka"] = len(kolejka)
+                            if not STAN["nagrywa"]:
+                                przerwy.clear(); drop0 = drop
+                    n_ch, n_imu, t_lic = 0, 0, teraz
+        except OSError as e:
+            STAN["komunikat"] = f"Livox: {e}"
+            time.sleep(2)
+        finally:
+            try:
+                stop_odb.set()
+            except NameError:
+                pass
+            for g in gn:
+                try:
+                    g.close()
+                except OSError:
+                    pass
 
 
 def udp_zgubione(port):
@@ -1791,7 +2037,7 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
  <div class="k"><small>Max przechył w sesji</small><b id="prz2">–</b><small id="wys2"></small></div></div>
 <div class="w"><div class="k" id="gpsk"><small>GPS</small><b id="gpss">–</b><small id="gps2"></small></div>
  <div class="k" id="shtk"><small>Temp. pomieszczenia / temp. LiDAR</small><b id="shts">–</b><small id="sht2"></small></div></div>
-<div class="w" id="u2" style="display:none"><div class="k"><small>Unitree L2 (3D)</small><b id="u2s">–</b></div><button class="nb" id="u2b" style="display:none" onclick="cmd(this.dataset.c,wibr)">🔊 Obudź L2 – podgląd na 3 min</button></div>
+<div class="w" id="u2" style="display:none"><div class="k"><small id="u2n">LiDAR 3D</small><b id="u2s">–</b></div><div id="u2i" style="display:none;font-size:.8em;opacity:.8"></div><button class="nb" id="u2b" style="display:none" onclick="cmd(this.dataset.c,wibr)">🔊 Obudź L2 – podgląd na 3 min</button></div>
 <div class="w" id="kam" style="display:none"><div class="k"><small>Kamera (kolor chmury)</small><b id="kams">–</b></div></div>
 <div class="w" id="l2" style="display:none"><div class="k"><small>Drugi LiDAR (pionowy)</small><b id="l2s">–</b></div>
  <button class="sz" onclick="if(confirm('Zamienić role LiDAR-ów? Podgląd w zakładce Skan ma pokazywać ten poziomy.'))cmd('zamien_lidary')">Zamień poziomy / pionowy</button></div>
@@ -2007,7 +2253,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
  $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='LiDAR: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
- $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':'')+(s.nagrywa&&(s.u2_zgub||s.u2_przerwy.length)?' · ⚠ zgubione '+(s.u2_zgub||0)+', przerwy '+s.u2_przerwy.length:''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100&&!(s.nagrywa&&s.u2_zgub)?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij L2 teraz':'🔊 Obudź L2 – podgląd na 3 min'}
+ $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){$('u2n').textContent=(s.u2_nazwa||'LiDAR')+' (3D)';var ui=[s.u2_info,s.u2_uwaga?'⚠ '+s.u2_uwaga:''].filter(Boolean).join(' · ');$('u2i').style.display=ui?'':'none';$('u2i').textContent=ui;if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':'')+(s.nagrywa&&(s.u2_zgub||s.u2_przerwy.length)?' · ⚠ zgubione '+(s.u2_zgub||0)+', przerwy '+s.u2_przerwy.length:''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100&&!(s.nagrywa&&s.u2_zgub)?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij '+s.u2_kr+' teraz':'🔊 Obudź '+s.u2_kr+' – podgląd na 3 min'}
  $('l2').style.display=s.lidar2_wl?'':'none';if(s.lidar2_wl)kl($('l2s'),s.lidar2_ok?'działa':'BRAK',s.lidar2_ok?'ok':'zle');
  if(s.pitch===null&&s.l2_prz!=null){const m=s.l2_prz;kl($('prz'),m.toFixed(1)+'° L2',m>15?'zle':m>8?'uw':'ok')}else if(s.pitch===null){kl($('prz'),s.tryb_l2?'–':s.imu_wl?'BRAK':'wył.',s.imu_wl&&!s.tryb_l2?'zle':'')}else{const m=s.przechyl;kl($('prz'),m.toFixed(1)+'°'+(s.imu_tryb==='shtp'?' żyro':''),m>15?'zle':m>8?'uw':'ok')}
  $('prz2').textContent=s.max_przechyl.toFixed(1)+'°';
@@ -2079,11 +2325,18 @@ class Handler(BaseHTTPRequestHandler):
                 s["rozmiar"] = sum(STAN["bajty"].values())
                 s["lidar_ok"] = teraz - STAN["ost"][STAN["podglad"]] < 1.5
                 s["tryb_l2"] = tryb_l2()
-                s["p3"] = STAN.get("l2_3d", []) if s["tryb_l2"] and teraz - STAN["ost"]["l2"] < 1.5 else []
+                ost3d = max(STAN["ost"]["l2"], STAN["ost"]["livox"])
+                s["p3"] = STAN.get("l2_3d", []) if s["tryb_l2"] and teraz - ost3d < 1.5 else []
                 s["l2_prz"] = STAN["l2_prz"] if teraz - STAN["l2_prz_t"] < 3 else None
                 s["lidar2_wl"] = bool(ARGS.lidar2)
-                s["u2_ok"] = teraz - STAN["ost"]["l2"] < 1.5
-                s["u2_wl"] = ARGS.l2 != "nie" and (s["u2_ok"] or STAN["l2_pkt"] > 0 or ARGS.l2 == "tak")
+                s["u2_ok"] = teraz - ost3d < 1.5
+                s["u2_wl"] = (ARGS.l2 != "nie" or ARGS.livox != "nie") and (s["u2_ok"] or STAN["l2_pkt"] > 0 or ARGS.l2 == "tak"
+                                                                         or ARGS.livox == "tak" or livox_aktywny())
+                s["u2_nazwa"] = nazwa_3d(); s["u2_kr"] = "Livox" if livox_aktywny() else "L2"
+                li = STAN["livox_info"] if livox_aktywny() else {}
+                s["u2_info"] = " · ".join(x for x in (li.get("stan_opis", ""), f"{li['temp_c']:.0f} °C" if "temp_c" in li else "",
+                                                      "SN " + li["sn"] if li.get("sn") else "") if x)
+                s["u2_uwaga"] = STAN.get("livox_uwaga", "") if livox_aktywny() else ""
                 s["u2_hz"], s["u2_imu"] = round(STAN["l2_hz"]), round(STAN["l2_imu_hz"])
                 s["u2_zgub"], s["u2_przerwy"], s["u2_kol"] = STAN.get("l2_zgubione"), STAN.get("l2_przerwy") or [], STAN.get("l2_kolejka", 0)
                 s["u2_spi"] = bool(STAN["l2_spi"]) and not l2_ma_pracowac()
@@ -2289,6 +2542,14 @@ def main():
     ap.add_argument("--l2-wys", type=float, default=1.95, help="wysokosc L2 nad podloga [m], gdy POMIAR nie widzi podlogi (nadpisywana pomiarem)")
     ap.add_argument("--l2-plaster", type=float, default=0.25, help="podglad L2: punkty +- tyle metrow od wysokosci L2")
     ap.add_argument("--l2-host-port", type=int, default=6201, help="port na malinie, na ktory L2 wysyla dane")
+    ap.add_argument("--livox", default="auto", choices=("auto", "tak", "nie"),
+                    help="Livox Mid-360S przez Ethernet: auto = nagrywa, gdy czujnik jest podlaczony w chwili START")
+    ap.add_argument("--livox-ip", default="auto", help="adres czujnika; auto = z informacji push / wyszukiwania")
+    ap.add_argument("--livox-rozgl", default="192.168.2.255", help="adres rozgloszeniowy kabla do wyszukiwania czujnika")
+    ap.add_argument("--livox-dane", choices=("cm", "mm"), default="cm",
+                    help="format chmury: cm = 16 bit (8 B/pkt, ok. 1,7 MB/s), mm = 32 bit (14 B/pkt, ok. 2,9 MB/s)")
+    ap.add_argument("--livox-predkosc", choices=("bez_zmian", "normalna", "wolna"), default="bez_zmian",
+                    help="predkosc silnika Mid-360S (klucz 0x0021): wolna = tryb cichszy? - do sprawdzenia")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 pod L2 (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
@@ -2320,6 +2581,8 @@ def main():
         watki.append((watek_sht40, (ARGS.sht_bus,)))
     if ARGS.l2 != "nie":
         watki.append((watek_l2, ()))
+    if ARGS.livox != "nie":
+        watki.append((watek_livox, ()))
     if ARGS.kamera != "nie":
         watki.append((watek_kamera, ()))
     for f, a in watki:

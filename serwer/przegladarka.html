@@ -666,7 +666,7 @@ function porLicz(m){post('api/porownaj?n='+S.n+'&metody='+m,()=>fetch('api/sesja
 // ---------------------------------------------------------------- Unitree L2 (l2/l2_mapa.sh: l2.bin -> rosbag -> Point-LIO -> rzut)
 let l2T=null;
 function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeout(l2T);const zaj=X.stan=='czeka'||X.stan=='liczy',ma=f=>X.pliki.includes('_wynik/l2/'+f);
- let h='<h3>Mapa 3D z Unitree L2</h3>';
+ let h='<h3>Mapa 3D z '+esc(X.czujnik||'Unitree L2')+'</h3>';
  if(!cz.l2){$('tl2').innerHTML=h+'<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';return}
  h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 1,0–1,2 m nad podłogą, wysokość w świetle.</p>';
  if(!X.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/l2/instaluj_l2.sh</code></p>';

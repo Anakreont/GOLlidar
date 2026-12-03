@@ -3,7 +3,19 @@
 set -eo pipefail
 WS="$1"; WE="$(realpath "$2")"; TU="$(cd "$(dirname "$0")" && pwd)"
 BAG_TYMCZ=0
-if [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesja z gotowym rosbagiem (np. przyklad Unitree) - bez dekodowania
+# czujnik: Livox Mid-360S (livox.bin z rejestratora) albo Unitree L2 (l2.bin) - ta sama dalsza droga (rosbag -> SLAM -> rzut)
+CZUJNIK=l2
+if [ -d "$WE" ] && [ -s "$WE/livox.bin" ] && [ "$(stat -c %s "$WE/livox.bin")" -gt "$(stat -c %s "$WE/l2.bin" 2>/dev/null || echo 0)" ]; then
+  CZUJNIK=livox
+fi
+if [ "$CZUJNIK" = livox ]; then           # sesja z Livox Mid-360S -> rosbag (/livox/cloud, /livox/imu)
+  /usr/bin/python3 "$TU/twarze.py" "$WE" || echo "UWAGA: zamazywanie twarzy nie wyszlo (pip install --user opencv-python-headless)"
+  WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
+  BAG="$WY/l2.bag"; BAG_TYMCZ=1
+  python "$TU/livox_bag.py" "$WE" "$BAG"
+  # polozenie lidaru w ukladzie IMU (do gestej chmury w l2_petle.py) - instrukcja Mid-360S
+  export L2_EXT_T="-0.011,-0.02329,0.04412"
+elif [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesja z gotowym rosbagiem (np. przyklad Unitree) - bez dekodowania
   WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
   BAG="$WE/l2.bag"
 elif [ -d "$WE" ]; then                   # katalog sesji skanera z l2.bin -> najpierw rosbag
@@ -23,10 +35,11 @@ export ROS_MASTER_URI=http://localhost:$PORT_ROS ROS_HOSTNAME=localhost
 # program liczacy trase: Point-LIO (domyslnie) albo FAST-LIO2 (L2_SLAM=fastlio, po l2/instaluj_fastlio.sh) - reszta bez zmian
 SLAM="${L2_SLAM:-pointlio}"
 if [ "$SLAM" = fastlio ]; then
-  PCD="$WS/src/FAST_LIO/PCD/scans.pcd"; LAUNCH="$TU/fast_lio_l2.launch"; TEMATY="/Odometry /cloud_registered"
+  PCD="$WS/src/FAST_LIO/PCD/scans.pcd"; LAUNCH="$TU/fast_lio_$CZUJNIK.launch"; TEMATY="/Odometry /cloud_registered"
 else
-  PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; LAUNCH="$TU/point_lio_l2.launch"; TEMATY="/pointlio/odom /pointlio/cloud_registered"
+  PCD="$WS/src/point_lio_unilidar/PCD/scans.pcd"; LAUNCH="$TU/point_lio_$CZUJNIK.launch"; TEMATY="/pointlio/odom /pointlio/cloud_registered"
 fi
+echo "== czujnik: $CZUJNIK, program: $SLAM ($(basename "$LAUNCH"))"
 rm -f "$PCD"
 roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
 sleep 4

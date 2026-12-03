@@ -1,0 +1,54 @@
+<launch>
+	<!-- GOLlidar: Point-LIO (point_lio_unilidar) dla Livox Mid-360S. Ten sam pakiet co dla L2 (Unitree usunelo z niego
+	     obsluge wiadomosci Livox), wiec chmura z livox_bag.py czytana jako "unilidar" (lidar_type 5: x y z intensity
+	     ring time [s]). Nadpisane wzgledem unilidar_l2.yaml: tematy, polozenie IMU (instrukcja Mid-360S), pole widzenia
+	     360 st., zasieg 40 m, IMU 200 Hz (imu_time_inte 0,005), IMU w m/s2 (acc_norm 9,81). Reszta jak w point_lio_l2.launch. -->
+	<arg name="rviz" default="false" />
+	<arg name="filter_size_surf" default="0.2" />
+	<arg name="filter_size_map" default="0.2" />
+	<arg name="blind" default="0.5" />
+	<arg name="plane_thr" default="0.1" />
+	<arg name="lidar_meas_cov" default="0.01" />
+	<arg name="acc_cov_output" default="500" />
+	<arg name="gyr_cov_output" default="1000" />
+	<arg name="imu_meas_acc_cov" default="0.1" />
+	<arg name="imu_meas_omg_cov" default="0.1" />
+	<arg name="match_s" default="81" />
+	<arg name="time_lag" default="0.0" />
+
+	<node pkg="point_lio_unilidar" type="pointlio_mapping" name="laserMapping" output="screen">
+		<rosparam command="load" file="$(find point_lio_unilidar)/config/unilidar_l2.yaml" />
+		<param name="common/lid_topic" type="string" value="/livox/cloud" />
+		<param name="common/imu_topic" type="string" value="/livox/imu" />
+		<param name="common/time_lag_imu_to_lidar" type="double" value="$(arg time_lag)" />
+		<param name="preprocess/lidar_type" type="int" value="5" />
+		<param name="preprocess/scan_line" type="int" value="4" />
+		<param name="preprocess/timestamp_unit" type="int" value="0" />
+		<param name="mapping/imu_time_inte" type="double" value="0.005" />
+		<param name="mapping/acc_norm" type="double" value="9.81" />
+		<param name="mapping/satu_acc" type="double" value="30.0" />
+		<param name="mapping/satu_gyro" type="double" value="35.0" />
+		<param name="mapping/fov_degree" type="double" value="360" />
+		<param name="mapping/det_range" type="double" value="40.0" />
+		<rosparam param="mapping/extrinsic_T">[-0.011, -0.02329, 0.04412]</rosparam>
+		<rosparam param="mapping/extrinsic_R">[1, 0, 0, 0, 1, 0, 0, 0, 1]</rosparam>
+		<param name="use_imu_as_input" type="bool" value="0"/>
+		<param name="prop_at_freq_of_imu" type="bool" value="1"/>
+		<param name="check_satu" type="bool" value="1"/>
+		<param name="init_map_size" type="int" value="10"/>
+		<param name="point_filter_num" type="int" value="2"/>
+		<param name="space_down_sample" type="bool" value="1" />
+		<param name="filter_size_surf" type="double" value="$(arg filter_size_surf)" />
+		<param name="filter_size_map" type="double" value="$(arg filter_size_map)" />
+		<param name="cube_side_length" type="double" value="1000" />
+		<param name="runtime_pos_log_enable" type="bool" value="0" />
+		<param name="preprocess/blind" type="double" value="$(arg blind)" />
+		<param name="mapping/plane_thr" type="double" value="$(arg plane_thr)" />
+		<param name="mapping/lidar_meas_cov" type="double" value="$(arg lidar_meas_cov)" />
+		<param name="mapping/acc_cov_output" type="double" value="$(arg acc_cov_output)" />
+		<param name="mapping/gyr_cov_output" type="double" value="$(arg gyr_cov_output)" />
+		<param name="mapping/imu_meas_acc_cov" type="double" value="$(arg imu_meas_acc_cov)" />
+		<param name="mapping/imu_meas_omg_cov" type="double" value="$(arg imu_meas_omg_cov)" />
+		<param name="mapping/match_s" type="double" value="$(arg match_s)" />
+	</node>
+</launch>

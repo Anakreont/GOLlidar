@@ -1,4 +1,6 @@
-# Unitree L2: Point-LIO i rzut z chmury 3D
+# Unitree L2 / Livox Mid-360S: Point-LIO i rzut z chmury 3D
+
+Livox Mid-360S (od 3.12.2026): opis w `LIVOX.md`. Wszystko poniżej dotyczy też Livoxa — `l2_mapa.sh` sam rozpoznaje `livox.bin`.
 
 1. Instalacja na Dellu, jednorazowo. Instalator stawia ROS 1 Noetic z robostack w `~/ros1_l2` i kompiluje `point_lio_unilidar` od Unitree w `~/catkin_l2`. Nie potrzebuje sudo ani Dockera.
 

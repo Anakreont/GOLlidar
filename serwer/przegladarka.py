@@ -118,13 +118,13 @@ def czujniki(k):
 
 
 def rozmiar_l2(k):
-    """Dane L2: surowe l2.bin z rejestratora albo gotowy rosbag l2.bag (np. przykladowe nagranie Unitree)."""
-    return max(rozmiar(os.path.join(k, 'l2.bin')), rozmiar(os.path.join(k, 'l2.bag')), rozmiar(os.path.join(k, '_wynik', 'l2', 'chmura.pcd')))
+    """Dane LiDAR-u 3D: surowe l2.bin (Unitree L2) / livox.bin (Livox Mid-360S) z rejestratora albo gotowy rosbag l2.bag."""
+    return max(rozmiar(os.path.join(k, 'l2.bin')), rozmiar(os.path.join(k, 'livox.bin')), rozmiar(os.path.join(k, 'l2.bag')), rozmiar(os.path.join(k, '_wynik', 'l2', 'chmura.pcd')))
 
 
 def zrodlo_l2(k):
     """bin = surowe l2.bin z rejestratora, bag = gotowy rosbag (Point-LIO), chmura = import gotowej chmury (bez Point-LIO)."""
-    if rozmiar(os.path.join(k, 'l2.bin')) >= MIN_DANE:
+    if max(rozmiar(os.path.join(k, 'l2.bin')), rozmiar(os.path.join(k, 'livox.bin'))) >= MIN_DANE:
         return 'bin'
     return 'bag' if rozmiar(os.path.join(k, 'l2.bag')) >= MIN_DANE else 'chmura'
 
@@ -137,7 +137,7 @@ def stan_wyniku(n, k):
     lid = os.path.join(k, 'lidar.bin'); mj = os.path.join(k, '_wynik', 'mapa.json')
     cz = czujniki(k)
     if not cz['d500']:
-        pliki = [p for p in (lid, os.path.join(k, 'l2.bin')) if os.path.exists(p)]
+        pliki = [p for p in (lid, os.path.join(k, 'l2.bin'), os.path.join(k, 'livox.bin')) if os.path.exists(p)]
         if pliki and 'koniec' not in info(k) and time.time() - max(os.path.getmtime(p) for p in pliki) < 600:
             return 'nagrywanie'
         return 'tylko L2' if cz['l2'] else 'brak danych'
@@ -908,6 +908,7 @@ def stan_l2(n, k):
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k),
+            'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Unitree L2',
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
             'narzedzia': {w_: W_L2N.get((n, w_)) for w_ in ('bez', 'petle') if W_L2N.get((n, w_))}}
@@ -1273,7 +1274,7 @@ class H(BaseHTTPRequestHandler):
             return self._json({'ok': True})
         if u.path == '/api/l2_licz':
             if not czujniki(k)['l2']:
-                return self._json({'blad': 'w tej sesji nie ma danych z L2 (l2.bin)'}, 409)
+                return self._json({'blad': 'w tej sesji nie ma danych z LiDAR-u 3D (l2.bin / livox.bin)'}, 409)
             if zrodlo_l2(k) == 'chmura':
                 return self._json({'blad': 'to nagranie to zaimportowana gotowa chmura - Point-LIO nie jest potrzebny; uzyj "Przelicz rzut z gotowej chmury"'}, 409)
             if not skrypt_l2():

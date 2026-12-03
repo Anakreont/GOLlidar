@@ -1,0 +1,34 @@
+<launch>
+	<!-- GOLlidar: FAST-LIO2 dla Livox Mid-360S (l2_mapa.sh, gdy w sesji jest livox.bin; L2_SLAM=fastlio).
+	     Chmura z livox_bag.py ma pola x, y, z, intensity, ring, time [s] (10 Hz, odsiew wg znacznikow) - czytana jak
+	     Velodyne (lidar_type 2), tak samo jak L2, bez sterownika Livox. Polozenie IMU w ukladzie chmury wg instrukcji
+	     Mid-360S: x 11,0 / y 23,29 / z -44,12 mm, wiec extrinsic_T (lidar w ukladzie IMU) = minus to samo - jak
+	     w config/mid360.yaml FAST-LIO. IMU w m/s2 (livox_bag.py przelicza z g). Filtr i strefa martwa jak dla L2. -->
+	<arg name="filter_size_surf" default="0.2" />
+	<arg name="filter_size_map" default="0.2" />
+	<arg name="blind" default="0.5" />
+	<arg name="max_iteration" default="4" />
+	<arg name="acc_cov" default="0.1" />
+	<arg name="gyr_cov" default="0.1" />
+	<arg name="time_lag" default="0.0" />
+	<rosparam>
+common: {lid_topic: "/livox/cloud", imu_topic: "/livox/imu", time_sync_en: false}
+preprocess: {lidar_type: 2, scan_line: 4, scan_rate: 10, timestamp_unit: 0}
+mapping: {b_acc_cov: 0.0001, b_gyr_cov: 0.0001, fov_degree: 360, det_range: 40.0, extrinsic_est_en: false,
+          extrinsic_T: [-0.011, -0.02329, 0.04412], extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]}
+publish: {path_en: false, scan_publish_en: true, dense_publish_en: false, scan_bodyframe_pub_en: false}
+pcd_save: {pcd_save_en: true, interval: -1}
+</rosparam>
+	<param name="common/time_offset_lidar_to_imu" type="double" value="$(arg time_lag)" />
+	<param name="preprocess/blind" type="double" value="$(arg blind)" />
+	<param name="mapping/acc_cov" type="double" value="$(arg acc_cov)" />
+	<param name="mapping/gyr_cov" type="double" value="$(arg gyr_cov)" />
+	<param name="feature_extract_enable" type="bool" value="0" />
+	<param name="point_filter_num" type="int" value="2" />
+	<param name="max_iteration" type="int" value="$(arg max_iteration)" />
+	<param name="filter_size_surf" type="double" value="$(arg filter_size_surf)" />
+	<param name="filter_size_map" type="double" value="$(arg filter_size_map)" />
+	<param name="cube_side_length" type="double" value="1000" />
+	<param name="runtime_pos_log_enable" type="bool" value="0" />
+	<node pkg="fast_lio" type="fastlio_mapping" name="laserMapping" output="screen" />
+</launch>

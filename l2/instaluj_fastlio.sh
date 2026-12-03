@@ -54,5 +54,7 @@ mkdir -p "$FL/PCD"
 # generator naglowkow wiadomosci ROS (gencpp) wymaga empy 3.x - z empy 4 konczy sie bledem "module 'em' has no attribute 'RAW_OPT'"
 "$MM" run -p "$CEL" python -c "import em,sys; sys.exit(0 if hasattr(em,'RAW_OPT') else 1)" 2>/dev/null || "$MM" run -p "$CEL" pip install -q "empy==3.3.4"
 echo "== kompiluje FAST_LIO (kilka minut)"
-"$MM" run -p "$CEL" bash -c "cd '$WS' && catkin_make -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -j4"
+# -j4 czasem kompiluje FAST-LIO przed wygenerowaniem jego wiadomosci (fast_lio/Pose6D.h) - wtedy drugi raz po kolei
+"$MM" run -p "$CEL" bash -c "cd '$WS' && catkin_make -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -j4" || \
+  "$MM" run -p "$CEL" bash -c "cd '$WS' && catkin_make -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -j1"
 [ -x "$WS/devel/lib/fast_lio/fastlio_mapping" ] && echo "Gotowe: FAST-LIO skompilowany. Uzycie: L2_SLAM=fastlio ~/bin/l2_mapa <sesja> <wynik>"

@@ -669,7 +669,8 @@ def main():
             zest = {'petle': nowe}
             if a.gesta_bez:
                 zest['bez'] = poz
-            G = gesta_chmura(a.surowe, zest, czasy)
+            ext = os.environ.get('L2_EXT_T')        # polozenie lidaru w ukladzie IMU (Livox: z l2_mapa.sh)
+            G = gesta_chmura(a.surowe, zest, czasy, **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
             # gesta chmura tylko do podgladu 3D i pobrania: progi rzutu (kondygnacje, sciany, pomieszczenia) sa dobrane do
             # przerzedzonych skanow Point-LIO - na 10 mln pkt z 16:28 parter dostal sufit -2,65 zamiast -2,2 (test 2.12)
             if len(G['petle']) > 1000:
