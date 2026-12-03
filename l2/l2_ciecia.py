@@ -9,7 +9,8 @@
     python l2_ciecia.py model3d <wynik_l2>
         -> model3d.obj, model3d.stl, model3d.dxf (sciany wyciagniete od podlogi do sufitu, 3DFACE),
            chmura3d.dxf (przerzedzona chmura jako POINT 3D), chmura.ply,
-           chmura.las (najgestsza chmura, LAS 1.2 - do programow scan-to-BIM)
+           chmura.las (najgestsza chmura, LAS 1.2 - do programow scan-to-BIM),
+           chmura_budynek.las (to samo przyciete do obrysu budynku - bez punktow, ktore uciekly przez okna i pod podloge)
 
 <wynik_l2> = katalog z chmura.pcd i plan.json (l2_rzut.py). Wspolrzedne w metrach, skala 1:1.
 """
@@ -109,6 +110,81 @@ def zapisz_las(plik, P):
     with open(plik + '.tmp', 'wb') as f:
         f.write(h); f.write(rek.tobytes())
     os.replace(plik + '.tmp', plik)
+
+
+def obrys_budynku(PL, kom=0.10, zapas=0.7):
+    """Obrys budynku jako raster (maska, poczatek, komorka): pomieszczenia wszystkich kondygnacji + pas 1,2 m wokol trasy
+    operatora + punkty scian lezace do 4 m od nich (pokoje ogladane tylko z progu), szczeliny do 1 m zasklepione, dziury
+    wypelnione, calosc powiekszona o 'zapas' (sciana zewnetrzna ok. 40 cm + 30 cm luzu). None, gdy nie ma z czego."""
+    from scipy import ndimage
+    from matplotlib.path import Path
+    KD = PL.get('kondygnacje', [])
+    wiel = [np.asarray(p['obrys'], float) for k in KD for p in k.get('pomieszczenia', []) if len(p.get('obrys') or []) >= 3]
+    T = np.asarray(PL.get('trasa') or np.zeros((0, 5)), float)
+    T = T[:, 1:3] if len(T) else np.zeros((0, 2))
+    W = [np.asarray(k['sciany_pkt'], float) for k in KD if len(k.get('sciany_pkt') or [])]
+    W = np.vstack(W) if W else np.zeros((0, 2))
+    pewne = np.vstack(wiel + [T]) if wiel or len(T) else np.zeros((0, 2))
+    if len(pewne) < 3:
+        return None
+    luz = 4.0 + zapas + 1.5
+    o = pewne.min(0) - luz; n = np.ceil((pewne.max(0) + luz - o) / kom).astype(int) + 1
+    M = np.zeros(n, bool)
+
+    def kolo(r):
+        k = int(round(r / kom)); y, x = np.ogrid[-k:k + 1, -k:k + 1]
+        return x * x + y * y <= k * k
+
+    def wstaw(Q):
+        q = np.floor((Q - o) / kom).astype(int); q = q[((q >= 0) & (q < n)).all(1)]
+        m = np.zeros(n, bool); m[q[:, 0], q[:, 1]] = True
+        return m
+    if wiel:
+        ii, jj = np.meshgrid(np.arange(n[0]), np.arange(n[1]), indexing='ij')
+        C = np.stack([ii.ravel(), jj.ravel()], 1) * kom + o + kom / 2
+        for w in wiel:
+            a = np.floor((w.min(0) - o) / kom).astype(int); b = np.floor((w.max(0) - o) / kom).astype(int) + 1
+            sub = (ii >= a[0]) & (ii <= b[0]) & (jj >= a[1]) & (jj <= b[1]); idx = np.flatnonzero(sub.ravel())
+            M.ravel()[idx[Path(w).contains_points(C[idx])]] = True
+    if len(T):
+        M |= ndimage.binary_dilation(wstaw(T), kolo(1.2))
+    if len(W):
+        M |= wstaw(W) & ndimage.binary_dilation(M, kolo(4.0))
+    M = ndimage.binary_closing(M, kolo(0.5))
+    M = ndimage.binary_fill_holes(M)
+    M = ndimage.binary_dilation(M, kolo(zapas))
+    return M, o, kom
+
+
+def przytnij_do_budynku(P, PL, log=print):
+    """Punkty chmury (uklad planu) lezace w obrysie budynku i miedzy podloga najnizszej a dachem najwyzszej kondygnacji.
+    Odrzuca punkty, ktore uciekly przez okna, lustra i pod podloge - programy scan-to-BIM licza (i wyceniaja) pudelko
+    wokol calej chmury. Zwraca P bez zmian, gdy obrysu nie da sie wyznaczyc."""
+    ob = obrys_budynku(PL)
+    KD = PL.get('kondygnacje', [])
+    if ob is None or not KD:
+        log('przyciecie do budynku: brak pomieszczen i trasy w plan.json - chmura bez przyciecia'); return P
+    M, o, kom = ob
+    q = np.floor((P[:, :2] - o) / kom).astype(np.int64)
+    w = ((q >= 0) & (q < np.array(M.shape))).all(1)
+    w[w] = M[q[w, 0], q[w, 1]]
+    z = P[w, 2]
+    if not len(z):
+        return P
+    podl = min(k['podl'] for k in KD); suf = max(k['suf'] for k in KD)
+    # pion: geste warstwy (podloga, polacie dachu) zostaja, rzadkie punkty ponizej/powyzej odpadaja; zakres trzymany
+    # w rozsadnych granicach wzgledem podlogi i sufitu z plan.json (garaz nizej o stopien, kalenica nad plaskim sufitem)
+    H, kr = np.histogram(z, bins=np.arange(np.floor(z.min() * 20) / 20, z.max() + 0.1, 0.05))
+    g = np.flatnonzero(H >= max(20, 0.001 * H.max()))
+    z0 = min(podl - 0.15, max(podl - 1.0, kr[g[0]] - 0.15)) if len(g) else podl - 0.3
+    z1 = max(suf + 0.15, min(suf + 6.0, kr[g[-1] + 1] + 0.15)) if len(g) else suf + 0.3
+    w &= (P[:, 2] >= z0) & (P[:, 2] <= z1)
+    Q = P[w]
+    if len(Q):
+        d0, d1 = P.max(0) - P.min(0), Q.max(0) - Q.min(0)
+        log(f'przyciecie do budynku: {len(Q)} z {len(P)} pkt; pudelko {d1[0]:.1f} x {d1[1]:.1f} x {d1[2]:.1f} m = {np.prod(d1):.0f} m3 '
+            f'(cala chmura {d0[0]:.1f} x {d0[1]:.1f} x {d0[2]:.1f} m = {np.prod(d0):.0f} m3)')
+    return Q
 
 
 def plan(wy):
@@ -367,6 +443,7 @@ def model3d(wy, grub_sc=0.10, voxel=0.06, maks=150000):
         f.write(P.astype('<f4').tobytes())
     G = chmura_gesta(wy)
     zapisz_las(os.path.join(wy, 'chmura.las'), G)
+    zapisz_las(os.path.join(wy, 'chmura_budynek.las'), przytnij_do_budynku(G, PL))
     print(f'model 3D: {len(F)} trojkatow; chmura3d.dxf {len(Q)} pkt; chmura.ply {len(P)} pkt; chmura.las {len(G)} pkt')
 
 
