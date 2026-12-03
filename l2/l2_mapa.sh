@@ -75,9 +75,11 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   echo "== zamykanie petli"
   # petle/trasa.csv = trasa po petlach i korekcie Z (dryf w pionie) - kondygnacje liczone z niej
   # gesta chmura z surowych skanow l2.bag (Point-LIO zapisuje tylko przerzedzone) - dla obu wersji mapy
+  # 3.12.2026: rzut mapy z petlami liczony z GESTEJ chmury (wszystkie pomiary + promienie.npz -> otwory); L2_RZUT_GESTA=0 = jak dawniej
   if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" --gesta-bez "$WY/chmura_gesta.pcd" && \
      TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
-     python "$TU/l2_rzut.py" "$WY/petle/chmura.pcd" "$WY/petle" $TRP $ZN; then
+     { RZP="$WY/petle/chmura.pcd"; [ "${L2_RZUT_GESTA:-1}" = 1 ] && [ -s "$WY/petle/chmura_gesta.pcd" ] && RZP="$WY/petle/chmura_gesta.pcd"; true; } && \
+     python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN; then
     echo "== wynik z petlami: $WY/petle"
     python "$TU/l2_kontrola.py" "$WY/petle/chmura.pcd" "${TRP#--trasa }" "$WY/petle" || echo "kontrola L2 (petle) nieudana"
   else

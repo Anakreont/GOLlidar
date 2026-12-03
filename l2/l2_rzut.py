@@ -372,6 +372,53 @@ def punkty_scian(P, podl, M, pas_z=None):
     return P[pas & G[ij[:, 0], ij[:, 1]], :2]
 
 
+def punkty_scian_pion(P, podl, M, pas_z=None, kom=0.02, kz=0.10, min_udzial=0.45, log=None, z_gora=False):
+    """Punkty scian z CIAGLOSCI PIONOWEJ (3.12.2026, R2 - dla gestej chmury). Dawna metoda (pas 5-25 cm pod lokalnym
+    sufitem + punkty 30-70 cm nizej) zalezala od gestosci i pod skosami oraz przy meblach zaznaczala cale plamy.
+    Tu sciana = komorka rzutu (2 cm), w ktorej punkty zajmuja >= 45 % przedzialow wysokosci (co 10 cm) miedzy 0,3 m nad
+    podloga a lokalnym sufitem/dachem (zajetosc liczona z sasiednimi komorkami - szum pomiaru rozklada lico na 2-3 komorki)
+    i ktora ma punkty w gornych 40 cm pod sufitem. Mebel nie siega sufitu, lampa i skos dachu zajmuja 1-2 przedzialy,
+    okno zostawia sciane nad i pod soba. Miara jest udzialem, nie liczba punktow - nie zalezy od gestosci chmury.
+    Z komorek spelniajacych warunek zostaje rdzen (>= 35 % lokalnego maksimum liczby zajetych przedzialow) - cienkie lico.
+    pas_z=(a, b): tylko komorki majace punkty w pasie a..b nad podloga (drzwi jako otwory). Zwraca N x 2.
+    z_gora=True: zwraca tez komorki 'pionowe pod sufitem' (>= 3 z 5 przedzialow w gornych 50 cm) - nadproza drzwi i sciana
+    nad szafa; same nie sa sciana (belki, zabudowy), ale lacza odcinki tej samej prostej (scal_odcinki, most=)."""
+    S, o_s, kom_s, _ = M
+    Q = P[(P[:, 2] > podl + 0.3)]
+    if len(Q) < 100:
+        return np.zeros((0, 2))
+    o = Q[:, :2].min(0) - 0.2
+    ij = np.floor((Q[:, :2] - o) / kom).astype(np.int64); sh = tuple((ij.max(0) + 3).tolist())
+    # lokalny sufit kazdej komorki 2 cm (z mapy 15 cm)
+    gx = np.clip(((np.arange(sh[0]) * kom + o[0] - o_s[0]) / kom_s).astype(int), 0, S.shape[0] - 1)
+    gy = np.clip(((np.arange(sh[1]) * kom + o[1] - o_s[1]) / kom_s).astype(int), 0, S.shape[1] - 1)
+    C = S[np.ix_(gx, gy)] - podl                                         # wysokosc sufitu nad podloga
+    zb = np.floor((Q[:, 2] - podl) / kz).astype(np.int64)
+    nb = int(np.nanmax(C) / kz) + 2
+    ok = (zb >= 3) & (zb < nb) & (Q[:, 2] - podl < C[ij[:, 0], ij[:, 1]] - 0.03)
+    Z3 = np.zeros(sh + (nb,), bool); Z3[ij[ok, 0], ij[ok, 1], zb[ok]] = True
+    surowe = Z3.sum(2)                                                  # zajete przedzialy w samej komorce
+    Zd = ndimage.maximum_filter(Z3, size=(3, 3, 1))                     # z sasiadami (+-2 cm)
+    ile = Zd.sum(2).astype(np.float32)
+    nb_lok = np.clip(np.floor((C - 0.03) / kz) - 3, 1, None)            # ile przedzialow miedzy 0,3 m a sufitem
+    gb = np.clip(np.floor((C - 0.03) / kz).astype(int), 4, nb)          # gorne 4 przedzialy pod sufitem
+    idx = np.clip(gb[:, :, None] - 1 - np.arange(4)[None, None, :], 0, nb - 1)
+    gora = np.take_along_axis(Zd, idx, 2).sum(2)
+    sc = (ile / nb_lok >= min_udzial) & (gora >= 2) & (nb_lok >= 6) & (surowe > 0)
+    sc &= surowe >= 0.35 * ndimage.maximum_filter(np.where(sc, surowe, 0), 9)
+    if pas_z is not None:
+        a_, b_ = int(pas_z[0] / kz), int(np.ceil(pas_z[1] / kz))
+        sc &= Zd[:, :, a_:b_].any(2)
+    if log:
+        log(f'  sciany z ciaglosci pionowej: {int(sc.sum())} komorek (2 cm)')
+    A = np.argwhere(sc) * kom + o + kom / 2
+    if z_gora:
+        idx5 = np.clip(gb[:, :, None] - 1 - np.arange(5)[None, None, :], 0, nb - 1)
+        g5 = (np.take_along_axis(Zd, idx5, 2).sum(2) >= 3) & (surowe > 0)
+        return A, np.argwhere(g5) * kom + o + kom / 2
+    return A
+
+
 def skosy(P, podl, suf, kom=0.10):
     """Mapa wysokosci pod stropem/dachem kondygnacji. Gdy czesc pomieszczen jest nizsza niz plaski sufit (poddasze),
     zwraca slownik: powierzchnie wg PN-ISO 9836 (>= 2,20 m w 100 %, 1,40-2,20 m w 50 %, < 1,40 m pomijana),
@@ -688,6 +735,77 @@ def sciany_proste(W, kat=None, log=print, **kw):
     return out, kat, pok
 
 
+def scal_odcinki(odc, tol_poprz=0.04, przerwa=0.30, tol_kat=1.5, min_samotny=0.8, styk=0.20, log=print, most=None, most_max=4.0):
+    """Porzadkowanie odcinkow scian (3.12.2026, R2): (1) odcinki lezace na tej samej prostej (kierunek do 1,5 st.,
+    przesuniecie poprzeczne do 4 cm) z przerwa do 30 cm albo zachodzace na siebie -> jeden odcinek w sredniej wazonej
+    dlugoscia; (2) krotkie (< 0,8 m) odcinki, ktorych zaden koniec nie styka sie (20 cm) z innym odcinkiem - usuwane
+    (pojedyncze kreski od mebli, skosow, odbic). most = punkty 'pionowe pod sufitem' (nadproza, sciana nad szafa): przerwa
+    do 4 m miedzy odcinkami tej samej prostej jest zamykana, gdy >= 70 % jej dlugosci ma takie punkty do 5 cm od prostej -
+    sciana biegnie nad drzwiami i za szafa, a otwor wykrywaja potem promienie. Zwraca liste (a, b)."""
+    kd_most = None
+    if most is not None and len(most) > 10:
+        from scipy.spatial import cKDTree
+        kd_most = cKDTree(np.asarray(most, float))
+    def zmostkowana(p_, q_):
+        L_ = float(np.hypot(*(q_ - p_)))
+        if kd_most is None or L_ > most_max:
+            return False
+        if L_ < 0.05:
+            return True
+        X = p_ + (q_ - p_) * ((np.arange(max(2, int(L_ / 0.04))) + 0.5) / max(2, int(L_ / 0.04)))[:, None]
+        d_, _ = kd_most.query(X, distance_upper_bound=0.05)
+        return float(np.isfinite(d_).mean()) >= 0.7
+    S = [(np.asarray(a, float), np.asarray(b, float)) for a, b in odc if np.hypot(*(np.asarray(b, float) - np.asarray(a, float))) > 1e-6]
+    if len(S) < 2:
+        return S
+    zmiana = True
+    while zmiana:
+        zmiana = False
+        S.sort(key=lambda q: -np.hypot(*(q[1] - q[0])))
+        uz = [False] * len(S); out = []
+        for i, (a, b) in enumerate(S):
+            if uz[i]:
+                continue
+            uz[i] = True
+            L = np.hypot(*(b - a)); t = (b - a) / L; n = np.array([-t[1], t[0]])
+            s0, s1 = 0.0, L; sw = L; sd = 0.0                               # zakres wzdluz, suma wag, suma przesuniec
+            dalej = True
+            while dalej:
+                dalej = False
+                for j, (c, d) in enumerate(S):
+                    if uz[j]:
+                        continue
+                    Lj = np.hypot(*(d - c)); tj = (d - c) / Lj
+                    if abs(float(t @ tj)) < np.cos(np.radians(tol_kat)):
+                        continue
+                    dc, dd = float((c - a) @ n), float((d - a) @ n)
+                    if max(abs(dc - sd / sw), abs(dd - sd / sw)) > tol_poprz:
+                        continue
+                    u = sorted([float((c - a) @ t), float((d - a) @ t)])
+                    if u[0] > s1 + przerwa or u[1] < s0 - przerwa:
+                        off_ = n * (sd / sw)                                # dalej niz 30 cm: tylko przez nadproze / sciane nad meblem
+                        if u[0] > s1 and not zmostkowana(a + t * s1 + off_, a + t * u[0] + off_):
+                            continue
+                        if u[1] < s0 and not zmostkowana(a + t * u[1] + off_, a + t * s0 + off_):
+                            continue
+                    uz[j] = True; s0, s1 = min(s0, u[0]), max(s1, u[1]); sd += (dc + dd) / 2 * Lj; sw += Lj
+                    dalej = True; zmiana = True
+            off = n * (sd / sw)
+            out.append((a + t * s0 + off, a + t * s1 + off))
+        S = out
+    # samotne krotkie
+    kon = np.array([p_ for q in S for p_ in q])
+    zost = []
+    for i, (a, b) in enumerate(S):
+        if np.hypot(*(b - a)) >= min_samotny:
+            zost.append((a, b)); continue
+        inne = [q for j, q in enumerate(S) if j != i]
+        if inne and min(_odl_od_odcinkow(np.array([a]), inne)[0], _odl_od_odcinkow(np.array([b]), inne)[0]) <= styk:
+            zost.append((a, b))
+    log(f'  porzadkowanie odcinkow: {len(odc)} -> {len(S)} po scaleniu -> {len(zost)} bez samotnych krotkich')
+    return zost
+
+
 POZ = {}                              # nr kondygnacji -> [a, b, x0, y0] poziomowania (z -= a(x-x0)+b(y-y0)) dla 3D
 
 
@@ -745,10 +863,16 @@ WYR = {}                              # nr kondygnacji -> (obrot st., os [x, y])
 KAT_OST = [None]                      # kierunek scian ostatnio liczonej kondygnacji (rad, mod 90 st.)
 
 
-def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
+def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None, pr=None):
+    MOST = None
     """Sciany, ciecie 1 m i otwory jednej kondygnacji (P - punkty tej kondygnacji)."""
     try:
-        A = punkty_scian(P, podl, mapa_sufitu(P, podl))           # sciany dochodzace do sufitu/dachu (bez szaf, lamp)
+        if os.environ.get('L2_SCIANY_PION', '1') != '0':
+            A, MOST = punkty_scian_pion(P, podl, mapa_sufitu(P, podl), log=print, z_gora=True)
+            if len(A) < 300:
+                A = punkty_scian(P, podl, mapa_sufitu(P, podl)); MOST = None
+        else:
+            A = punkty_scian(P, podl, mapa_sufitu(P, podl))       # sciany dochodzace do sufitu/dachu (bez szaf, lamp)
     except Exception as e:
         print('sciany wg mapy sufitu pominiete:', e); A = np.zeros((0, 2))
     if len(A) < 100:
@@ -781,13 +905,28 @@ def rzut_kondygnacji(P, podl, suf, siatka, bez_otworow=False, sk=None):
     if len(Wp) >= 200 and os.environ.get('L2_SCIANY_PROSTE', '1') != '0':
         try:
             odc, kat, _ = sciany_proste(Wp)
+            if os.environ.get('L2_SCAL_ODCINKI', '1') != '0':
+                odc = scal_odcinki(odc, most=MOST)
             if sum(np.hypot(*(b - a)) for a, b in odc) >= 4.0:
                 sciany = [np.array([a, b]) for a, b in odc]; KAT_OST[0] = kat
                 print(f'  (dawna metoda: {len(dawne)} polilinii, {sum(len(pl) - 1 for pl in dawne)} odcinkow)')
         except Exception as e:
             print('sciany proste pominiete:', e); sciany = dawne
-    ot = [] if bez_otworow else otwory(P, sciany if sciany is not dawne else surowe, podl, suf)
-    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'sciany_surowe': surowe, 'sciany_dawne': dawne, 'otwory': ot}
+    ot, przejscia = [], []
+    if not bez_otworow:
+        sc_ot = sciany if sciany is not dawne else surowe
+        if pr is not None and os.environ.get('L2_OTWORY_PROMIENIE', '1') != '0':
+            # R3 (3.12.2026): otwory z promieni - promien, ktory przeszedl przez plaszczyzne sciany, dowodzi otworu
+            try:
+                import l2_promienie as PRM
+                wszystkie = PRM.otwory_z_promieni(pr, sc_ot, podl, suf)
+                ot = [o for o in wszystkie if o['typ'] in ('okno', 'drzwi')]
+                przejscia = [o for o in wszystkie if o['typ'] == 'przejscie']
+            except Exception as e:
+                print('otwory z promieni pominiete:', e); pr = None
+        if pr is None or os.environ.get('L2_OTWORY_PROMIENIE', '1') == '0':
+            ot = otwory(P, sc_ot, podl, suf)
+    return {'Wp': Wp, 'A': A, 'B': B, 'sciany': sciany, 'sciany_surowe': surowe, 'sciany_dawne': dawne, 'otwory': ot, 'przejscia': przejscia}
 
 
 def sale_l2(plik_zn, trasa, zt):
@@ -826,7 +965,10 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
     # przeszkody do podzialu: sciany dochodzace do sufitu (bez szaf, lamp), ale ich punkty z pasa 1,0-1,9 m nad podloga -
     # wtedy drzwi sa otworami z osciezami (jak w D500), a nie zamkniete nadprozem
     try:
-        A = punkty_scian(r['P'], r['podl'], mapa_sufitu(r['P'], r['podl']), pas_z=(1.0, 1.9))
+        if os.environ.get('L2_POM_PION', '0') == '1':                  # proba 3.12: scisle sciany zlewaly pomieszczenia (7 -> 5)
+            A = punkty_scian_pion(r['P'], r['podl'], mapa_sufitu(r['P'], r['podl']), pas_z=(1.0, 1.9))
+        else:
+            A = punkty_scian(r['P'], r['podl'], mapa_sufitu(r['P'], r['podl']), pas_z=(1.0, 1.9))
     except Exception:
         A = r.get('A', r['Wp'])
     # rdzen sciany: komorki 2 cm z liczba punktow >= 35 % lokalnego maksimum (szum L2 2-3 cm rozmywa lico; ogon rozkladu
@@ -884,7 +1026,8 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
         kd.append({'nr': r['nr'], 'nazwa': r.get('nazwa') or '', 'wyr': WYR.get(r['nr']), 'poz': POZ.get(r['nr']), 'podl': round(r['podl'], 3), 'suf': round(r['suf'], 3), 'wys': round(r['wys'], 3), 'zt': r['zt'], 'dx': round(float(dx), 3),
                    'min': zaokr(r['P'][:, :2].min(0), 2), 'max': zaokr(r['P'][:, :2].max(0), 2),
                    'sciany': [zaokr(pl, 3) for pl in r['sciany']], 'sciany_pkt': zaokr(r['Wp'][::2], 2), 'ciecie_1m': zaokr(B, 2),
-                   'otwory': [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in o.items()} for o in r['otwory']],
+                   'otwory': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r['otwory']],
+                   'przejscia': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r.get('przejscia', [])],
                    'pomieszczenia': pom,
                    'skosy': {str(k): [zaokr(c[::2], 2) for c in v] for k, v in (r['sk'] or {}).get('kontury', {}).items()} if r['sk'] else {}})
     tr = []
@@ -929,6 +1072,16 @@ def main():
         if TR is not None:
             TR = TR.copy(); TR[:, 1:3] = TR[:, 1:3] @ Rm.T
         print(f'rzut obrocony o {OBROT:+.2f} st.')
+    PRM_ = None                                                     # promienie pomiarow (l2_petle.gesta_chmura) - obok chmury
+    try:
+        import l2_promienie as PRM
+        PRM_ = PRM.wczytaj(os.path.join(os.path.dirname(os.path.abspath(a.pcd)), 'promienie.npz'))
+        if PRM_ is not None:
+            if OBROT:
+                PRM_ = PRM.przeksztalc(PRM_, Rm)
+            print(f'promienie: {len(PRM_[0])}')
+    except Exception as e:
+        print('promienie pominiete:', e); PRM_ = None
     KD = kondygnacje(P, TR)
     if RK:
         for nr, (podl, suf, zt) in enumerate(list(KD)):
@@ -983,14 +1136,22 @@ def main():
         sk = skosy(Pk, podl, suf) if nr == len(KD) - 1 else None    # skosy szukamy na najwyzszej kondygnacji
         print(f'kondygnacja {nr}: podloga {podl:+.2f} m, sufit {suf:+.2f} m, wysokosc w swietle {suf - podl:.2f} m'
               + (f", skosy: pow. wg PN-ISO 9836 {sk['pow_uzytkowa_pn_iso_9836']} m2 z {sk['pow_rzutu']} m2 rzutu" if sk else ''))
-        r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk)
+        prk = None
+        if PRM_ is not None:                                            # promienie tej kondygnacji w jej ukladzie (obrot, poziom)
+            prk = PRM.kondygnacja(PRM_, podl - 0.2, gora)
+            if nr in WYR:
+                d_ = np.radians(WYR[nr][0]); c_, s_ = np.cos(d_), np.sin(d_)
+                prk = PRM.przeksztalc(prk, np.array([[c_, -s_], [s_, c_]]), WYR[nr][1])
+            if nr in POZ:
+                prk = PRM.przeksztalc(prk, poziom=POZ[nr])
+        r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk, prk)
         if nr == 0:
             kat0 = KAT_OST[0]
         r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt, nazwa=str((RK.get(str(nr)) or {}).get('nazwa') or ''))
         r['pom'] = None if a.bez_pomieszczen else pomieszczenia_kondygnacji(r, TR, a.znaczniki)
         wyniki.append(r)
     import json
-    ot_all = [dict(o, kondygnacja=r['nr']) for r in wyniki for o in r['otwory']]
+    ot_all = [dict({k: (float(v) if isinstance(v, np.floating) else v) for k, v in o.items()}, kondygnacja=r['nr']) for r in wyniki for o in r['otwory']]
     with open(os.path.join(a.wyjscie, 'otwory.json'), 'w', encoding='utf-8') as f:
         json.dump(ot_all, f, ensure_ascii=False, indent=1)
     with open(os.path.join(a.wyjscie, 'otwory.csv'), 'w', encoding='utf-8') as f:
@@ -1059,7 +1220,7 @@ def main():
     import ezdxf
     from dxf_wspolne import podzialka, warstwy
     d = ezdxf.new('R2010', setup=True); d.units = ezdxf.units.M
-    warstwy(d, (('SCIANY', 7), ('SCIANY_PUNKTY', 8), ('CIECIE_1M', 1), ('OKNA', 4), ('DRZWI', 3), ('OTWORY_OPIS', 2), ('OPIS', 3), ('SKALA', 7),
+    warstwy(d, (('SCIANY', 7), ('SCIANY_PUNKTY', 8), ('CIECIE_1M', 1), ('OKNA', 4), ('DRZWI', 3), ('PRZEJSCIA', 6), ('OTWORY_OPIS', 2), ('OPIS', 3), ('SKALA', 7),
                 ('SKOS_1_40', 30), ('SKOS_2_20', 200)))
     msp = d.modelspace()
     if any(r.get('pom') for r in wyniki):
@@ -1093,6 +1254,8 @@ def main():
             txt = (f"O{i} {o['szer']:.2f}x{o['wys']:.2f} p.{o['parapet']:.2f}" if o['typ'] == 'okno' else f"D{i} {o['szer']:.2f}x{o['wys']:.2f}").replace('.', ',')
             c_ = (p0 + p1) / 2 + nn * 0.35
             msp.add_text(txt, height=0.12, dxfattribs={'layer': 'OTWORY_OPIS'}).set_placement((float(c_[0]), float(c_[1])))
+        for o in r.get('przejscia', []):                                 # otwarte przejscie (bez nadproza): linia przerywana
+            msp.add_line((o['x0'] + dx, o['y0']), (o['x1'] + dx, o['y1']), dxfattribs={'layer': 'PRZEJSCIA', 'linetype': 'DASHED'})
         if r['sk']:
             for prog, war in ((1.4, 'SKOS_1_40'), (2.2, 'SKOS_2_20')):
                 for c in r['sk']['kontury'][prog]:
