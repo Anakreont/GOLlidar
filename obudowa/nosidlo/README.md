@@ -21,9 +21,9 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 ## Maszt, pas Livoxa i kabel (stan 3.12.2026, 23:05) – wszystko z CNC, tylko do skręcenia
 - Pomiar Piotra: górna krawędź płyty nosidła 150 cm od ziemi, wzrost 178 cm. Środek optyczny Livoxa ok. 186 cm (8 cm nad głową), góra czujnika ok. 189 cm.
-- **Maszt: płaskownik Al 50 × 6 × 340 mm z CNC** (`CNC_maszt_Al6.dxf`; wersja z napisem GOLlidar na warstwie GRAWER: `CNC_maszt_Al6_z_grawerem.dxf`). Masa ok. 275 g. Wybór Piotra (23:05) – 8 mm uznał za za grube.
-  - Sztywność (wspornik ok. 38 cm, czujnik + pas ok. 0,45 kg, kierunek przód–tył): ugięcie ok. 1,3 mm, drgania własne ok. 14 Hz (8 mm: 0,5 mm / 21 Hz). IMU jest w Livoxie, więc małe drgania nie psują mapy; szkodziłoby dopiero kołysanie rzędu centymetrów. Dla porównania pas 30 × 3: ok. 9 mm i 5 Hz (kiwałby się w rytm kroków).
-  - Otwory Ø4,2 pod gwint M5 (gwintownik M5, 6 mm gwintu w aluminium): 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 8 stożkowe od pleców przez płytę (płyta 3 + maszt 6, śruba nie może wyjść z tyłu masztu pod pas); 2 pod pas Livoxa (233 i 273 mm od dołu) – śruby M5 × 8 przez pas.
+- **Maszt: płaskownik Al 50 × 5 × 340 mm z CNC** (`CNC_maszt_Al5.dxf`; wersja z napisem GOLlidar na warstwie GRAWER: `CNC_maszt_Al5_z_grawerem.dxf`). Masa ok. 230 g. Wybór Piotra (23:12). Materiał najlepiej 6082 (twardszy – gwint M5 w 5 mm trzyma lepiej niż w miękkim 5754).
+  - Sztywność (wspornik ok. 38 cm, czujnik + pas ok. 0,45 kg, kierunek przód–tył): ugięcie ok. 2 mm, drgania własne ok. 10 Hz (6 mm: 1,3 mm / 14 Hz; 8 mm: 0,5 mm / 21 Hz). IMU jest w Livoxie, więc małe drgania nie psują mapy; szkodziłoby dopiero kołysanie rzędu centymetrów. Dla porównania pas 30 × 3: ok. 9 mm i 5 Hz (kiwałby się w rytm kroków).
+  - Otwory Ø4,2 pod gwint M5 (gwintownik M5, 5 mm gwintu w aluminium – dokręcać z wyczuciem): 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 8 stożkowe od pleców przez płytę (płyta 3 + maszt 5 – śruba kończy się równo z tyłem masztu); 2 pod pas Livoxa (233 i 273 mm od dołu) – śruby M5 × 8 przez pas.
   - 4 × Ø4 na opaski kabla (dolna część, obok osi).
   - Grawer: napis „GOLlidar” 11 mm, wzdłuż masztu, lewa dolna część (widoczna od tyłu, poniżej pasa). Strona z grawerem = strona tylna (od pasa).
   - Góra masztu 10 mm pod gięciem pasa przy jego najniższym położeniu.
