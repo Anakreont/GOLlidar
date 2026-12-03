@@ -23,6 +23,8 @@ from shapely.prepared import prep
 
 KROK = 0.20          # probkowanie krawedzi pomieszczenia [m]
 SZUK = 0.80          # jak daleko za sciana szukac sasiedniego pomieszczenia [m]
+SZUK_WEWN = 2.0      # to samo, gdy punkt za sciana lezy wewnatrz obrysu kondygnacji
+DOMKN = 0.80         # promien domkniecia obrysu kondygnacji (zamyka odstepy miedzy pomieszczeniami do 1,6 m)
 MIN_ODC = 0.40       # najkrotszy osobny odcinek sciany [m]
 
 
@@ -44,6 +46,79 @@ def wielokat(obrys):
     return p
 
 
+def kierunek_glowny(wielokaty):
+    """Glowny kierunek scian kondygnacji [rad, 0..pi/2): srednia kolowa katow krawedzi (mod 90 st.) wazona dlugoscia."""
+    sx = sy = 0.0
+    for w in wielokaty:
+        c = np.asarray(w.simplify(0.10).exterior.coords)
+        d = np.diff(c, axis=0); L = np.hypot(d[:, 0], d[:, 1]); k = np.arctan2(d[:, 1], d[:, 0]) * 4
+        sx += float((L * L * np.cos(k)).sum()); sy += float((L * L * np.sin(k)).sum())
+    return (math.atan2(sy, sx) / 4) % (math.pi / 2)
+
+
+def prostuj(w, kat0, minb=0.40):
+    """Obrys pomieszczenia z rastra (dziesiatki zabkow od mebli i brakow w chmurze) -> wielokat o scianach rownoleglych
+    do glownego kierunku kondygnacji i prostopadlych do niego. W ukladzie obroconym krawedzie sa na przemian poziome
+    i pionowe; najkrotsza krawedz krotsza niz minb jest usuwana, a jej dwie sasiadki lacza sie w jedna (polozenie =
+    srednia wazona dlugoscia), az nie zostanie zaden uskok ponizej minb. Sciany skosne w rzucie sa w tej wersji
+    prostowane do osi. Gdy wynik odbiega od oryginalu (pole, odleglosc) - zostaje obrys tylko uproszczony."""
+    u = w.simplify(0.05)
+    if u.geom_type != 'Polygon' or len(u.exterior.coords) < 5:
+        return w
+    c0, s0 = math.cos(-kat0), math.sin(-kat0)
+    c = np.asarray(u.exterior.coords)[:-1]
+    if not u.exterior.is_ccw: c = c[::-1]
+    c = np.c_[c[:, 0] * c0 - c[:, 1] * s0, c[:, 0] * s0 + c[:, 1] * c0]
+    E = []                                                    # [orientacja 'H'/'V', wspolrzedna stala, dlugosc, zwrot]
+    n = len(c)
+    for i in range(n):
+        a, b = c[i], c[(i + 1) % n]; d = b - a
+        if np.hypot(*d) < 1e-6: continue
+        if abs(d[0]) >= abs(d[1]): E.append(['H', (a[1] + b[1]) / 2, abs(d[0]), 1 if d[0] > 0 else -1])
+        else: E.append(['V', (a[0] + b[0]) / 2, abs(d[1]), 1 if d[1] > 0 else -1])
+    def sklej(E):                                             # sasiednie o tej samej orientacji -> jedna
+        zm = True
+        while zm and len(E) > 4:
+            zm = False
+            for i in range(len(E)):
+                x, y = E[i], E[(i + 1) % len(E)]
+                if x[0] == y[0]:
+                    dl = x[2] + y[2]; x[1] = (x[1] * x[2] + y[1] * y[2]) / dl
+                    x[2] = abs(x[2] * x[3] + y[2] * y[3]) or 1e-3; x[3] = 1 if (x[2] * x[3] + y[2] * y[3]) >= 0 else -1
+                    del E[(i + 1) % len(E)]; zm = True; break
+        return E
+    def wierzcholki(E):
+        P = []
+        for i in range(len(E)):
+            x, y = E[i], E[(i + 1) % len(E)]
+            P.append((y[1], x[1]) if x[0] == 'H' else (x[1], y[1]))
+        return np.asarray(P)
+    E = sklej(E)
+    for _ in range(400):
+        if len(E) <= 4: break
+        P = wierzcholki(E); m = len(E)
+        dl = np.array([np.hypot(*(P[i] - P[i - 1])) for i in range(m)])     # krawedz i biegnie od P[i-1] do P[i]
+        i = int(np.argmin(dl))
+        if dl[i] >= minb: break
+        a_, b_ = E[i - 1], E[(i + 1) % m]
+        wa, wb = max(dl[i - 1], 1e-3), max(dl[(i + 1) % m], 1e-3)
+        a_[1] = (a_[1] * wa + b_[1] * wb) / (wa + wb)
+        for k in sorted([i, (i + 1) % m], reverse=True): del E[k]
+        E = sklej(E)
+    if len(E) < 4: return u
+    P = wierzcholki(E)
+    P = np.c_[P[:, 0] * c0 + P[:, 1] * s0, -P[:, 0] * s0 + P[:, 1] * c0]
+    try:
+        g = Polygon(P)
+        if not g.is_valid: g = g.buffer(0)
+        if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)
+        if g.is_empty or g.geom_type != 'Polygon' or not (0.8 < g.area / w.area < 1.25) or g.hausdorff_distance(u) > 1.2:
+            return u
+        return g if g.exterior.is_ccw else Polygon(list(g.exterior.coords)[::-1])
+    except Exception:
+        return u
+
+
 def krawedzie(p, kat=3.0):
     """Krawedzie obrysu (CCW) po sklejeniu prawie wspolliniowych: [(a, b)]."""
     c = np.asarray(p.exterior.coords)[:-1]
@@ -61,7 +136,7 @@ def krawedzie(p, kat=3.0):
     return [(np.asarray(zost[i]), np.asarray(zost[(i + 1) % len(zost)])) for i in range(len(zost))]
 
 
-def sasiedzi_krawedzi(a, b, ja, pokoje, prepy):
+def sasiedzi_krawedzi(a, b, ja, pokoje, prepy, obrys=None):
     """Podzial krawedzi a->b na odcinki wg tego, co jest za sciana: [(t0, t1, nr_sasiada albo None, szczelina)]."""
     L = float(np.hypot(*(b - a)))
     if L < 0.05:
@@ -70,13 +145,16 @@ def sasiedzi_krawedzi(a, b, ja, pokoje, prepy):
     m = max(1, int(round(L / KROK))); probki = []
     for i in range(m):
         s = (i + 0.5) / m; q = a + (b - a) * s; kto, ile = None, None
-        for d in np.arange(0.08, SZUK + 1e-9, 0.04):
+        wewn = obrys is not None and obrys.contains(Point(*(q + n * 0.30)))     # 30 cm za licem nadal w obrysie kondygnacji
+        for d in np.arange(0.08, (SZUK_WEWN if wewn else SZUK) + 1e-9, 0.04):
             pt = Point(*(q + n * d))
             for k, pr in prepy.items():
                 if k != ja and pr.contains(pt):
                     kto, ile = k, float(d); break
             if kto is not None:
                 break
+        if kto is None and wewn:
+            kto, ile = -1, 0.24                              # sciana wewnetrzna do przestrzeni bez pomieszczenia (szacht, klatka, brak skanu)
         probki.append((kto, ile))
     odc = []; i0 = 0
     for i in range(1, m + 1):
@@ -147,15 +225,16 @@ def petla(pkt):
 PRZEGRODY = {   # kod: (nazwa, U, [(material, grubosc m, lambda, gestosc, cp)]) - wartosci zastepcze, DO UZUPELNIENIA w TERMOCAD
     'SZ1': ('SZ1 – Ściana zewnętrzna – DO UZUPEŁNIENIA (warstwy zastępcze)', [('Mur – do uzupełnienia', 0.40, 0.77, 1800, 880)]),
     'SW1': ('SW1 – Ściana wewnętrzna – DO UZUPEŁNIENIA', [('Mur – do uzupełnienia', 0.12, 0.77, 1800, 880)]),
+    'SW2': ('SW2 – Ściana wewnętrzna do przestrzeni bez pomieszczenia (szacht, klatka, brak skanu) – SPRAWDZIĆ', [('Mur – do uzupełnienia', 0.12, 0.77, 1800, 880)]),
     'SP1': ('SP1 – Strop międzykondygnacyjny – DO UZUPEŁNIENIA', [('Strop – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
     'PG1': ('PG1 – Podłoga na gruncie – DO UZUPEŁNIENIA', [('Podłoga – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
     'DS1': ('DS1 – Dach / stropodach – DO UZUPEŁNIENIA', [('Dach – do uzupełnienia', 0.30, 0.50, 1200, 840)]),
     'DZ1': ('DZ1 – Drzwi zewnętrzne – DO UZUPEŁNIENIA', [('Drzwi – do uzupełnienia', 0.05, 0.10, 500, 1600)]),
 }
-OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DZ1': (0.13, 0.04)}
+OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SW2': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DZ1': (0.13, 0.04)}
 
 
-def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print):
+def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print, prostuj_obrysy=True, zwroc_model=False):
     j, kond = wczytaj(plik)
     # ---------------------------------------------------------------- pomieszczenia i poziomy
     K = []
@@ -174,6 +253,17 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
     K = [x for x in K if x['pok']]
     if not K:
         raise SystemExit('plan.json nie ma pomieszczen z obrysem - najpierw popraw pomieszczenia w planie')
+    if prostuj_obrysy:                                         # obrysy z rastra -> proste sciany (inaczej setki skrawkow scian)
+        for x in K:
+            k0 = kierunek_glowny([p['w'] for p in x['pok']]); x['kat0'] = k0
+            for p in x['pok']:
+                p['surowy'] = p['w']; g = prostuj(p['w'], k0)
+                if len(g.exterior.coords) > 13:                # nie wyszlo (waskie wciecia) - domkniecie wciec i druga proba
+                    d = p['w'].buffer(0.3, join_style=2).buffer(-0.3, join_style=2)
+                    if d.geom_type == 'Polygon' and not d.is_empty:
+                        g2 = prostuj(d, k0, minb=0.6)
+                        if len(g2.exterior.coords) < len(g.exterior.coords): g = g2
+                p['w'] = g
     for i, x in enumerate(K):
         if i + 1 < len(K) and 2.2 < K[i + 1]['z0'] - x['z0'] < 6.0:
             x['H'] = K[i + 1]['z0'] - x['z0']
@@ -190,9 +280,10 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
         return (math.degrees(math.atan2(n[0], n[1])) + polnoc) % 360.0
     for x in K:
         pok = x['pok']; prepy = {i: prep(p['w']) for i, p in enumerate(pok)}
+        obrys = prep(unary_union([p['w'] for p in pok]).buffer(DOMKN, join_style=2).buffer(-DOMKN, join_style=2))
         z0, H = x['z0'], x['H']
         for i, p in enumerate(pok):
-            kr = krawedzie(p['w']); podz = [sasiedzi_krawedzi(a, b, i, pok, prepy) for a, b in kr]
+            kr = krawedzie(p['w']); podz = [sasiedzi_krawedzi(a, b, i, pok, prepy, obrys) for a, b in kr]
             ods = []
             for (a, b), pz in zip(kr, podz):
                 L = np.hypot(*(b - a)); naj = max(pz, key=lambda o: o[1] - o[0]) if pz else None
@@ -212,11 +303,11 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
                     W = float(np.hypot(*(q1 - q0)))
                     if W < 0.10:
                         continue
-                    if kto is not None and kto < i:
+                    if kto is not None and 0 <= kto < i:
                         continue                     # sciane miedzy pomieszczeniami wypisuje pomieszczenie o nizszym numerze
-                    pow_.append({'typ': 'ExteriorWall' if kto is None else 'InteriorWall', 'kod': 'SZ1' if kto is None else 'SW1',
-                                 'sp': [p['id']] + ([pok[kto]['id']] if kto is not None else []),
-                                 'etyk': p['etyk'].split(' ')[0] + ('' if kto is None else ' / ' + pok[kto]['etyk'].split(' ')[0]),
+                    pow_.append({'typ': 'ExteriorWall' if kto is None else 'InteriorWall', 'kod': 'SZ1' if kto is None else ('SW2' if kto < 0 else 'SW1'),
+                                 'sp': [p['id']] + ([pok[kto]['id']] if kto is not None and kto >= 0 else []),
+                                 'etyk': p['etyk'].split(' ')[0] + ('' if kto is None or kto < 0 else ' / ' + pok[kto]['etyk'].split(' ')[0]),
                                  'az': azymut(n), 'tilt': 90.0, 'p0': (q0[0], q0[1], z0), 'W': W, 'H': H,
                                  'petla': [(q0[0], q0[1], z0), (q1[0], q1[1], z0), (q1[0], q1[1], z0 + H), (q0[0], q0[1], z0 + H)],
                                  'q0': q0, 'q1': q1, 'n': n, 'wew0': a + (b - a) * t0, 'wew1': a + (b - a) * t1, 'kond': x, 'otw': []})
@@ -364,7 +455,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
         log(f"  {nazwy.get(t, t)}: {n} szt., {a:.1f} m2")
     log(f"  okna: {len(okna)} ({sum(o['szer'] * o['wys'] for o in okna):.1f} m2) wg stron: {wg}; drzwi zewnetrzne: {len(drzwi)}; okna z planu nieprzypisane do sciany zewnetrznej: {pominiete}")
     for u in uwagi: log('  UWAGA: ' + u)
-    return {'powierzchnie': pods, 'okna': len(okna), 'drzwi': len(drzwi), 'uwagi': uwagi}
+    return {'powierzchnie': pods, 'okna': len(okna), 'drzwi': len(drzwi), 'uwagi': uwagi, **({'K': K, 'pow': pow_} if zwroc_model else {})}
 
 
 if __name__ == '__main__':
@@ -373,6 +464,7 @@ if __name__ == '__main__':
     ap.add_argument('--polnoc', type=float, default=0.0, help='azymut osi +Y planu [st. od polnocy w prawo]')
     ap.add_argument('--gr-zewn', type=float, default=0.40, help='grubosc scian zewnetrznych [m] (skaner jej nie widzi)')
     ap.add_argument('--strop', type=float, default=0.30, help='grubosc stropu, gdy nie wynika z poziomow kondygnacji [m]')
+    ap.add_argument('--bez-prostowania', action='store_true', help='obrysy pomieszczen bez prostowania scian')
     ap.add_argument('--temp', type=float, default=20.0); ap.add_argument('--nazwa', default='Budynek'); ap.add_argument('--adres', default=''); ap.add_argument('--miasto', default='')
     a = ap.parse_args()
-    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto)
+    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto, prostuj_obrysy=not a.bez_prostowania)
