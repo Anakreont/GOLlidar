@@ -179,6 +179,18 @@ def sasiedzi_krawedzi(a, b, ja, pokoje, prepy, obrys=None):
     return [tuple(o) for o in sc]
 
 
+def _uprosc_profil(ss, hh, tol=0.02):
+    """Indeksy punktow lamanej (s, h), ktore trzeba zostawic (Douglas-Peucker) - gorna krawedz sciany szczytowej."""
+    def dp(i, j):
+        if j <= i + 1: return [i, j]
+        a = np.array([ss[i], hh[i]]); b = np.array([ss[j], hh[j]]); ab = b - a; L = np.hypot(*ab) or 1e-9
+        d = np.abs(ab[0] * (hh[i + 1:j] - a[1]) - ab[1] * (ss[i + 1:j] - a[0])) / L
+        k = int(np.argmax(d))
+        if d[k] <= tol: return [i, j]
+        return dp(i, i + 1 + k)[:-1] + dp(i + 1 + k, j)
+    return dp(0, len(ss) - 1)
+
+
 def przeciecie(p1, t1, p2, t2):
     den = t1[0] * t2[1] - t1[1] * t2[0]
     if abs(den) < 0.15:
@@ -201,6 +213,105 @@ def brutto(kraw, odsun):
             x = (b0 + a1) / 2
         nar.append(x)
     return [(nar[i], nar[(i + 1) % n]) for i in range(n)]
+
+
+def poddasze(k, kat0, pokoje_zewn, gr_zewn, gr_dach, wys, log=print, kolankowa=None, skos=None):
+    """Poddasze ze skosami z konturow wysokosci 1,40 i 2,20 m (plan.json 'skosy'): okapy (scianka kolankowa + polac),
+    szczyty, obrys w wymiarach zewnetrznych. Zwraca None, gdy kondygnacja nie ma skosow.
+    Kat polaci: tg = 0,80 m / odstep konturow. Wysokosc scianki kolankowej od srodka: 1,40 - e*tg, gdzie e = odleglosc lica
+    sciany (krawedz pomieszczenia z planu) od konturu 1,40; bez sciany w planie - mediana z pozostalych okapow.
+    Wymiary zewnetrzne: polac przedluzona do zewnetrznego lica sciany i podniesiona o grubosc dachu - wysokosc scianki
+    kolankowej z zewnatrz = h0 - gr_zewn*tg + gr_dach/cos; polac konczy sie na wysokosci plaskiego sufitu + gr_dach."""
+    sk = k.get('skosy') or {}
+    def petle(klucz):
+        out = []
+        for c in sk.get(klucz) or sk.get(str(float(klucz))) or []:
+            if len(c) >= 4:
+                g = Polygon(c)
+                if not g.is_valid: g = g.buffer(0)
+                if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)
+                if g.geom_type == 'Polygon' and g.area > 4: out.append(g)
+        return max(out, key=lambda q: q.area) if out else None
+    P14, P22 = petle('1.4'), petle('2.2')
+    if P14 is None or P22 is None:
+        return None
+    R14 = None                                            # kontur 1,40 jest poszarpany (meble, braki skanu) - coraz mocniejsze wygladzanie
+    for domk, minb in ((0.4, 0.8), (0.8, 1.2), (1.2, 1.6), (2.0, 2.4)):
+        r = prostuj(P14.buffer(domk, join_style=2).buffer(-domk, join_style=2), kat0, minb=minb)
+        if r.geom_type == 'Polygon' and len(r.exterior.coords) <= 17:
+            R14 = r; break
+    if R14 is None:
+        return None
+    b22 = P22.exterior; kr = krawedzie(R14); E = []
+    sciany_pl = [LineString([a, b]) for (a, b) in pokoje_zewn]
+    for a, b in kr:
+        L = float(np.hypot(*(b - a))); t = (b - a) / L; n = np.array([t[1], -t[0]]); D = []
+        for u in np.arange(0.3, L - 0.29, 0.25) if L > 0.9 else [L / 2]:
+            q = a + t * u; g = LineString([q + n * 0.3, q - n * 4.5]).intersection(b22)
+            if not g.is_empty:
+                D.append(min(Point(*q).distance(x) for x in (g.geoms if hasattr(g, 'geoms') else [g])))
+        d = float(np.median(D)) if len(D) >= max(1, 0.5 * L / 0.25) else None
+        okap = d is not None and 0.35 < d < 4.0 and (len(D) < 3 or np.percentile(D, 25) > 0.25)
+        e = None; mid = (a + b) / 2                       # lico sciany z planu: rownolegla krawedz pomieszczenia tuz za konturem
+        for ls in sciany_pl:
+            (x0, y0), (x1, y1) = ls.coords; tt = np.array([x1 - x0, y1 - y0]); lt = np.hypot(*tt)
+            if lt < 0.8 or abs((tt / lt) @ t) < 0.95: continue
+            o = (np.array([(x0 + x1) / 2, (y0 + y1) / 2]) - mid) @ n
+            if -0.1 < o < 0.6 and ls.distance(LineString([a + n * o, b + n * o])) < 0.3:
+                e = o if e is None else min(e, o)
+        E.append({'a': a, 'b': b, 't': t, 'n': n, 'L': L, 'okap': bool(okap), 'd': d, 'e': e})
+    okapy = [x for x in E if x['okap']]
+    if not okapy:
+        return None
+    # jeden kat polaci i jedna wysokosc scianki kolankowej na budynek (mediana wazona dlugoscia okapu) - pojedyncze
+    # okapy z konturow sa za malo pewne; wartosci zmierzone tasma (kolankowa, skos) maja pierwszenstwo
+    def med_w(v, w):
+        o = np.argsort(v); v = np.asarray(v)[o]; c = np.cumsum(np.asarray(w)[o]); return float(v[np.searchsorted(c, c[-1] / 2)])
+    for x in okapy:
+        x['tg'] = 0.8 / x['d']
+    tg_sk = med_w([x['tg'] for x in okapy], [x['L'] for x in okapy])
+    hh_ = [(1.4 - max(x['e'], 0.0) * tg_sk, x['L']) for x in okapy if x['e'] is not None]
+    hh_ = [(h, l) for h, l in hh_ if 0.3 < h <= 1.4]
+    h0_sk = med_w([h for h, _ in hh_], [l for _, l in hh_]) if hh_ else 1.4
+    h0 = float(kolankowa) if kolankowa else h0_sk
+    if skos and 0 < (wys - h0) / float(skos) < 0.98:
+        tg = math.tan(math.asin((wys - h0) / float(skos)))
+    else:
+        tg = tg_sk
+    al = math.atan(tg); hk = max(0.2, h0 - gr_zewn * tg + gr_dach / math.cos(al))
+    info = {'h0_skan': h0_sk, 'alfa_skan': math.degrees(math.atan(tg_sk)), 'skos_skan': (wys - h0_sk) / math.sin(math.atan(tg_sk)),
+            'h0': h0, 'alfa': math.degrees(al), 'skos': (wys - h0) / math.sin(al), 'hk': hk, 'okapy': len(okapy)}
+    for x in E:
+        if x['okap']:
+            # lico scianki kolankowej: ze sciany w planie, a gdy jej nie ma - od konturu 2,20 (pewniejszy niz 1,40)
+            if x['e'] is None or not (-0.1 < x['e'] < 1.2):
+                x['e'] = min(1.2, max(0.0, (2.2 - h0) / tg - x['d']))
+            x['tg'] = tg; x['h0'] = h0; x['alfa'] = math.degrees(al); x['hk'] = hk
+            x['zasieg'] = max(0.3, (wys + gr_dach - hk) / tg)             # rzut polaci do krawedzi plaskiego sufitu
+        else:
+            x['e'] = x['e'] if x['e'] is not None else 0.10
+    zew = brutto(kr, [x['e'] + gr_zewn for x in E])
+    Ag = Polygon([q[0] for q in zew])
+    if not Ag.is_valid: Ag = Ag.buffer(0)
+    if Ag.geom_type != 'Polygon' or Ag.is_empty:
+        return None
+    pasy = []; zajete = None
+    for x, (q0, q1) in zip(E, zew):
+        x['q0'], x['q1'] = q0, q1; x['W'] = float(np.hypot(*(q1 - q0)))
+        if x['okap'] and x['W'] > 0.3:
+            pas = Polygon([q0, q1, q1 - x['n'] * x['zasieg'], q0 - x['n'] * x['zasieg']]).intersection(Ag)
+            if zajete is not None: pas = pas.difference(zajete)
+            x['pas'] = pas; zajete = pas if zajete is None else zajete.union(pas); pasy.append(x)
+    log(f"  poddasze: {len(okapy)} okapy; ze skanu: scianka kolankowa {info['h0_skan']:.2f} m, polac {info['alfa_skan']:.0f} st., skos {info['skos_skan']:.2f} m"
+        + (f"; PRZYJETO z pomiaru: kolankowa {h0:.2f} m, polac {info['alfa']:.0f} st., skos {info['skos']:.2f} m" if (kolankowa or skos) else '')
+        + f"; w wymiarach zewnetrznych: scianka kolankowa {hk:.2f} m, skos {(wys + gr_dach - hk) / math.sin(al):.2f} m")
+    def gora(pt):                                         # wysokosc gornej krawedzi sciany w punkcie obrysu
+        h = wys + gr_dach; P_ = Point(*pt)
+        for x in pasy:
+            if x['pas'].distance(P_) < 0.06:
+                u = float((x['q0'] - np.asarray(pt)) @ x['n']); h = min(h, x['hk'] + max(u, 0.0) * x['tg'])
+        return h
+    return {'E': E, 'Ag': Ag, 'pasy': pasy, 'gora': gora, 'plaski': wys + gr_dach, 'info': info}
 
 
 class Dok:
@@ -228,13 +339,14 @@ PRZEGRODY = {   # kod: (nazwa, U, [(material, grubosc m, lambda, gestosc, cp)]) 
     'SW2': ('SW2 – Ściana wewnętrzna do przestrzeni bez pomieszczenia (szacht, klatka, brak skanu) – SPRAWDZIĆ', [('Mur – do uzupełnienia', 0.12, 0.77, 1800, 880)]),
     'SP1': ('SP1 – Strop międzykondygnacyjny – DO UZUPEŁNIENIA', [('Strop – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
     'PG1': ('PG1 – Podłoga na gruncie – DO UZUPEŁNIENIA', [('Podłoga – do uzupełnienia', 0.30, 1.70, 2400, 840)]),
-    'DS1': ('DS1 – Dach / stropodach – DO UZUPEŁNIENIA', [('Dach – do uzupełnienia', 0.30, 0.50, 1200, 840)]),
+    'DS1': ('DS1 – Dach / stropodach / połać dachu (skos) – DO UZUPEŁNIENIA', [('Dach – do uzupełnienia', 0.30, 0.50, 1200, 840)]),
+    'DS2': ('DS2 – Strop / sufit pod dachem (płaska część nad poddaszem) – DO UZUPEŁNIENIA', [('Strop – do uzupełnienia', 0.30, 0.50, 1200, 840)]),
     'DZ1': ('DZ1 – Drzwi zewnętrzne – DO UZUPEŁNIENIA', [('Drzwi – do uzupełnienia', 0.05, 0.10, 500, 1600)]),
 }
-OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SW2': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DZ1': (0.13, 0.04)}
+OPOR = {'SZ1': (0.13, 0.04), 'SW1': (0.13, 0.13), 'SW2': (0.13, 0.13), 'SP1': (0.10, 0.10), 'PG1': (0.17, 0.0), 'DS1': (0.10, 0.04), 'DS2': (0.10, 0.10), 'DZ1': (0.13, 0.04)}
 
 
-def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print, prostuj_obrysy=True, zwroc_model=False):
+def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa='Budynek', adres='', miasto='', log=print, prostuj_obrysy=True, zwroc_model=False, gr_dach=0.30, skosy=True, kolankowa=None, skos=None):
     j, kond = wczytaj(plik)
     # ---------------------------------------------------------------- pomieszczenia i poziomy
     K = []
@@ -247,7 +359,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             if w.is_empty or w.area < 1.0:
                 continue
             pok.append({'nr': p.get('nr'), 'nazwa': p.get('nazwa') or '', 'w': w, 'pow': float(p.get('pow_m2') or w.area),
-                        'wys': float(p.get('wys_m') or k['wys'])})
+                        'wys': float(p.get('wys_m') or k['wys']), 'kub': float(p.get('kub_m3') or 0) or None})
         z0 = float(k['podl'])
         K.append({'k': k, 'pok': pok, 'z0': z0, 'nazwa': k.get('nazwa') or f"Kondygnacja {ki}", 'ki': ki})
     K = [x for x in K if x['pok']]
@@ -275,7 +387,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             lsp += 1; p['id'] = f'sp{lsp:03d}'; p['etyk'] = f"{x['ki']}/{p['nr']}" + (f" {p['nazwa']}" if p['nazwa'] else '')
     # ---------------------------------------------------------------- sciany
     pow_ = []      # powierzchnie: slowniki
-    uwagi = []
+    uwagi = []; uwagi_pd = []
     def azymut(n):
         return (math.degrees(math.atan2(n[0], n[1])) + polnoc) % 360.0
     for x in K:
@@ -311,6 +423,58 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
                                  'az': azymut(n), 'tilt': 90.0, 'p0': (q0[0], q0[1], z0), 'W': W, 'H': H,
                                  'petla': [(q0[0], q0[1], z0), (q1[0], q1[1], z0), (q1[0], q1[1], z0 + H), (q0[0], q0[1], z0 + H)],
                                  'q0': q0, 'q1': q1, 'n': n, 'wew0': a + (b - a) * t0, 'wew1': a + (b - a) * t1, 'kond': x, 'otw': []})
+    # ---------------------------------------------------------------- poddasze ze skosami (najwyzsza kondygnacja)
+    PD = None; xg = K[-1]
+    if skosy and (xg['k'].get('skosy') or {}):
+        zewn_pl = [(s_['wew0'], s_['wew1']) for s_ in pow_ if s_.get('kond') is xg and s_['typ'] == 'ExteriorWall']
+        try:
+            PD = poddasze(xg['k'], xg.get('kat0', 0.0), zewn_pl, gr_zewn, gr_dach, float(xg['k']['wys']), log=lambda t_: uwagi_pd.append(t_), kolankowa=kolankowa, skos=skos)
+        except Exception as e_:
+            PD = None; uwagi.append(f'poddasze: skosow nie udalo sie odtworzyc ({e_}) - dach wpisany jako plaski')
+    if PD:
+        z0 = xg['z0']; xg['H'] = PD['plaski']
+        pow_[:] = [s_ for s_ in pow_ if not (s_.get('kond') is xg and (s_['typ'] == 'ExteriorWall' or s_['kod'] == 'SW2'))]
+        for s_ in pow_:
+            if s_.get('kond') is xg and s_['typ'] == 'InteriorWall':
+                s_['H'] = PD['plaski']; s_['petla'] = [(a_, b_, min(c_, z0 + PD['plaski'])) for a_, b_, c_ in s_['petla']]
+        # pomieszczenia rosna do obrysu poddasza (plan obcina je tam, gdzie sufit jest nisko)
+        Ag = PD['Ag']; pok = xg['pok']
+        for p in pok:
+            p['g'] = p['g'].intersection(Ag); p['g'] = p['g'] if p['g'].geom_type == 'Polygon' and not p['g'].is_empty else p['w'].intersection(Ag)
+        wolne = Ag.difference(unary_union([p['g'] for p in pok]))
+        for _ in range(20):
+            if wolne.is_empty or wolne.area < 0.05: break
+            for p in pok:
+                d_ = p['g'].buffer(0.2, join_style=2).intersection(wolne)
+                if not d_.is_empty and d_.area > 1e-4:
+                    p['g'] = p['g'].union(d_); wolne = wolne.difference(d_)
+        for p in pok:
+            g_ = p['g'].buffer(0.02, join_style=2).buffer(-0.02, join_style=2)
+            if g_.geom_type == 'MultiPolygon': g_ = max(g_.geoms, key=lambda q: q.area)
+            p['g'] = g_.intersection(Ag) if g_.geom_type == 'Polygon' else p['g']
+        prepg = [prep(p['g'].buffer(0.05)) for p in pok]
+        for x_ in PD['E']:
+            q0, q1, W = x_['q0'], x_['q1'], x_['W']
+            if W < 0.2: continue
+            t = (q1 - q0) / W; n = x_['n']; m = max(1, int(round(W / 0.2))); kto = []
+            for i_ in range(m):
+                pt_ = Point(*(q0 + t * ((i_ + 0.5) * W / m) - n * 0.25))
+                kto.append(next((j_ for j_, pr in enumerate(prepg) if pr.contains(pt_)), None))
+            odc = []; i0 = 0
+            for i_ in range(1, m + 1):
+                if i_ == m or kto[i_] != kto[i0]:
+                    odc.append((i0 / m, i_ / m, kto[i0])); i0 = i_
+            for (t0, t1, j_) in odc:
+                if j_ is None or (t1 - t0) * W < 0.15: continue
+                a_ = q0 + t * (t0 * W); b_ = q0 + t * (t1 * W); Wo = float(np.hypot(*(b_ - a_)))
+                ss = np.linspace(0, Wo, max(2, int(Wo / 0.05) + 1)); hh = np.array([PD['gora'](a_ + t * s_) for s_ in ss])
+                pole = float(((hh[1:] + hh[:-1]) / 2 * np.diff(ss)).sum()); Heq = pole / Wo
+                idx = _uprosc_profil(ss, hh)
+                petla_ = [(a_[0], a_[1], z0), (b_[0], b_[1], z0)] + [((a_ + t * ss[i_])[0], (a_ + t * ss[i_])[1], z0 + hh[i_]) for i_ in idx[::-1]]
+                pok_ = pok[j_]
+                pow_.append({'typ': 'ExteriorWall', 'kod': 'SZ1', 'sp': [pok_['id']], 'etyk': pok_['etyk'].split(' ')[0] + (' kolankowa' if x_['okap'] else ' szczyt'),
+                             'az': azymut(n), 'tilt': 90.0, 'p0': (a_[0], a_[1], z0), 'W': Wo, 'H': Heq, 'petla': petla_, 'pole': pole,
+                             'q0': a_, 'q1': b_, 'n': n, 'wew0': a_ - n * gr_zewn, 'wew1': b_ - n * gr_zewn, 'kond': xg, 'otw': [], 'Hmin': float(hh.min())})
     # ---------------------------------------------------------------- okna i drzwi zewnetrzne
     lop = 0; pominiete = 0
     for x in K:
@@ -330,7 +494,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
                 pominiete += (o['typ'] == 'okno'); continue          # drzwi wewnetrzne i otwory poza scianami zewnetrznymi
             s = naj; t = (s['q1'] - s['q0']) / s['W']
             szer = min(float(o['szer']), s['W'] - 0.10); par = float(o.get('parapet') or 0.0) if o['typ'] == 'okno' else 0.0
-            wys = min(float(o['wys']), s['H'] - par - 0.05)
+            wys = min(float(o['wys']), s.get('Hmin', s['H']) - par - 0.05)
             if szer < 0.3 or wys < 0.3: continue
             u0 = float(np.clip((m - s['q0']) @ t - szer / 2, 0.05, s['W'] - szer - 0.05))
             if any(u0 < u1 + sz1 and u1 < u0 + szer for (u1, sz1) in [(q['u'], q['szer']) for q in s['otw']]):
@@ -346,7 +510,9 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             g = g.simplify(0.02); c = list(g.exterior.coords)[:-1]
             if Polygon(c).exterior.is_ccw != (tilt < 90): c = c[::-1]       # dach / strop: normalna w gore; podloga na gruncie: w dol
             x0, y0, x1, y1 = g.bounds
-            pow_.append({'typ': typ, 'kod': kod, 'sp': sp, 'etyk': etyk, 'az': 0.0, 'tilt': tilt, 'p0': (x0, y0, z), 'W': x1 - x0, 'H': y1 - y0,
+            mr = list(g.minimum_rotated_rectangle.exterior.coords)       # Width x Height = pole przegrody (budynek bywa obrocony, a pomieszczenia nieprostokatne)
+            Wp = max(math.dist(mr[0], mr[1]), math.dist(mr[1], mr[2]), 0.1)
+            pow_.append({'typ': typ, 'kod': kod, 'sp': sp, 'etyk': etyk, 'az': 0.0, 'tilt': tilt, 'p0': (x0, y0, z), 'W': Wp, 'H': g.area / Wp,
                          'petla': [(a, b, z) for a, b in c], 'otw': [], 'pole': g.area})
     for i, x in enumerate(K):
         for p in x['pok']:
@@ -361,7 +527,23 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
                     reszta = reszta.difference(d['g'])
                 if reszta.area > 1.0:
                     uwagi.append(f"{p['etyk']}: {reszta.area:.1f} m² podłogi nie leży nad żadnym pomieszczeniem niższej kondygnacji – nie wpisane, sprawdzić")
-            if i == len(K) - 1:
+            if i == len(K) - 1 and PD:
+                reszta_d = p['g']
+                for o_ in PD['pasy']:
+                    cz = p['g'].intersection(o_['pas'])
+                    for g_ in ([cz] if cz.geom_type == 'Polygon' else [q_ for q_ in getattr(cz, 'geoms', []) if q_.geom_type == 'Polygon']):
+                        if g_.area < 0.3: continue
+                        al = math.atan(o_['tg']); c_ = list(g_.simplify(0.02).exterior.coords)[:-1]
+                        if not Polygon(c_).exterior.is_ccw: c_ = c_[::-1]
+                        uu = [float((o_['q0'] - np.array(q_)) @ o_['n']) for q_ in c_]; ww = [float((np.array(q_) - o_['q0']) @ o_['t']) for q_ in c_]
+                        Wd = max(ww) - min(ww); pole = g_.area / math.cos(al)
+                        pocz = o_['q0'] + o_['t'] * min(ww) - o_['n'] * min(uu)
+                        pow_.append({'typ': 'Roof', 'kod': 'DS1', 'sp': [p['id']], 'etyk': p['etyk'].split(' ')[0] + ' skos', 'az': azymut(o_['n']), 'tilt': math.degrees(al),
+                                     'p0': (pocz[0], pocz[1], x['z0'] + o_['hk'] + max(min(uu), 0.0) * o_['tg']), 'W': Wd, 'H': pole / max(Wd, 0.1),
+                                     'petla': [(q_[0], q_[1], x['z0'] + o_['hk'] + max(u_, 0.0) * o_['tg']) for q_, u_ in zip(c_, uu)], 'otw': [], 'pole': pole})
+                    reszta_d = reszta_d.difference(o_['pas'])
+                plaska('Roof', 'DS2', [p['id']], p['etyk'].split(' ')[0] + ' sufit', reszta_d, x['z0'] + PD['plaski'], 0.0)
+            elif i == len(K) - 1:
                 plaska('Roof', 'DS1', [p['id']], p['etyk'].split(' ')[0], p['g'], x['z0'] + x['H'], 0.0)
             else:
                 gora = unary_union([g_['g'] for g_ in K[i + 1]['pok']]); odkryte = p['g'].difference(gora.buffer(0.05))
@@ -392,7 +574,7 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
             D(f"    <Description>{esc(p['nazwa'] or p['etyk'])}</Description>")
             D(f"    <Area>{p['pow']:.2f}</Area>")
             D(f'    <Temperature unit="C">{temp:.1f}</Temperature>')
-            D(f"    <Volume>{p['pow'] * p['wys']:.2f}</Volume>")
+            D(f"    <Volume>{p.get('kub') or p['pow'] * p['wys']:.2f}</Volume>")
             D('    <PlanarGeometry>' + petla([(a, b, z0) for a, b in c]) + '</PlanarGeometry>')
             sh = [petla([(a, b, z0) for a, b in c[::-1]]), petla([(a, b, z1) for a, b in c])]
             for k_ in range(len(c)):
@@ -449,13 +631,14 @@ def generuj(plik, wynik, polnoc=0.0, gr_zewn=0.40, strop=0.30, temp=20.0, nazwa=
                 kier = 'N E S W'.split()[int(((s['az'] + 45) % 360) // 90)]; wg[kier] = wg.get(kier, 0) + 1
     log(f"gbXML: {wynik}")
     for x in K:
-        log(f"  {x['nazwa']} (poziom {x['z0']:+.2f}, wysokosc kondygnacji {x['H']:.2f}): {len(x['pok'])} pomieszczen, {sum(p['pow'] for p in x['pok']):.2f} m2 netto, {sum(p['pow'] * p['wys'] for p in x['pok']):.2f} m3")
+        log(f"  {x['nazwa']} (poziom {x['z0']:+.2f}, wysokosc kondygnacji {x['H']:.2f}): {len(x['pok'])} pomieszczen, {sum(p['pow'] for p in x['pok']):.2f} m2 netto, {sum(p.get('kub') or p['pow'] * p['wys'] for p in x['pok']):.2f} m3")
     nazwy = {'ExteriorWall': 'sciany zewnetrzne', 'InteriorWall': 'sciany wewnetrzne', 'SlabOnGrade': 'podloga na gruncie', 'InteriorFloor': 'stropy', 'Roof': 'dach'}
     for t, (n, a) in pods.items():
         log(f"  {nazwy.get(t, t)}: {n} szt., {a:.1f} m2")
     log(f"  okna: {len(okna)} ({sum(o['szer'] * o['wys'] for o in okna):.1f} m2) wg stron: {wg}; drzwi zewnetrzne: {len(drzwi)}; okna z planu nieprzypisane do sciany zewnetrznej: {pominiete}")
+    for u in uwagi_pd: log(u)
     for u in uwagi: log('  UWAGA: ' + u)
-    return {'powierzchnie': pods, 'okna': len(okna), 'drzwi': len(drzwi), 'uwagi': uwagi, **({'K': K, 'pow': pow_} if zwroc_model else {})}
+    return {'powierzchnie': pods, 'okna': len(okna), 'drzwi': len(drzwi), 'uwagi': uwagi, 'poddasze': (PD or {}).get('info'), **({'PD': PD} if zwroc_model else {}), **({'K': K, 'pow': pow_} if zwroc_model else {})}
 
 
 if __name__ == '__main__':
@@ -465,6 +648,10 @@ if __name__ == '__main__':
     ap.add_argument('--gr-zewn', type=float, default=0.40, help='grubosc scian zewnetrznych [m] (skaner jej nie widzi)')
     ap.add_argument('--strop', type=float, default=0.30, help='grubosc stropu, gdy nie wynika z poziomow kondygnacji [m]')
     ap.add_argument('--bez-prostowania', action='store_true', help='obrysy pomieszczen bez prostowania scian')
+    ap.add_argument('--gr-dach', type=float, default=0.30, help='grubosc dachu i stropu nad poddaszem [m]')
+    ap.add_argument('--kolankowa', type=float, default=None, help='wysokosc scianki kolankowej od srodka [m] (z pomiaru; domyslnie ze skanu)')
+    ap.add_argument('--skos', type=float, default=None, help='dlugosc skosu od scianki kolankowej do plaskiego sufitu, od srodka [m]')
+    ap.add_argument('--bez-skosow', action='store_true', help='dach plaski nad najwyzsza kondygnacja')
     ap.add_argument('--temp', type=float, default=20.0); ap.add_argument('--nazwa', default='Budynek'); ap.add_argument('--adres', default=''); ap.add_argument('--miasto', default='')
     a = ap.parse_args()
-    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto, prostuj_obrysy=not a.bez_prostowania)
+    generuj(a.plan, a.wynik, a.polnoc, a.gr_zewn, a.strop, a.temp, a.nazwa, a.adres, a.miasto, prostuj_obrysy=not a.bez_prostowania, gr_dach=a.gr_dach, skosy=not a.bez_skosow, kolankowa=a.kolankowa, skos=a.skos)

@@ -1423,13 +1423,17 @@ class H(BaseHTTPRequestHandler):
                 polnoc = float(q.get('polnoc', '0').replace(',', '.')) % 360.0
                 gr = min(1.5, max(0.05, float(q.get('gr', '0.40').replace(',', '.'))))
                 temp = min(30.0, max(0.0, float(q.get('temp', '20').replace(',', '.'))))
+                grd = min(1.0, max(0.05, float(q.get('grd', '0.30').replace(',', '.'))))
+                kol = float(q.get('kol', '0').replace(',', '.') or 0); sko = float(q.get('skos', '0').replace(',', '.') or 0)
             except ValueError:
-                return self._json({'blad': 'zle liczby (polnoc, grubosc scian, temperatura)'}, 400)
+                return self._json({'blad': 'zle liczby (polnoc, grubosci, temperatura, poddasze)'}, 400)
             nazwa_pl = 'termocad.xml'                     # przy pobieraniu dostaje nazwe sesji na poczatku
             inf = info(k)
             bud = str(inf.get('budynek') or q['n'])[:80]
             arg = [sys.executable, os.path.join(REPO, 'l2', 'l2_gbxml.py'), os.path.join(wy, 'plan.json'), os.path.join(wy, nazwa_pl),
-                   '--polnoc', f'{polnoc:.1f}', '--gr-zewn', f'{gr:.2f}', '--temp', f'{temp:.1f}', '--nazwa', bud, '--adres', bud]
+                   '--polnoc', f'{polnoc:.1f}', '--gr-zewn', f'{gr:.2f}', '--temp', f'{temp:.1f}', '--nazwa', bud, '--adres', bud, '--gr-dach', f'{grd:.2f}']
+            if 0.2 <= kol <= 2.5: arg += ['--kolankowa', f'{kol:.2f}']   # poddasze: wymiary z tasmy zamiast ze skanu
+            if 0.5 <= sko <= 8.0: arg += ['--skos', f'{sko:.2f}']
             try:
                 r = subprocess.run(arg, capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
             except subprocess.TimeoutExpired:
