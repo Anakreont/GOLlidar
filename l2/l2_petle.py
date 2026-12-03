@@ -505,22 +505,144 @@ def log_so3(R):
     return th / (2 * math.sin(th)) * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
 
 
-def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667)):
-    """Point-LIO zapisuje tylko przerzedzone skany (filter_size_surf 0,4 m -> ok. 240 pkt na skan, 1,6 mln na 10 min),
-    stad rzadki podglad 3D (Piotr 2.12). Tu: WSZYSTKIE punkty z surowych chmur l2.bag ustawione pozycjami z Point-LIO
-    (po petlach i korektach), pozycja interpolowana w czasie punktu (4 kawalki na chmure, obrot przez log/exp SO3),
-    woksel 2 cm. zestawy: {nazwa: lista pozycji 4x4 skanow (czasy = koniec skanu)} - jedna lektura bagu na kilka map."""
+def _obroc_wektorowo(W, P):
+    """Obrot punktow P (N x 3) o wektory obrotu W (N x 3), wzor Rodriguesa - bez petli."""
+    th = np.linalg.norm(W, axis=1)
+    k = W / np.maximum(th, 1e-12)[:, None]
+    c, s = np.cos(th)[:, None], np.sin(th)[:, None]
+    return P * c + np.cross(k, P) * s + k * (np.einsum('ij,ij->i', k, P) * (1 - c[:, 0]))[:, None]
+
+
+class Woksele:
+    """Zbieranie punktow w wokselach: SREDNIA wazona polozen i liczba trafien (dawniej: pierwszy punkt komorki, czyli
+    pelny szum pojedynczego pomiaru). Waga maleje z odlegloscia pomiaru - blad kata pozycji rosnie z zasiegiem."""
+    def __init__(self, wok, co=3_000_000):
+        self.wok = wok; self.co = co; self.buf = []; self.nbuf = 0; self.cz = []
+
+    @staticmethod
+    def _zlacz(K, S, W, N):
+        u, inv = np.unique(K, return_inverse=True)
+        S2 = np.stack([np.bincount(inv, S[:, i], len(u)) for i in range(3)], 1)
+        return u, S2, np.bincount(inv, W, len(u)), np.bincount(inv, N, len(u))
+
+    def dodaj(self, P, w):
+        q = np.floor(P / self.wok).astype(np.int64) + (1 << 20)
+        K = (q[:, 0] << 42) | (q[:, 1] << 21) | q[:, 2]
+        self.buf.append((K, P * w[:, None], w, np.ones(len(P)))); self.nbuf += len(P)
+        if self.nbuf >= self.co:
+            self._zrzut()
+
+    def _zrzut(self):
+        if self.buf:
+            self.cz.append(self._zlacz(*[np.concatenate([b[i] for b in self.buf]) for i in range(4)]))
+            self.buf = []; self.nbuf = 0
+        if len(self.cz) > 8:
+            self.cz = [self._zlacz(*[np.concatenate([b[i] for b in self.cz]) for i in range(4)])]
+
+    def wynik(self):
+        self._zrzut()
+        if not self.cz:
+            return np.zeros((0, 3)), np.zeros(0)
+        K, S, W, N = self._zlacz(*[np.concatenate([b[i] for b in self.cz]) for i in range(4)])
+        return S / W[:, None], N
+
+
+def czytaj_zyro(bag_l2):
+    """Zyroskop z surowego nagrania: (czasy [s], predkosci katowe N x 3 [rad/s], uklad IMU) albo None."""
+    from rosbags.highlevel import AnyReader
+    from rosbags.typesys import Stores, get_typestore
+    from pathlib import Path
+    t_, w_ = [], []
+    with AnyReader([Path(bag_l2)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
+        con = [c for c in r.connections if c.msgtype.endswith('/Imu')]
+        if not con:
+            return None
+        for c, t, raw in r.messages(connections=con):
+            m = r.deserialize(raw, c.msgtype); g = m.angular_velocity
+            t_.append(m.header.stamp.sec + m.header.stamp.nanosec * 1e-9); w_.append((g.x, g.y, g.z))
+    if len(t_) < 100:
+        return None
+    t_ = np.array(t_); w_ = np.array(w_); o = np.argsort(t_, kind='stable')
+    return t_[o], w_[o]
+
+
+def pozy_geste(poz, czasy, zyro, log=print, max_przerwa=0.3):
+    """Pozycje miedzy skanami z czestoscia IMU. SLAM podaje pozycje co 0,1 s, a glowica na plecaku kolysze sie z krokami
+    (kilka Hz) - interpolacja liniowa miedzy pozycjami 10 Hz rozmywala sciany (symulator: p90 odleglosci od wzorca 3,9 cm
+    przy idealnych pozycjach 10 Hz, 2,1 cm przy 100 Hz). Tu: obrot miedzy skanami z calkowania zyroskopu, a roznica na koncu
+    odcinka (dryf zyroskopu, poprawka SLAM) rozlozona rowno w czasie; polozenie - krzywa sklejana 3. stopnia przez pozycje
+    skanow. Zwraca (czasy, R [N x 3 x 3], t [N x 3]) z dodanymi chwilami IMU; bez zyroskopu - pozycje skanow bez zmian."""
+    czasy = np.asarray(czasy, float)
+    R0 = np.array([T[:3, :3] for T in poz]); t0 = np.array([T[:3, 3] for T in poz])
+    if zyro is None:
+        return czasy, R0, t0
+    tz, wz = zyro
+    from scipy.interpolate import CubicSpline
+    tt, RR = [czasy[:1]], [R0[:1]]
+    i0 = int(np.searchsorted(tz, czasy[0]))
+    for j in range(1, len(czasy)):
+        ta, tb = czasy[j - 1], czasy[j]
+        i1 = int(np.searchsorted(tz, tb))
+        ti = tz[i0:i1]; ti = ti[ti > ta + 1e-4]
+        if tb - ta > max_przerwa or len(ti) == 0:
+            tt.append(czasy[j:j + 1]); RR.append(R0[j:j + 1]); i0 = i1; continue
+        kr = np.r_[ta, ti, tb]                                          # calkowanie: predkosc z probki najblizszej srodkowi kroku
+        ws = wz[np.clip(np.searchsorted(tz, (kr[:-1] + kr[1:]) / 2), 0, len(tz) - 1)]
+        Rc = [R0[j - 1]]
+        for w_, d_ in zip(ws, np.diff(kr)):
+            Rc.append(Rc[-1] @ exp_so3(w_ * d_))
+        E = log_so3(Rc[-1].T @ R0[j])                                    # reszta na koncu odcinka
+        if np.linalg.norm(E) > math.radians(3.0):                        # zyroskop niezgodny ze SLAM - interpolacja jak dawniej
+            tt.append(czasy[j:j + 1]); RR.append(R0[j:j + 1]); i0 = i1; continue
+        al = (ti - ta) / (tb - ta)
+        tt.append(np.r_[ti, tb]); RR.append(np.array([Rc[k + 1] @ exp_so3(al[k] * E) for k in range(len(ti))] + [R0[j]]))
+        i0 = i1
+    tt = np.concatenate(tt); RR = np.concatenate(RR)
+    # polozenie: krzywa sklejana w odcinkach bez dziur
+    th = np.empty((len(tt), 3)); gr = np.r_[0, np.flatnonzero(np.diff(czasy) > max_przerwa) + 1, len(czasy)]
+    for a_, b_ in zip(gr[:-1], gr[1:]):
+        m = (tt >= czasy[a_]) & (tt <= czasy[b_ - 1])
+        if b_ - a_ >= 4:
+            th[m] = CubicSpline(czasy[a_:b_], t0[a_:b_])(tt[m])
+        else:
+            th[m] = np.stack([np.interp(tt[m], czasy[a_:b_], t0[a_:b_, i]) for i in range(3)], 1)
+    log(f'pozycje zageszczone zyroskopem: {len(czasy)} -> {len(tt)}')
+    return tt, RR, th
+
+
+def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667),
+                 promienie=None, promienie_co=None, promienie_max=6_000_000):
+    """WSZYSTKIE punkty z surowych chmur (l2.bag) ustawione pozycjami z Point-LIO / FAST-LIO2 po petlach i korektach.
+    3.12.2026 (R1 analizy mapowania):
+    - pozycja liczona dla KAZDEGO punktu osobno z jego czasu (dawniej raz na cwiartke chmury = 25 ms; przy obrocie
+      operatora rozmywalo to dalekie sciany), obrot interpolowany przez log/exp SO3;
+    - woksel 2 cm trzyma srednia wazona i liczbe trafien (zwracane: {nazwa: (punkty N x 3, trafienia N)});
+    - promienie (skad - dokad lecial pomiar) co ktorys punkt zestawu `promienie` -> slownik
+      {'konce': N x 3 f32, 'zr': N u32, 'zrodla': M x 3 f32 (polozenie czujnika co 20 ms)} w wyniku pod kluczem
+      '_promienie' - do wykrywania otworow i wolnej przestrzeni (l2_promienie.py).
+    zestawy: {nazwa: lista pozycji 4x4 skanow (czasy = koniec skanu)} - jedna lektura bagu na kilka map."""
     from rosbags.highlevel import AnyReader
     from rosbags.typesys import Stores, get_typestore
     from pathlib import Path
     ext = np.asarray(ext_T)
-    dane = {k: [] for k in zestawy}; kl = {k: set() for k in zestawy}
-    wynik = {k: [] for k in zestawy}
-    kl_rot = {k: [(R[:3, :3], R[:3, 3]) for R in v] for k, v in zestawy.items()}
+    czasy0 = np.asarray(czasy, float)
+    zb = {k: Woksele(wok) for k in zestawy}
+    zyro = None
+    if os.environ.get('L2_GESTA_ZYRO', '1') != '0':
+        try:
+            zyro = czytaj_zyro(bag_l2)
+        except Exception as e:
+            log(f'zyroskop pominiety: {e}')
+    Rk, tk = {}, {}
+    for k, v in zestawy.items():
+        czasy, Rk[k], tk[k] = pozy_geste(v, czasy0, zyro, log)
+    # wektor obrotu miedzy kolejnymi pozycjami (uklad wczesniejszej): R(t) = R[j-1] exp(a w[j])
+    wk = {k: np.array([np.zeros(3)] + [log_so3(Rk[k][j - 1].T @ Rk[k][j]) for j in range(1, len(czasy))]) for k in zestawy}
+    dtc = np.r_[1.0, np.diff(czasy)]
     n_ch = n_pkt = 0
-    def zrzut(k):
-        if dane[k]:
-            P = woksel(np.vstack(dane[k]), wok); wynik[k].append(P); dane[k] = []
+    pr_k, pr_i = [], []; KROK_ZR = 0.02
+    if promienie_co is None:
+        promienie_co = int(os.environ.get('L2_PROMIENIE_CO', '10'))
     with AnyReader([Path(bag_l2)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
         con = [c for c in r.connections if c.msgtype.endswith('PointCloud2')]
         for c, t, raw in r.messages(connections=con):
@@ -529,42 +651,44 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             pola = {f.name: f.offset for f in m.fields}
             A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
             P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
-            # float64! float32 + czas epoki (1,8e9 s) w numpy 1.x zostaje float32 -> rozdzielczosc 128 s, wszystkie chmury
-            # z ~2 minut dostawaly te sama pozycje (2.12: "kula" punktow wokol startu zamiast pokoi)
-            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else 0.0)
+            # float64! float32 + czas epoki (1,8e9 s) w numpy 1.x zostaje float32 -> rozdzielczosc 128 s (2.12: "kula" punktow)
+            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else np.zeros(len(P)))
             d = np.linalg.norm(P, axis=1)
-            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg)
-            P, tp = P[ok] + ext, tp[ok]
-            if len(P) == 0 or tp.max() < czasy[0] - 0.2 or tp.min() > czasy[-1] + 0.2:
+            # tylko w zakresie trasy, bez pierwszej sekundy (inicjalizacja SLAM; 2.12: "wybuch" promieni wokol startu)
+            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg) & (tp >= czasy[0] + 1.0) & (tp <= czasy[-1])
+            if not ok.any():
                 continue
+            P, tp, d = P[ok] + ext, tp[ok], d[ok]
+            j = np.clip(np.searchsorted(czasy, tp), 1, len(czasy) - 1)
+            ok = dtc[j] <= 0.3                                             # bez dziur w trasie > 0,3 s
+            if not ok.any():
+                continue
+            P, tp, d, j = P[ok], tp[ok], d[ok], j[ok]
+            a = np.clip((tp - czasy[j - 1]) / np.maximum(1e-6, dtc[j]), 0.0, 1.0)
             n_ch += 1; n_pkt += len(P)
-            gr = np.minimum(3, ((tp - tp.min()) / max(1e-6, np.ptp(tp)) * 4).astype(int))
-            for g in range(4):
-                mg = gr == g
-                if not mg.any():
-                    continue
-                tg = float(tp[mg].mean())
-                # 2.12 (20:19 Parter): chmury sprzed pierwszej pozycji Point-LIO byly przyklejane do pozycji startowej
-                # (np.clip) - obrot operatora na starcie dawal "wybuch" promieni wokol startu. Teraz: tylko w zakresie
-                # trasy, bez pierwszej sekundy (inicjalizacja Point-LIO) i bez dziur w trasie > 0,3 s.
-                if tg < czasy[0] + 1.0 or tg > czasy[-1]:
-                    continue
-                j = int(np.clip(np.searchsorted(czasy, tg), 1, len(czasy) - 1))
-                if czasy[j] - czasy[j - 1] > 0.3:
-                    continue
-                a = (tg - czasy[j - 1]) / max(1e-6, czasy[j] - czasy[j - 1])
-                for k in zestawy:
-                    (R0, t0), (R1, t1) = kl_rot[k][j - 1], kl_rot[k][j]
-                    R = R0 @ exp_so3(a * log_so3(R0.T @ R1)); tt = t0 + a * (t1 - t0)
-                    dane[k].append(P[mg] @ R.T + tt)
-            if n_ch % 400 == 0:
-                for k in zestawy:
-                    zrzut(k)
+            w = 1.0 / (1.0 + (d / 6.0) ** 2)
+            for k in zestawy:
+                Q = _obroc_wektorowo(wk[k][j] * a[:, None], P)
+                Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
+                zb[k].dodaj(Q, w)
+                if k == promienie and promienie_co > 0:
+                    pr_k.append(Q[::promienie_co].astype(np.float32))
+                    pr_i.append(np.round((tp[::promienie_co] - czasy[0]) / KROK_ZR).astype(np.uint32))
     out = {}
     for k in zestawy:
-        zrzut(k)
-        out[k] = woksel(np.vstack(wynik[k]), wok) if wynik[k] else np.zeros((0, 3))
-    log(f"gesta chmura: {n_ch} surowych chmur, {n_pkt} punktow -> " + ', '.join(f'{k} {len(v)} pkt' for k, v in out.items()))
+        out[k] = zb[k].wynik()
+    if promienie in zestawy and pr_k:
+        konce = np.concatenate(pr_k); zr = np.concatenate(pr_i)
+        if len(konce) > promienie_max:
+            s_ = np.sort(np.random.default_rng(0).choice(len(konce), promienie_max, replace=False)); konce, zr = konce[s_], zr[s_]
+        tg = czasy[0] + np.arange(int((czasy[-1] - czasy[0]) / KROK_ZR) + 2) * KROK_ZR
+        jg = np.clip(np.searchsorted(czasy, tg), 1, len(czasy) - 1)
+        ag = np.clip((tg - czasy[jg - 1]) / np.maximum(1e-6, dtc[jg]), 0, 1)[:, None]
+        k = promienie                                                      # polozenie CZUJNIKA (nie IMU): t + R ext
+        zrodla = tk[k][jg - 1] + ag * (tk[k][jg] - tk[k][jg - 1]) + np.einsum('nij,j->ni', Rk[k][jg - 1], ext)
+        out['_promienie'] = {'konce': konce, 'zr': zr, 'zrodla': zrodla.astype(np.float32)}
+    log(f"gesta chmura: {n_ch} surowych chmur, {n_pkt} punktow -> " + ', '.join(f'{k} {len(out[k][0])} pkt' for k in zestawy)
+        + (f", promieni {len(out['_promienie']['konce'])}" if '_promienie' in out else ''))
     return out
 
 
@@ -610,12 +734,17 @@ def czytaj_bag(sciezka):
     return poz, skany, np.array(czasy), temat_ch
 
 
-def zapisz_pcd(sciezka, P):
+def zapisz_pcd(sciezka, P, n=None):
+    """PCD binarny x y z; z `n` (liczba trafien w wokselu) dodatkowe pole n (f32) - czytniki biora pola po nazwie."""
     P = np.asarray(P, np.float32)
+    if n is not None:
+        P = np.c_[P, np.asarray(n, np.float32)]
+    pola = 'x y z n' if n is not None else 'x y z'; k = P.shape[1]
     with open(sciezka, 'wb') as f:
-        f.write((f'# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH {len(P)}\nHEIGHT 1\n'
+        f.write((f'# .PCD v0.7\nVERSION 0.7\nFIELDS {pola}\nSIZE {" ".join(["4"] * k)}\nTYPE {" ".join(["F"] * k)}\n'
+                 f'COUNT {" ".join(["1"] * k)}\nWIDTH {len(P)}\nHEIGHT 1\n'
                  f'VIEWPOINT 0 0 0 1 0 0 0\nPOINTS {len(P)}\nDATA binary\n').encode())
-        f.write(P.tobytes())
+        f.write(np.ascontiguousarray(P).tobytes())
 
 
 def rysuj_trase(sciezka, poz, nowe, raport):
@@ -631,13 +760,36 @@ def rysuj_trase(sciezka, poz, nowe, raport):
     fig.tight_layout(); fig.savefig(sciezka, dpi=100); plt.close(fig)
 
 
+def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
+    """Gesta chmura (+ liczba trafien) i promienie na dysk. Zwraca wpisy do raportu."""
+    ext = os.environ.get('L2_EXT_T')        # polozenie lidaru w ukladzie IMU (Livox: z l2_mapa.sh)
+    G = gesta_chmura(surowe, zest, czasy, promienie='petle', **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
+    rap = {}
+    P, n = G['petle']
+    if len(P) > 1000:
+        zapisz_pcd(os.path.join(wyjscie, 'chmura_gesta.pcd'), P, n); rap['gesta_chmura_pkt'] = len(P)
+    if gesta_bez and 'bez' in G and len(G['bez'][0]) > 1000:
+        zapisz_pcd(gesta_bez, *G['bez'])
+    if '_promienie' in G:
+        np.savez_compressed(os.path.join(wyjscie, 'promienie.npz'), **G['_promienie']); rap['promieni'] = len(G['_promienie']['konce'])
+    return rap
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('bag'); ap.add_argument('wyjscie')
     ap.add_argument('--surowe', help='l2.bag (surowe chmury L2) -> gesta chmura zamiast przerzedzonych skanow Point-LIO')
     ap.add_argument('--gesta-bez', help='zapisz tez gesta chmure z pozycjami Point-LIO bez poprawek (mapa bez petli)')
+    ap.add_argument('--tylko-gesta', action='store_true', help='bag = pozy.npz z wczesniejszego liczenia: tylko gesta chmura '
+                    'i promienie z --surowe (bez petli i korekt, bez SLAM)')
     a = ap.parse_args()
     os.makedirs(a.wyjscie, exist_ok=True)
+    if a.tylko_gesta:
+        Z = np.load(a.bag)
+        zest = {'petle': list(Z['petle'])}
+        if a.gesta_bez:
+            zest['bez'] = list(Z['bez'])
+        print(zapisz_geste(a.surowe, zest, Z['czasy'], a.wyjscie, a.gesta_bez)); return
     poz, skany, czasy, temat = czytaj_bag(a.bag)
     print(f'z {os.path.basename(a.bag)}: {len(poz)} skanow ({temat})')
     if len(poz) < 20:
@@ -663,20 +815,15 @@ def main():
         for t, T in zip(czasy, nowe):
             f.write(f'{t:.3f};{T[0, 3]:.3f};{T[1, 3]:.3f};{T[2, 3]:.3f}\n')
     rysuj_trase(os.path.join(a.wyjscie, 'trasa.png'), poz, nowe, raport)
+    # pozycje skanow po poprawkach - gesta chmure i promienie mozna odtworzyc bez ponownego SLAM (--tylko-gesta)
+    np.savez_compressed(os.path.join(a.wyjscie, 'pozy.npz'), czasy=czasy, petle=np.array(nowe), bez=np.array(poz))
     mapa = None
     if a.surowe and os.path.isfile(a.surowe) and os.environ.get('L2_GESTA', '1') != '0':
         try:
             zest = {'petle': nowe}
             if a.gesta_bez:
                 zest['bez'] = poz
-            ext = os.environ.get('L2_EXT_T')        # polozenie lidaru w ukladzie IMU (Livox: z l2_mapa.sh)
-            G = gesta_chmura(a.surowe, zest, czasy, **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
-            # gesta chmura tylko do podgladu 3D i pobrania: progi rzutu (kondygnacje, sciany, pomieszczenia) sa dobrane do
-            # przerzedzonych skanow Point-LIO - na 10 mln pkt z 16:28 parter dostal sufit -2,65 zamiast -2,2 (test 2.12)
-            if len(G['petle']) > 1000:
-                zapisz_pcd(os.path.join(a.wyjscie, 'chmura_gesta.pcd'), G['petle']); raport['gesta_chmura_pkt'] = len(G['petle'])
-            if a.gesta_bez and len(G.get('bez', [])) > 1000:
-                zapisz_pcd(a.gesta_bez, G['bez'])
+            raport.update(zapisz_geste(a.surowe, zest, czasy, a.wyjscie, a.gesta_bez))
         except Exception as e:
             print(f'gesta chmura nieudana ({e}) - zostaja skany Point-LIO')
     if mapa is None:
