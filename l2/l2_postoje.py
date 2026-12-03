@@ -133,6 +133,8 @@ def polacz(postoje, PM, nM, log=print, gladz=True):
             usun[np.flatnonzero(kand)[np.isfinite(d)]] = True
     st['usuniete_z_marszu'] = int(usun.sum())
     P = np.vstack([PM[~usun]] + czesci); n = np.r_[nM[~usun], np.concatenate(wagi)]
+    # chmura pelna (do podgladu 3D): wszystkie punkty z marszu + punkty z postojow - gestosc bez strat
+    st['_pelna'] = (np.vstack([PM] + czesci), np.r_[nM, np.concatenate(wagi)]) if usun.any() else None
     log(f"postoje: {st['pkt_postoje']} pkt z postojow, dosunietych do plaszczyzny {st['dosuniete_do_plaszczyzny']}, "
         f"usunietych punktow z marszu przy tych licach {st['usuniete_z_marszu']}")
     return P, n, st

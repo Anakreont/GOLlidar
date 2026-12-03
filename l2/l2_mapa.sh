@@ -135,6 +135,7 @@ for D in "$WY" "$WY/petle"; do
   [ -f "$D/chmura.pcd" ] || continue
   [ "$D" = "$WY" ] && [ "$BEZ" != 1 ] && [ -f "$WY/petle/plan.json" ] && continue      # wersja bez petli nieliczona
   G3="$D/chmura.pcd"; [ -s "$D/chmura_gesta.pcd" ] && G3="$D/chmura_gesta.pcd"   # gesta (wszystkie punkty) tylko do podgladu
+  [ -s "$D/chmura_pelna.pcd" ] && G3="$D/chmura_pelna.pcd"                        # z postojami: podglad bez odchudzania
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 6000000 || echo "gesty podglad 3D nieudany ($D)"
 done

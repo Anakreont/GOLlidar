@@ -1215,6 +1215,8 @@ class H(BaseHTTPRequestHandler):
             pcd, pod = os.path.join(wy, 'chmura.pcd'), os.path.join(wy, 'podglad3d_gesty.bin' if gesty else 'podglad3d.bin')
             if os.path.isfile(os.path.join(wy, 'chmura_gesta.pcd')):     # wszystkie punkty L2 (l2_petle --surowe)
                 pcd = os.path.join(wy, 'chmura_gesta.pcd')
+            if os.path.isfile(os.path.join(wy, 'chmura_pelna.pcd')):     # przy postojach: podglad bez odchudzania (l2_postoje.py)
+                pcd = os.path.join(wy, 'chmura_pelna.pcd')
             if not os.path.isfile(pcd):
                 return self._json({'blad': 'brak chmury - policz mape L2'}, 404)
             with PODGLAD3D:

@@ -799,6 +799,9 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             try:
                 P_, n_, stp[k] = PO.polacz(cz_, out[k][0], out[k][1], log)
                 stp[k].update(postojow=len(PZ[k]), postoje_s=round(sum(b - a for a, b in PZ[k]), 1))
+                pelna_ = stp[k].pop('_pelna', None)
+                if pelna_ is not None:
+                    out.setdefault('_pelna', {})[k] = pelna_
                 out[k] = (P_, n_)
             except Exception as e:                                         # postoje sa dodatkiem - blad nie moze zabrac mapy
                 log(f'postoje pominiete ({e})')
@@ -900,6 +903,13 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
         zapisz_pcd(gesta_bez, *G['bez'])
     if G.get('_postoje', {}).get('petle'):
         rap['postoje'] = G['_postoje']['petle']
+    # chmura_gesta.pcd = do rzutu, przekrojow i LAS (lica z postojow jako cienka warstwa, bez rozmycia z marszu obok nich);
+    # chmura_pelna.pcd = wszystkie punkty, tylko do podgladu 3D (Piotr 3.12: po postojach "niektore miejsca bardzo malo punktow")
+    pp_ = os.path.join(wyjscie, 'chmura_pelna.pcd')
+    if G.get('_pelna', {}).get('petle') is not None:
+        zapisz_pcd(pp_, *G['_pelna']['petle']); rap['pelna_chmura_pkt'] = len(G['_pelna']['petle'][0])
+    elif os.path.exists(pp_):
+        os.remove(pp_)
     if '_promienie' in G:
         np.savez_compressed(os.path.join(wyjscie, 'promienie.npz'), **G['_promienie']); rap['promieni'] = len(G['_promienie']['konce'])
     return rap
