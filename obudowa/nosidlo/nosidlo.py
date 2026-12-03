@@ -70,7 +70,7 @@ _g = pas_geom(0.0, 0.0)
 OPT_NAD_PAS = _g[4][0] + 47.0 * _g[3][0]   # srodek optyczny nad dolem pasa
 PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne plyty)
 # maszt: plaskownik Al wyciety na CNC (bez profilu i nitonakretek) - otwory gwintowane M5 w plaskowniku
-MASZT_W, MASZT_GR = 50.0, 8.0  # 50 x 8: ugiecie ok. 0,5 mm, drgania ok. 20 Hz (obliczenie w README)
+MASZT_W, MASZT_GR = 50.0, 6.0  # 50 x 6: ugiecie ok. 1,3 mm, drgania ok. 14 Hz (8 mm: 0,5 mm / 21 Hz) - IMU jest w Livoxie, male drgania nie szkodza mapie
 RURA = MASZT_GR                # grubosc masztu (pas Livoxa lezy na tylnej stronie masztu)
 RURA_Y0 = 203.0                # dol masztu, nad puszka (gora puszki 200)
 RURA_Y1 = PAS_Y0 - 50.0 + PAS_PROSTY - 10.0   # gora masztu: 10 mm pod gieciem przy najnizszym polozeniu pasa

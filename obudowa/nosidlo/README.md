@@ -4,7 +4,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 | Plik | Co to jest |
 |---|---|
-| `CNC_plyta_Al3.dxf`, `CNC_pas_livox_Al3.dxf`, `CNC_maszt_Al8.dxf` (+ `_z_grawerem`), `maszt_rysunek.png` | **do zamówienia cięcia** (np. sklep.nesta.pl): jedna część w pliku, same kontury (LINE/ARC/CIRCLE), bez tekstów i linii gięcia |
+| `CNC_plyta_Al3.dxf`, `CNC_pas_livox_Al3.dxf`, `CNC_maszt_Al6.dxf` (+ `_z_grawerem`), `maszt_rysunek.png` | **do zamówienia cięcia** (np. sklep.nesta.pl): jedna część w pliku, same kontury (LINE/ARC/CIRCLE), bez tekstów i linii gięcia |
 | `plyta_plecy.dxf` | płyta 250 × 300, Al 3 mm – do CNC. Warstwy: KONTUR, SZCZELINY (pasy szelek), OTWORY (montażowe), AZUR (odciążenie), OPIS |
 | `pas_livox.dxf` | rozwinięcie pasa 80 × 4 pod Livoxa, warstwa GIECIE = oś gięcia |
 | `nosidlo_plyty.dxf` | obie blachy na jednym arkuszu |
@@ -13,7 +13,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
 - Płyta **250 × 315** (było 300 – wydłużona, żeby szczeliny 50 mm miały osie co 255 mm jak pasy szelek). Szczeliny pasów **6 × 50 mm** (pas szelek 40 mm), 19,5 mm od boków, y 5…55 i 260…310 (osie co 255 mm).
-- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 10 w gwint masztu.
+- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 8 w gwint masztu.
 - Uchwyt baterii Parkside: 2 fasolki M5 (szer. 5,5) na y = 55, rozstaw osi od 23 do 35 mm (model STL ma 35, Piotr zmierzył na swoim uchwycie 23–24) – pasuje w obu przypadkach.
 - Puszka: 4 × Ø4,5 na (50; 102), (200; 102), (50; 206), (200; 206).
 - Wszystkie otwory montażowe fazować od strony pleców pod łby stożkowe (M5 i M4), żeby tył był gładki. Nakrętki M5 uchwytu baterii wchodzą w jego pogłębienia Ø10.
@@ -21,9 +21,9 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 ## Maszt, pas Livoxa i kabel (stan 3.12.2026, 23:05) – wszystko z CNC, tylko do skręcenia
 - Pomiar Piotra: górna krawędź płyty nosidła 150 cm od ziemi, wzrost 178 cm. Środek optyczny Livoxa ok. 186 cm (8 cm nad głową), góra czujnika ok. 189 cm.
-- **Maszt: płaskownik Al 50 × 8 × 340 mm z CNC** (`CNC_maszt_Al8.dxf`; wersja z napisem GOLlidar na warstwie GRAWER: `CNC_maszt_Al8_z_grawerem.dxf`). Masa ok. 367 g.
-  - Sztywność (wspornik ok. 38 cm, czujnik + pas ok. 0,45 kg, kierunek przód–tył): ugięcie ok. 0,5 mm, drgania własne ok. 20 Hz. Dla porównania pas 30 × 3: ok. 9 mm i 5 Hz (kiwałby się w rytm kroków).
-  - Otwory Ø4,2 pod gwint M5 (gwintownik M5, 8 mm gwintu w aluminium): 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 10 stożkowe od pleców przez płytę; 2 pod pas Livoxa (233 i 273 mm od dołu) – śruby M5 × 10 przez pas.
+- **Maszt: płaskownik Al 50 × 6 × 340 mm z CNC** (`CNC_maszt_Al6.dxf`; wersja z napisem GOLlidar na warstwie GRAWER: `CNC_maszt_Al6_z_grawerem.dxf`). Masa ok. 275 g. Wybór Piotra (23:05) – 8 mm uznał za za grube.
+  - Sztywność (wspornik ok. 38 cm, czujnik + pas ok. 0,45 kg, kierunek przód–tył): ugięcie ok. 1,3 mm, drgania własne ok. 14 Hz (8 mm: 0,5 mm / 21 Hz). IMU jest w Livoxie, więc małe drgania nie psują mapy; szkodziłoby dopiero kołysanie rzędu centymetrów. Dla porównania pas 30 × 3: ok. 9 mm i 5 Hz (kiwałby się w rytm kroków).
+  - Otwory Ø4,2 pod gwint M5 (gwintownik M5, 6 mm gwintu w aluminium): 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 8 stożkowe od pleców przez płytę (płyta 3 + maszt 6, śruba nie może wyjść z tyłu masztu pod pas); 2 pod pas Livoxa (233 i 273 mm od dołu) – śruby M5 × 8 przez pas.
   - 4 × Ø4 na opaski kabla (dolna część, obok osi).
   - Grawer: napis „GOLlidar” 11 mm, wzdłuż masztu, lewa dolna część (widoczna od tyłu, poniżej pasa). Strona z grawerem = strona tylna (od pasa).
   - Góra masztu 10 mm pod gięciem pasa przy jego najniższym położeniu.
