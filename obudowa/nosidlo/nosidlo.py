@@ -75,7 +75,9 @@ RURA = MASZT_GR                # grubosc masztu (pas Livoxa lezy na tylnej stron
 RURA_Y0 = 203.0                # dol masztu, nad puszka (gora puszki 200)
 RURA_Y1 = PAS_Y0 - 50.0 + PAS_PROSTY - 10.0   # gora masztu: 10 mm pod gieciem przy najnizszym polozeniu pasa
 RURA_NIT_PAS = (PAS_Y0 + PAS_M[PAS_K], PAS_Y0 + PAS_M[PAS_K + 4])   # 2 otwory gwintowane M5 pod pas (rozstaw 40)
-ZIP = [(W / 2 + 13.0, y) for y in (262.0, 300.0, 338.0, 376.0)]   # pojedyncze O5,5 na trytytki: opaska przez otwor i dookola prawej krawedzi masztu, kabel miedzy otworem a krawedzia (obok napisu, ponizej pasa)
+ZIP = [(W / 2 + dx, y) for y in (232.0, 268.0, 300.0) for dx in (4.0, 17.0)]   # pary O5,5 na trytytki (kabel Livoxa miedzy otworami), dolna czesc masztu ponizej napisu
+# pary O4,5 na trytytki w plycie: kabel z baterii od prawej scianki puszki w dol wzdluz prawej krawedzi plyty i w lewo do uchwytu baterii
+ZIP_PLYTA = [(214.0, 80.0), (228.0, 80.0), (196.0, 25.0), (196.0, 39.0), (212.0, 25.0), (212.0, 39.0)]
 PAS_WASKI, PAS_POSZ0, PAS_POSZ_L = 30.0, 150.0, 55.0
 RURA_OTW = (214.0, 250.0, 286.0)      # 3 x M5 x 10 stozkowe od plecow przez plyte w gwint masztu
 
@@ -126,6 +128,7 @@ def azur(ob):
     zakaz.append(sbox(W / 2 - MASZT_W / 2 - 4, RURA_Y0 - 4, W / 2 + MASZT_W / 2 + 4, H))   # pod masztem pelna blacha
     zakaz.append(sbox(UCHW_X[0] - 12, UCHW_Y - 14, UCHW_X[1] + 12, UCHW_Y + 14))  # pod srubami uchwytu
     zakaz += [f.buffer(8) for f in fasolki_uchwytu()]
+    zakaz += [Point(x, y).buffer(2.25 + 8) for x, y in ZIP_PLYTA]
     wolne = ob.buffer(-9).difference(unary_union(zakaz))
     kola = []
     for d, skok in ((26.0, 33.0), (14.0, 19.0)):
@@ -284,6 +287,7 @@ def zapisz_cnc(ob, kola):
     for x, y in SZCZ: kontur(msp, luki(szczelina(x, y).exterior.coords))
     for x, y, d, _ in OTW: msp.add_circle((x, y), d / 2)
     for f in fasolki_uchwytu(): kontur(msp, luki(f.exterior.coords))
+    for x, y in ZIP_PLYTA: msp.add_circle((x, y), 2.25)
     for x, y, r in kola: msp.add_circle((x, y), r)
     doc.saveas(os.path.join(TU, 'CNC_plyta_Al3.dxf'))
     doc, msp = nowy()
@@ -328,7 +332,7 @@ def rys_maszt(o, g):
     for y in RURA_OTW: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (do płyty)', fontsize=6.5, va='center')
     for y in RURA_NIT_PAS: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (pas Livoxa)', fontsize=6.5, va='center')
     for x, y in ZIP: ax.add_patch(Circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='steelblue'))
-    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0 + 8, f'{len(ZIP)} × Ø5,5 – trytytki\n(przez otwór i wokół\nprawej krawędzi)', fontsize=6.5, va='center', color='steelblue')
+    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0, f'{len(ZIP) // 2} pary Ø5,5 – trytytki\n(kabel między otworami)', fontsize=6.5, va='center', color='steelblue')
     ax.annotate('', (0, -8), (MASZT_W, -8), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(MASZT_W / 2, -13, f'{MASZT_W:g}', ha='center', fontsize=7)
     ax.annotate('', (-8, 0), (-8, L), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(-14, L / 2, f'{L:.0f}', rotation=90, va='center', fontsize=7)
     ax.text(0, L + 12, f'MASZT  Al {MASZT_GR:g} mm (płaskownik z CNC)\notwory Ø5,5 przelotowe (M5 + nakrętka), grawer od tyłu', fontsize=8, weight='bold')
@@ -414,7 +418,7 @@ def puszka():
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
     # wejscie kabla Livoxa z profilu: wyciecie w gornej sciance pod prawa polowa profilu, otwarte od pokrywy (kabel sie wklada)
-    b -= kost(127.0, BY1 - SC - 1, zd + 6, 138.0, BY1 + 1, zg + 1)
+    b -= kost(127.0, BY1 - SC - 1, zd + 6, 142.0, BY1 + 1, zg + 1)
     for y0, y1 in ((169.0, 176.0),):
         b -= kost(BX1 - SC - 1, y0, zd + 12, BX1 + 1, y1, zg + 1)
         b -= walec_os('x', (y0 + y1) / 2, zd + 12, 0, BX1 - SC - 1, BX1 + 1, (y1 - y0) / 2)
@@ -561,6 +565,8 @@ def rysunek(ob, kola, plik):
     for x, y in SZCZ:
         ax.add_patch(MPoly(np.asarray(szczelina(x, y).exterior.coords), closed=True, fc='w', ec='crimson', lw=1.1))
     for x, y, r in kola: ax.add_patch(Circle((x, y), r, fc='w', ec='steelblue', lw=0.7))
+    for x, y in ZIP_PLYTA: ax.add_patch(Circle((x, y), 2.25, fc='w', ec='steelblue', lw=1))
+    ax.text(236, 60, 'trytytki\n(kabel baterii)', fontsize=6, color='steelblue', ha='center')
     for f in fasolki_uchwytu():
         ax.add_patch(MPoly(np.asarray(f.exterior.coords), closed=True, fc='w', ec='darkgreen', lw=1.1))
     for x, y, d, t in OTW:
@@ -663,6 +669,7 @@ def main():
     for x, y in SZCZ: pelna = pelna.difference(szczelina(x, y))
     for x, y, d, _ in OTW: pelna = pelna.difference(Point(x, y).buffer(d / 2, quad_segs=12))
     for f in fasolki_uchwytu(): pelna = pelna.difference(f)
+    for x, y in ZIP_PLYTA: pelna = pelna.difference(Point(x, y).buffer(2.25, quad_segs=12))
     lekka = pelna
     for x, y, r in kola: lekka = lekka.difference(Point(x, y).buffer(r, quad_segs=12))
     g = 2.70e-3
@@ -682,7 +689,7 @@ def main():
     pas, sr, t, nrm = pas_bryla()
     liv = livox_bryla(sr, t, nrm)
     rura = kost(W / 2 - MASZT_W / 2, RURA_Y0, GR, W / 2 + MASZT_W / 2, RURA_Y1, GR + MASZT_GR)
-    for x, y in ZIP: rura -= walec(x, y, GR - 1, GR + MASZT_GR + 1, 2)
+    for x, y in ZIP: rura -= walec(x, y, GR - 1, GR + MASZT_GR + 1, 2.75)
     # kabel Livoxa: zlacze w strone giecia, kabel w dol po tylnej stronie masztu obok pasa, na opaskach, do wyciecia w puszce
     ty_, tz_ = t; ny_, nz_ = nrm
     tv, nv = np.array([0, ty_, tz_]), np.array([0, ny_, nz_])
@@ -691,18 +698,22 @@ def main():
     c1 = c0 + kz * 45 * tv
     zk = GR + MASZT_GR + 3.6
     xg = W / 2 + 15 + 4                        # obok pasa (pas 30 mm w osi)
-    xd = W / 2 + 7                             # dolna czesc: nad wycieciem puszki
+    xd = W / 2 + 10.5                          # dolna czesc: miedzy parami otworow na trytytki, nad wycieciem puszki
     bz = lambda p0, k1, k2, p3, n=40: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3
                                        for u in np.linspace(0, 1, n)]
     D = np.array([xg, 470.0, zk + 45]); dd = np.array([0, -1.0, -0.6]); dd /= np.linalg.norm(dd)
-    E2 = np.array([xg, 340.0, zk]); F = np.array([xg, 256.0, zk]); G = np.array([xd, 196.0, zk])   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
+    E2 = np.array([xg, 340.0, zk]); F = np.array([xd, 290.0, zk]); G = np.array([xd, 196.0, zk])   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
     P = [c0] + bz(c1, c1 + 60 * kz * tv, D - 30 * dd, D)[:-1] + bz(D, D + 30 * dd, E2 + [0, 90, 0], E2)[:-1] \
-        + bz(E2, E2 - [0, 40, 0], F + [0, 40, 0], F)[:-1] + bz(F, F - [0, 30, 0], G + [0, 30, 0], G, 20)
+        + bz(E2, E2 - [0, 20, 0], F + [0, 20, 0], F, 30)[:-1] + bz(F, F - [0, 30, 0], G + [0, 30, 0], G, 20)
     wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))
     kabel = wt
     for a_, b_ in zip(P[1:-1], P[2:]):
         kabel += m3.Manifold.hull(m3.Manifold.sphere(3.5, 16).translate(list(a_)) + m3.Manifold.sphere(3.5, 16).translate(list(b_)))
     zat = kost(0, 0, 0, 0.01, 0.01, 0.01)
+    kb = [np.array(p, float) for p in ((BX1 - 2, 172.5, Z0 + 18), (BX1 + 5, 172.5, Z0 + 14), (221.0, 150.0, GR + 3), (221.0, 80.0, GR + 3),
+                                        (221.0, 45.0, GR + 3), (205.0, 32.0, GR + 3), (178.0, 32.0, GR + 3))]
+    for a_, b_ in zip(kb[:-1], kb[1:]):
+        zat += m3.Manifold.hull(m3.Manifold.sphere(2.5, 12).translate(list(a_)) + m3.Manifold.sphere(2.5, 12).translate(list(b_)))
     for q in P[1:]:
         v = q - np.array(sr); h = v @ nv; r = np.linalg.norm(v - h * nv)
         if r > 33 and h + 3.5 > 47 - r * math.tan(math.radians(7)):
