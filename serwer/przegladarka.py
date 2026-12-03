@@ -1416,7 +1416,7 @@ class H(BaseHTTPRequestHandler):
             # reczne poprawianie pomieszczen: wskazanie, sciana/domkniecie, podzial, laczenie, usuwanie, nazwa
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             op = q.get('op', '')
-            if op not in ('start', 'dodaj', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset'):
+            if op not in ('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset'):
                 return self._json({'blad': 'zla operacja'}, 400)
             if not os.path.isfile(os.path.join(wy, 'plan.json')):
                 return self._json({'blad': 'brak plan.json - przelicz rzut z chmury'}, 409)
@@ -1432,6 +1432,11 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'blad': 'zle parametry'}, 400)
             if q.get('nazwa'):
                 arg += ['--nazwa', q['nazwa'][:60]]
+            if op == 'obrys':                           # narozniki klikniete na planie: x,y;x,y;...
+                lz = r'-?\d+(\.\d+)?'
+                if not re.fullmatch(f'{lz},{lz}(;{lz},{lz}){{2,80}}', q.get('pts', '')):
+                    return self._json({'blad': 'obrys: co najmniej 3 narozniki'}, 400)
+                arg += ['--pts', q['pts']]
             with BLOK:
                 if (q['n'], w) in W_L2N:
                     return self._json({'blad': 'chwila - trwa: ' + W_L2N[(q['n'], w)]}, 409)

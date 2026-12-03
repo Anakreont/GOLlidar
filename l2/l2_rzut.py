@@ -1151,6 +1151,13 @@ def main():
             if nr in POZ:
                 prk = PRM.przeksztalc(prk, poziom=POZ[nr])
         r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk, prk)
+        if not a.bez_otworow:                                           # okna tylko w scianach zewnetrznych, drzwi z trasy
+            try:
+                import l2_otwory as OTW
+                tk_ = TR[np.abs(TR[:, 3] - zt) < 0.8][:, 1:3] if (TR is not None and zt is not None) else None
+                r['otwory'] = OTW.popraw(r['otwory'], r['sciany'], r['Wp'], tk_)
+            except Exception as e:
+                print('porzadki w otworach pominiete:', e)
         if nr == 0:
             kat0 = KAT_OST[0]
         r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt, nazwa=str((RK.get(str(nr)) or {}).get('nazwa') or ''))

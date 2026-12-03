@@ -228,14 +228,137 @@ def opis_pom(mask, Mk, D, PLk, kat):
     return wynik
 
 
+def w_wielokacie(o, x, y):
+    """Punkty (x, y) wewnatrz wielokata o (N x 2) - parzystosc przeciec."""
+    o = np.asarray(o, float); x = np.asarray(x, float); y = np.asarray(y, float)
+    w = np.zeros(x.shape, bool)
+    for a, b in zip(o, np.roll(o, 1, axis=0)):
+        if a[1] == b[1]:
+            continue
+        m = ((a[1] > y) != (b[1] > y)) & (x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0])
+        w ^= m
+    return w
+
+
+def lico_boku(D, kat, os_, w, a, b, do_srodka, zasieg=0.15, krok=0.01):
+    """Bok obrysu (uklad scian: os 'h' -> y = w, x od a do b; 'v' -> x = w, y od a do b) dosuniety do lica sciany:
+    szukamy w pasie +-zasieg polozenia, od ktorego (idac od wnetrza pomieszczenia) raster scian jest wypelniony
+    w co najmniej polowie najlepszego pokrycia. Zwraca poprawke [m] albo None, gdy przy boku nie ma wyraznej sciany."""
+    prz = D['prz']; o = np.asarray(D['o'], float)
+    lo, hi = min(a, b) + 0.10, max(a, b) - 0.10
+    if hi - lo < 0.2:
+        return None
+    u = np.arange(lo, hi, KOM); T = np.arange(-zasieg, zasieg + 1e-9, krok)
+    c, s_ = np.cos(kat), np.sin(kat)
+    pok = []
+    for t in T:
+        X, Y = (u, np.full_like(u, w + t)) if os_ == 'h' else (np.full_like(u, w + t), u)
+        wx, wy = X * c - Y * s_, X * s_ + Y * c                    # z ukladu scian do ukladu planu
+        i = np.floor((wx - o[0]) / KOM).astype(int); j = np.floor((wy - o[1]) / KOM).astype(int)
+        ok = (i >= 0) & (j >= 0) & (i < prz.shape[0]) & (j < prz.shape[1])
+        pok.append(float(prz[i[ok], j[ok]].mean()) if ok.any() else 0.0)
+    pok = np.array(pok)
+    if pok.max() < 0.3:
+        return None
+    kol = np.argsort(-T * do_srodka)                                 # od wnetrza na zewnatrz
+    for k in kol:
+        if pok[k] >= 0.5 * pok.max():
+            return float(T[k])
+    return None
+
+
+def prostuj_obrys(pts, kat, prog_st=25.0, min_uskok=0.05, D=None, info=None):
+    """Recznie przeklikany obrys -> katy proste w ukladzie scian (kat [rad]). Bok odchylony od osi o mniej niz prog_st
+    staje sie pozioma / pionowa linia przez srodek swoich koncow; boki naprawde ukosne zostaja. Dwa kolejne boki tej
+    samej osi rozniace sie o mniej niz min_uskok lacza sie w jeden, wieksza roznica daje uskok (dodatkowy naroznik)."""
+    P = np.asarray(pts, float)
+    if len(P) < 3:
+        return P
+    c, s_ = np.cos(-kat), np.sin(-kat); R = np.array([[c, -s_], [s_, c]]); Q = P @ R.T
+    n = len(Q); os_, wsp = [], []
+    for i in range(n):
+        a, b = Q[i], Q[(i + 1) % n]; d = b - a; k = np.degrees(np.arctan2(abs(d[1]), abs(d[0])))
+        if k <= prog_st:
+            os_.append('h'); wsp.append((a[1] + b[1]) / 2)
+        elif k >= 90 - prog_st:
+            os_.append('v'); wsp.append((a[0] + b[0]) / 2)
+        else:
+            os_.append('u'); wsp.append(None)
+    if D is not None:                                    # boki proste dosuwane do lica sciany w rastrze scian
+        sr = Q.mean(0); ile = 0
+        for i in range(n):
+            if os_[i] == 'u':
+                continue
+            a_, b_ = (Q[i][0], Q[(i + 1) % n][0]) if os_[i] == 'h' else (Q[i][1], Q[(i + 1) % n][1])
+            do_sr = np.sign((sr[1] if os_[i] == 'h' else sr[0]) - wsp[i]) or 1.0
+            t = lico_boku(D, kat, os_[i], wsp[i], a_, b_, do_sr)
+            if t is not None:
+                wsp[i] += t; ile += 1
+        if info is not None:
+            info['dosuniete'] = ile; info['boki'] = n
+    for i in range(n):                                   # boki tej samej osi jeden za drugim, prawie na jednej linii -> wspolna linia
+        j = (i + 1) % n
+        if os_[i] == os_[j] != 'u' and abs(wsp[i] - wsp[j]) < min_uskok:
+            wsp[i] = wsp[j] = (wsp[i] + wsp[j]) / 2
+    out = []
+    for i in range(n):                                   # naroznik i lezy miedzy bokiem i-1 a bokiem i
+        p, q = (i - 1) % n, i; v = Q[i].copy()
+        if os_[p] == 'h' and os_[q] == 'v' or os_[p] == 'v' and os_[q] == 'h':
+            out.append([wsp[q], wsp[p]] if os_[q] == 'v' else [wsp[p], wsp[q]])
+        elif os_[p] == os_[q] and os_[p] in 'hv':
+            if abs(wsp[p] - wsp[q]) < 1e-9:
+                continue                                 # ten sam bok dalej - naroznik zbedny
+            out += ([[v[0], wsp[p]], [v[0], wsp[q]]] if os_[p] == 'h' else [[wsp[p], v[1]], [wsp[q], v[1]]])
+        else:                                            # przy boku ukosnym: naroznik na linii boku prostego
+            for b_ in (p, q):
+                if os_[b_] == 'h':
+                    v[1] = wsp[b_]
+                elif os_[b_] == 'v':
+                    v[0] = wsp[b_]
+            out.append(v.tolist())
+    O = np.asarray(out, float)
+    if len(O) < 3:
+        return P
+    return O @ R                                          # obrot z powrotem (R^-1 = R.T, a mnozymy wierszami)
+
+
+def pom_z_obrysu(p, D, PLk, kat):
+    """Pomieszczenie obrysowane recznie (p['obrys']): powierzchnia z wielokata, wysokosc i kubatura z mapy sufitu."""
+    xy = np.asarray(p['obrys'], float); x, y = xy[:, 0], xy[:, 1]
+    pow_ = float(abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 2)
+    R = np.array([[np.cos(-kat), -np.sin(-kat)], [np.sin(-kat), np.cos(-kat)]]); q = xy @ R.T
+    dl, sz = sorted(np.ptp(q, 0))[::-1]
+    r = {'id': p['id'], 'ids': [p['id']], 'nazwa': p.get('nazwa', ''), 'seed': p['seed'], 'reczny': True,
+         'obrys': np.round(xy, 3).tolist(), 'srodek': [round(float(p['seed'][0]), 3), round(float(p['seed'][1]), 3)],
+         'pow_m2': round(pow_, 2), 'dl_m': round(float(dl), 2), 'szer_m': round(float(sz), 2), 'ocena': 'ok'}
+    H = D['H']; oh = np.asarray(D['oh'], float)
+    i0 = np.clip(np.floor((xy.min(0) - oh) / 0.10).astype(int), 0, np.array(H.shape) - 1)
+    i1 = np.clip(np.ceil((xy.max(0) - oh) / 0.10).astype(int) + 1, 1, np.array(H.shape))
+    if (i1 > i0).all():
+        ii, jj = np.meshgrid(np.arange(i0[0], i1[0]), np.arange(i0[1], i1[1]), indexing='ij')
+        cx = (ii + 0.5) * 0.10 + oh[0]; cy = (jj + 0.5) * 0.10 + oh[1]
+        m = w_wielokacie(xy, cx, cy)
+        h = H[ii[m], jj[m]]; h = h[np.isfinite(h) & (h > 0.3)]
+        if len(h):
+            r['wys_m'] = round(float(np.median(h)), 2)
+            r['kub_m3'] = round(float(np.mean(h)) * pow_, 1)
+            if np.mean(h < PLk['wys'] - 0.3) > 0.08:        # pod skosem - PN-ISO 9836
+                r['pow_pn_iso_9836'] = round(pow_ * float(np.mean(h >= 2.2) + 0.5 * np.mean((h >= 1.4) & (h < 2.2))), 2)
+                r['pow_ponizej_1_40'] = round(pow_ * float(np.mean(h < 1.4)), 2)
+                r['wys_max_m'] = round(float(np.percentile(h, 98)), 2)
+    return r
+
+
 def policz_kond(PLk, D, E):
     """E = edycja kondygnacji {'sciany': [[x0,y0,x1,y1]], 'pom': [{'id','seed','nazwa','grupa'}]} -> lista pomieszczen."""
     Mk = maski(D, E['sciany'], E.get('_r', R_DRZWI))
     kat = kierunek(PLk)
-    grupy = {}
+    grupy = {}; wyn = []; zajete = {}
     for p in E['pom']:
-        grupy.setdefault(p.get('grupa') or p['id'], []).append(p)
-    wyn = []; zajete = {}
+        if p.get('obrys'):                                  # obrysowane recznie - bez wyznaczania z chmury
+            wyn.append(pom_z_obrysu(p, D, PLk, kat))
+        else:
+            grupy.setdefault(p.get('grupa') or p['id'], []).append(p)
     for g, ps in grupy.items():
         ety = sorted({e for e in (do_kom(Mk, *p['seed']) for p in ps) if e})
         if not ety:
@@ -343,7 +466,8 @@ def przelicz(wy, PL, ED, tylko=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset'))
+    ap.add_argument('--pts', help='obrys: x,y;x,y;... (narozniki klikniete na planie)'); ap.add_argument('--luzno', action='store_true', help='obrys bez prostowania do katow prostych')
     ap.add_argument('--k', type=int); ap.add_argument('--x', type=float); ap.add_argument('--y', type=float)
     ap.add_argument('--x2', type=float); ap.add_argument('--y2', type=float)
     ap.add_argument('--id', type=int); ap.add_argument('--id2', type=int); ap.add_argument('--nazwa', default=''); ap.add_argument('--r', type=float)
@@ -373,6 +497,37 @@ def main():
     E = ED['k'].setdefault(str(a.k), {'sciany': [], 'pom': []}) if a.k is not None else None
     if a.op == 'dodaj':
         E['pom'].append({'id': nowe_id(E), 'seed': [round(a.x, 3), round(a.y, 3)], 'nazwa': a.nazwa})
+    elif a.op == 'obrys':
+        # pomieszczenie obrysowane recznie (narozniki po licu scian), wyprostowane do kierunku scian kondygnacji
+        try:
+            pts = np.array([[float(v) for v in q.split(',')] for q in (a.pts or '').split(';')], float)
+        except ValueError:
+            raise SystemExit('zle punkty obrysu')
+        if len(pts) < 3 or pts.shape[1] != 2:
+            raise SystemExit('obrys: co najmniej 3 narozniki')
+        PLk = next(k for k in PL['kondygnacje'] if k['nr'] == a.k)
+        inf_ = {}
+        if not a.luzno:
+            try:
+                Dk = dane(wy, PL)[a.k]
+            except Exception:
+                Dk = None
+            pts = prostuj_obrys(pts, kierunek(PLk), D=Dk, info=inf_)
+        pole = abs(np.dot(pts[:, 0], np.roll(pts[:, 1], 1)) - np.dot(pts[:, 1], np.roll(pts[:, 0], 1))) / 2
+        if pole < MIN_POW:
+            raise SystemExit('obrys za maly (ponizej 0,5 m2)')
+        # punkt opisu: srodek ciezkosci, a gdy wypada poza obrysem (ksztalt L) - srodek najdluzszego boku wsuniety do srodka
+        c = pts.mean(0)
+        if not w_wielokacie(pts, np.array([c[0]]), np.array([c[1]]))[0]:
+            for t in np.linspace(0.1, 0.9, 9):
+                q = pts[0] * (1 - t) + pts[len(pts) // 2] * t
+                if w_wielokacie(pts, np.array([q[0]]), np.array([q[1]]))[0]:
+                    c = q; break
+        # automatyczne / wskazane pomieszczenia, ktorych punkt lezy w nowym obrysie, ustepuja mu
+        w_srodku = lambda p: w_wielokacie(pts, np.array([p['seed'][0]]), np.array([p['seed'][1]]))[0]
+        E['pom'] = [p for p in E['pom'] if not w_srodku(p)]
+        E['pom'].append({'id': nowe_id(E), 'seed': [round(float(c[0]), 3), round(float(c[1]), 3)], 'nazwa': a.nazwa,
+                         'obrys': np.round(pts, 3).tolist()})
     elif a.op in ('sciana', 'podziel'):
         if np.hypot(a.x2 - a.x, a.y2 - a.y) < 0.1:
             raise SystemExit('za krotka kreska')
@@ -421,7 +576,7 @@ def main():
     zapisz_json(wy, 'pomieszczenia_edycja.json', ED)
     POP = przelicz(wy, PL, ED, tylko)
     k_ = next((k for k in POP['kondygnacje'] if k['nr'] == a.k), None) if a.k is not None else None
-    print(json.dumps({'ok': True, 'pomieszczen': sum(len(k['pomieszczenia']) for k in POP['kondygnacje']),
+    print(json.dumps({'ok': True, 'obrys': (inf_ if a.op == 'obrys' else None), 'pomieszczen': sum(len(k['pomieszczenia']) for k in POP['kondygnacje']),
                       'kond': k_['pomieszczenia'] if k_ else None}, ensure_ascii=False)[-3000:])
 
 
