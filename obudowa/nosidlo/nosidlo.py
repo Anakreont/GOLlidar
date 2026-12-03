@@ -292,9 +292,10 @@ def zapisz_cnc(ob, kola):
     L = RURA_Y1 - RURA_Y0
     o = sbox(0, 0, MASZT_W, L).buffer(-6, join_style=2).buffer(6, quad_segs=24)
     kontur(msp, luki(o.exterior.coords))
-    for y in RURA_OTW: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.1)          # O4,2 pod gwint M5
-    for y in RURA_NIT_PAS: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.1)
-    for x, y in ZIP: msp.add_circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.0)
+    # laser nie wytnie otworu mniejszego niz grubosc blachy -> wszystkie otwory O5,5 (przelotowe, sruba M5 + nakretka samokontrujaca)
+    for y in RURA_OTW: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.75)
+    for y in RURA_NIT_PAS: msp.add_circle((MASZT_W / 2, y - RURA_Y0), 2.75)
+    for x, y in ZIP: msp.add_circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.75)
     doc.saveas(os.path.join(TU, f'CNC_maszt_Al{MASZT_GR:g}.dxf'))
     # ta sama czesc + grawer na osobnej warstwie GRAWER (kontury liter, bez czcionki) - tylko jesli zaklad ma grawerowanie
     doc.layers.add('GRAWER', color=1)
@@ -319,14 +320,14 @@ def rys_maszt(o, g):
     for p in (g.geoms if hasattr(g, 'geoms') else [g]):
         ax.add_patch(MPoly(np.asarray(p.exterior.coords), closed=True, fc='#555', ec='none'))
         for r in p.interiors: ax.add_patch(MPoly(np.asarray(r.coords), closed=True, fc='#d9dde2', ec='none'))
-    for y in RURA_OTW: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.1, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'M5 · {y - RURA_Y0:.0f} (do płyty)', fontsize=6.5, va='center')
-    for y in RURA_NIT_PAS: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.1, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'M5 · {y - RURA_Y0:.0f} (pas Livoxa)', fontsize=6.5, va='center')
-    for x, y in ZIP: ax.add_patch(Circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.0, fc='w', ec='steelblue'))
-    ax.text(MASZT_W + 3, ZIP[0][1] - RURA_Y0, '2 × Ø4 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
-    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0, '2 × Ø4 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
+    for y in RURA_OTW: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (do płyty)', fontsize=6.5, va='center')
+    for y in RURA_NIT_PAS: ax.add_patch(Circle((MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='darkgreen')); ax.text(MASZT_W + 3, y - RURA_Y0, f'Ø5,5 · {y - RURA_Y0:.0f} (pas Livoxa)', fontsize=6.5, va='center')
+    for x, y in ZIP: ax.add_patch(Circle((x - W / 2 + MASZT_W / 2, y - RURA_Y0), 2.75, fc='w', ec='steelblue'))
+    ax.text(MASZT_W + 3, ZIP[0][1] - RURA_Y0, '2 × Ø5,5 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
+    ax.text(MASZT_W + 3, ZIP[2][1] - RURA_Y0, '2 × Ø5,5 – opaska kabla', fontsize=6.5, va='center', color='steelblue')
     ax.annotate('', (0, -8), (MASZT_W, -8), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(MASZT_W / 2, -13, f'{MASZT_W:g}', ha='center', fontsize=7)
     ax.annotate('', (-8, 0), (-8, L), arrowprops=dict(arrowstyle='<->', lw=.6)); ax.text(-14, L / 2, f'{L:.0f}', rotation=90, va='center', fontsize=7)
-    ax.text(0, L + 12, f'MASZT  Al {MASZT_GR:g} mm (płaskownik z CNC)\notwory Ø4,2 → gwint M5, grawer od tyłu', fontsize=8, weight='bold')
+    ax.text(0, L + 12, f'MASZT  Al {MASZT_GR:g} mm (płaskownik z CNC)\notwory Ø5,5 przelotowe (M5 + nakrętka), grawer od tyłu', fontsize=8, weight='bold')
     ax.set_xlim(-22, MASZT_W + 75); ax.set_ylim(-20, L + 30)
     fig.savefig(os.path.join(TU, 'maszt_rysunek.png'), bbox_inches='tight', facecolor='w'); plt.close(fig)
 
@@ -563,7 +564,7 @@ def rysunek(ob, kola, plik):
     # obrysy elementow (linie przerywane)
     st = dict(fill=False, ls='--', lw=0.9)
     ax.add_patch(Rectangle((W / 2 - MASZT_W / 2, RURA_Y0), MASZT_W, H + 8 - RURA_Y0, ec='darkorange', **st))
-    ax.text(W / 2 + MASZT_W / 2 + 3, 262, f'maszt: płaskownik\n{MASZT_W:g}×{MASZT_GR:g}, L = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5×8 stożk.\nw gwint masztu', ha='left', va='center', fontsize=6.5, color='darkorange')
+    ax.text(W / 2 + MASZT_W / 2 + 3, 262, f'maszt: płaskownik\n{MASZT_W:g}×{MASZT_GR:g}, L = {RURA_Y1 - RURA_Y0:.0f}\n3 × M5×12 stożk.\n+ nakrętki', ha='left', va='center', fontsize=6.5, color='darkorange')
     ax.add_patch(Rectangle((BX0, BY0), BX1 - BX0, BY1 - BY0, ec='purple', **st))
     ax.text(W / 2, (BY0 + BY1) / 2 - 8, 'puszka 180 × 92 × 33 (druk)\nmalina · przetwornica · kamera · GPS · czujnik temp.', ha='center', va='center', fontsize=7, color='purple')
     hx0 = sum(UCHW_X) / 2 - 2.5 - 28.5

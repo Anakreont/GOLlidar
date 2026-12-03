@@ -13,7 +13,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
 - Płyta **250 × 315** (było 300 – wydłużona, żeby szczeliny 50 mm miały osie co 255 mm jak pasy szelek). Szczeliny pasów **6 × 50 mm** (pas szelek 40 mm), 19,5 mm od boków, y 5…55 i 260…310 (osie co 255 mm).
-- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 8 w gwint masztu.
+- Maszt: 3 × Ø5,5 w osi płyty (x = 125) na y = 214, 250, 286 – śruby stożkowe M5 × 12 + nakrętki samokontrujące.
 - Uchwyt baterii Parkside: 2 fasolki M5 (szer. 5,5) na y = 55, rozstaw osi od 23 do 35 mm (model STL ma 35, Piotr zmierzył na swoim uchwycie 23–24) – pasuje w obu przypadkach.
 - Puszka: 4 × Ø4,5 na (50; 102), (200; 102), (50; 206), (200; 206).
 - Wszystkie otwory montażowe fazować od strony pleców pod łby stożkowe (M5 i M4), żeby tył był gładki. Nakrętki M5 uchwytu baterii wchodzą w jego pogłębienia Ø10.
@@ -23,8 +23,8 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 - Pomiar Piotra: górna krawędź płyty nosidła 150 cm od ziemi, wzrost 178 cm. Środek optyczny Livoxa ok. 186 cm (8 cm nad głową), góra czujnika ok. 189 cm.
 - **Maszt: płaskownik Al 50 × 5 × 340 mm z CNC** (`CNC_maszt_Al5.dxf`; wersja z napisem GOLlidar na warstwie GRAWER: `CNC_maszt_Al5_z_grawerem.dxf`). Masa ok. 230 g. Wybór Piotra (23:12). Materiał najlepiej 6082 (twardszy – gwint M5 w 5 mm trzyma lepiej niż w miękkim 5754).
   - Sztywność (wspornik ok. 38 cm, czujnik + pas ok. 0,45 kg, kierunek przód–tył): ugięcie ok. 2 mm, drgania własne ok. 10 Hz (6 mm: 1,3 mm / 14 Hz; 8 mm: 0,5 mm / 21 Hz). IMU jest w Livoxie, więc małe drgania nie psują mapy; szkodziłoby dopiero kołysanie rzędu centymetrów. Dla porównania pas 30 × 3: ok. 9 mm i 5 Hz (kiwałby się w rytm kroków).
-  - Otwory Ø4,2 pod gwint M5 (gwintownik M5, 5 mm gwintu w aluminium – dokręcać z wyczuciem): 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 8 stożkowe od pleców przez płytę (płyta 3 + maszt 5 – śruba kończy się równo z tyłem masztu); 2 pod pas Livoxa (233 i 273 mm od dołu) – śruby M5 × 8 przez pas.
-  - 4 × Ø4 na opaski kabla (dolna część, obok osi).
+  - **Wszystkie otwory Ø5,5 przelotowe** (laser nie wytnie otworu mniejszego niż grubość blachy – Nesta zamieniała Ø4/Ø4,2 na samo oznaczenie). Bez gwintowania: 3 do płyty (11, 47, 83 mm od dołu, w osi) – śruby M5 × 12 stożkowe od pleców + nakrętki samokontrujące na tyle masztu; 2 pod pas Livoxa (233 i 273 mm od dołu) – M5 × 12 + nakrętki samokontrujące.
+  - 4 × Ø5,5 na opaski kabla (dolna część, obok osi).
   - Grawer: napis „GOLlidar” 11 mm, wzdłuż masztu, lewa dolna część (widoczna od tyłu, poniżej pasa). Strona z grawerem = strona tylna (od pasa).
   - Góra masztu 10 mm pod gięciem pasa przy jego najniższym położeniu.
 - **Pas Livoxa (CNC, Al 3 mm AW-5754), rozwinięcie 30/65 × 299,3 (półka 65 mm – równo z bokami Livoxa, koniec półki równo z czujnikiem, narożniki R5), gięcie o 55° DO PRZODU (półka nad maszt, wznosi się 35° do przodu, Livox pochylony 35° do tyłu), oś gięcia 219,4 mm od wąskiego końca, R wewn. ok. 8.** Wąska część 30 mm z 14 otworami Ø5,5 co 10 mm (8…138) – regulacja −50…+40 mm (pas przykręcony przez 2 otwory oddalone o 40 mm). Livox 4 × Ø3,4 na 242,8 i 290,8.
