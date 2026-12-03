@@ -750,9 +750,9 @@ async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!r.ok){P2.d=null;P2.klucz=null;p2Rys();clearTimeout(P2.t);
   pan.innerHTML='<h3>Plan L2</h3>'+(j.liczy?'<p>⏳ Liczę rzut z chmury… (odświeżę sam)</p>':j.przelicz?'<p class="mala">Ta mapa L2 jest z wcześniejszej wersji programu – nie ma danych do interaktywnego planu.</p><p><button class="btn gl" onclick="l2Rzut()">↻ Przelicz rzut z gotowej chmury (ok. 1 min)</button></p>':'<p class="mala">Najpierw policz mapę L2: menu ⚙ Przelicz → Policz mapę L2.</p>');
   if(j.liczy)P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000);return}
- const nowy=P2.klucz!=kl;P2.d=j;P2.klucz=kl;if(P2.k>=j.kondygnacje.length)P2.k=0;
+ const nowy=P2.klucz!=kl;if(nowy&&P2.obCel!=null)P2.obCel=null;P2.d=j;P2.klucz=kl;if(P2.k>=j.kondygnacje.length)P2.k=0;const obKoniec=p2ObPoWczytaniu(j,nowy);
  if(j.liczy){clearTimeout(P2.t);P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000)}
- p2Warstwy();p2Narzedzia();if(nowy)p2Dopasuj();p2Panel();p2Rys();naglowek()}
+ p2Warstwy();p2Narzedzia();if(nowy||obKoniec)p2Dopasuj();p2Panel();p2ObUstaw(P2.pob||0,1);p2Rys();naglowek()}
 function p2K(){return P2.d?P2.d.kondygnacje[P2.k]:null}
 P2.zw=matchMedia('(max-width:1200px)').matches;
 function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
@@ -814,17 +814,22 @@ function p2PomCSV(){const w=['typ;kondygnacja;dlugosc_m;powierzchnia_m2;obwod_m;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+w.join('\n').replace(/\./g,',')],{type:'text/csv'}));a.download=S.n+'_pomiary.csv';a.click()}
 function p2Dopasuj(){const k=p2K(),c=$('cp2'),r=c.getBoundingClientRect();if(!k||!r.width)return;
  // zakres wg scian (2.-98. percentyl punktow scian), nie wg calej chmury - pojedyncze dalekie odczyty nie zmniejszaja planu
- let mn=k.min,mx=k.max;const P=(k.sciany_pkt||[]);if(P.length>50){const q=(a,f)=>{const s_=a.slice().sort((x,y)=>x-y);return s_[Math.floor(f*(s_.length-1))]},X=P.map(p=>p[0]),Y=P.map(p=>p[1]);
+ let mn=k.min,mx=k.max;const ob_=P2.pob||0,P=(k.sciany_pkt||[]).map(p=>p2Obr(p[0],p[1],ob_));if(P.length>50){const q=(a,f)=>{const s_=a.slice().sort((x,y)=>x-y);return s_[Math.floor(f*(s_.length-1))]},X=P.map(p=>p[0]),Y=P.map(p=>p[1]);
   mn=[q(X,.02)-1,q(Y,.02)-1];mx=[q(X,.98)+1,q(Y,.98)+1]}
  const sx=mx[0]-mn[0]||1,sy=mx[1]-mn[1]||1;P2.w.s=Math.min(r.width/sx,(r.height-60)/sy)*0.92;P2.w.x=(mn[0]+mx[0])/2;P2.w.y=(mn[1]+mx[1])/2+20/P2.w.s}
-const p2E=(x,y)=>{const r=$('cp2').getBoundingClientRect();return[(x-P2.w.x)*P2.w.s+r.width/2,r.height/2-(y-P2.w.y)*P2.w.s]};
-const p2S=(px,py)=>{const r=$('cp2').getBoundingClientRect();return[(px-r.width/2)/P2.w.s+P2.w.x,(r.height/2-py)/P2.w.s+P2.w.y]};
+// podglad obrotu (3.12.2026, Piotr): P2.pob = stopnie ponad obrot planu z serwera; plan, pomieszczenia, przekroje i 3D obracaja sie
+// od razu po kliknieciu, na serwer idzie dopiero "Zapisz obrot". Obrot wokol (0,0) - tak jak liczy go rzut.
+const p2Obr=(x,y,st)=>{if(!st)return[x,y];const a=st*Math.PI/180,c=Math.cos(a),s_=Math.sin(a);return[x*c-y*s_,x*s_+y*c]};
+const p2E0=(x,y)=>{const r=$('cp2').getBoundingClientRect();return[(x-P2.w.x)*P2.w.s+r.width/2,r.height/2-(y-P2.w.y)*P2.w.s]};
+const p2S0=(px,py)=>{const r=$('cp2').getBoundingClientRect();return[(px-r.width/2)/P2.w.s+P2.w.x,(r.height/2-py)/P2.w.s+P2.w.y]};
+const p2E=(x,y)=>{[x,y]=p2Obr(x,y,P2.pob||0);return p2E0(x,y)};
+const p2S=(px,py)=>{const[x,y]=p2S0(px,py);return p2Obr(x,y,-(P2.pob||0))};
 function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))return;const r=c.getBoundingClientRect(),dp=devicePixelRatio||1;
  c.width=r.width*dp;c.height=r.height*dp;const g=c.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,r.width,r.height);
  const k=p2K();if(!k){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?'Plan L2: patrz panel obok':'Wybierz nagranie z listy',r.width/2,r.height/2);return}
  const E=p2E,V=P2.war,s=P2.w.s;
- if(V.siatka&&s>8){g.strokeStyle='#eef2f7';g.lineWidth=1;const[a0,b0]=p2S(0,r.height),[a1,b1]=p2S(r.width,0);g.beginPath();
-  for(let x=Math.floor(a0);x<=a1;x++){const p=E(x,0)[0];g.moveTo(p,0);g.lineTo(p,r.height)}for(let y=Math.floor(b0);y<=b1;y++){const p=E(0,y)[1];g.moveTo(0,p);g.lineTo(r.width,p)}g.stroke()}
+ if(V.siatka&&s>8){g.strokeStyle='#eef2f7';g.lineWidth=1;const[a0,b0]=p2S0(0,r.height),[a1,b1]=p2S0(r.width,0);g.beginPath();
+  for(let x=Math.floor(a0);x<=a1;x++){const p=p2E0(x,0)[0];g.moveTo(p,0);g.lineTo(p,r.height)}for(let y=Math.floor(b0);y<=b1;y++){const p=p2E0(0,y)[1];g.moveTo(0,p);g.lineTo(r.width,p)}g.stroke()}
  const linia=(pts,kol,sz,dash)=>{if(pts.length<2)return;g.strokeStyle=kol;g.lineWidth=sz;g.setLineDash(dash||[]);g.beginPath();pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.setLineDash([])};
  const kropki=(pts,kol,rr)=>{g.fillStyle=kol;for(const p of pts){const[x,y]=E(p[0],p[1]);g.fillRect(x-rr/2,y-rr/2,rr,rr)}};
  const PR=p2PomK();if(V.pom&&PR)p2RysPom(g,E,PR);
@@ -853,15 +858,36 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
  // podzialka
  const m=s>60?1:s>15?5:10,[x0,y0]=[16,28];g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+m*s,y0);g.stroke();g.fillStyle='#111827';g.font='11px system-ui';g.textAlign='left';g.fillText(m+' m',x0,y0-5)}
-function p2Ob(d){const e=$('p2ob');e.value=(((+e.value||0)+d+540)%360-180).toFixed(1)}
-function p2ObAuto(){const k=p2K();if(!k)return;let H=new Array(90).fill(0);(k.sciany||[]).forEach(pl=>{for(let i=1;i<pl.length;i++){const dx=pl[i][0]-pl[i-1][0],dy=pl[i][1]-pl[i-1][1],L=Math.hypot(dx,dy);
-  if(L<0.3)continue;let a=Math.atan2(dy,dx)*180/Math.PI;a=((a%90)+90)%90;H[Math.floor(a)%90]+=L}});
- let b=0;for(let i=0;i<90;i++)if(H[i]>H[b])b=i;let kat=b+0.5;const r=kat>45?90-kat:-kat;       // obrot sprowadzajacy sciany do osi
- const e=$('p2ob');e.value=((((+e.value||0)+r)+540)%360-180).toFixed(1);dymek('Proponowany obrót '+liczba(+e.value,1)+'° – kliknij „Zapisz obrót”')}
+function p2ObPlan(){const d=P2.d||{};return +(d.obrot!=null?d.obrot:((d.kond_reczne||{}).obrot||0))}      // obrot, z ktorym policzono wczytany plan
+function p2ObNorm(a){return ((a+540)%360)-180}
+function p2ObUstaw(pob,cicho){P2.pob=p2ObNorm(pob);if(Math.abs(P2.pob)<0.05)P2.pob=0;const e=$('p2ob');if(e)e.value=p2ObNorm(p2ObPlan()+P2.pob).toFixed(1);
+ if(L3.sc){L3.sc.rotation.z=P2.pob*Math.PI/180;L3.sc.updateMatrixWorld(true)}
+ const b=$('p2obinf');if(b)b.innerHTML=P2.obCel!=null?'⏳ zapisane – przeliczam rzut…':P2.pob?'<b style="color:#b45309">podgląd, niezapisane</b> <button class="btn" onclick="p2ObUstaw(0);dymek(\'Podgląd obrotu cofnięty\')">Cofnij</button>':'';
+ if(!cicho){p2Dopasuj();p2Rys()}}
+function p2Ob(d){p2ObUstaw((P2.pob||0)+d);dymek('Podgląd obrotu '+liczba(p2ObNorm(p2ObPlan()+P2.pob),1)+'° – „Zapisz obrót” utrwala')}
+function p2ObPole(){const v=parseFloat(($('p2ob').value||'0').replace(',','.'));if(isNaN(v))return;p2ObUstaw(v-p2ObPlan())}
+function p2ObAuto(){const k=p2K();if(!k)return;const H=new Array(90).fill(0),O=[];(k.sciany||[]).forEach(pl=>{for(let i=1;i<pl.length;i++){const dx=pl[i][0]-pl[i-1][0],dy=pl[i][1]-pl[i-1][1],L=Math.hypot(dx,dy);
+  if(L<0.3)continue;let a=Math.atan2(dy,dx)*180/Math.PI;a=((a%90)+90)%90;H[Math.floor(a)%90]+=L;O.push([a,L])}});
+ if(!O.length){dymek('Brak ścian na tej kondygnacji – nie ma do czego wyrównać',1);return}
+ let b=0;for(let i=0;i<90;i++)if(H[i]>H[b])b=i;
+ // dokladny kierunek: srednia wazona dlugoscia z odcinkow do 3 st. od szczytu (sam przedzial 1 st. dawal blad do 0,5 st.)
+ let sw=0,sl=0;O.forEach(([a,L])=>{let d=a-(b+0.5);d=((d+45)%90+90)%90-45;if(Math.abs(d)<=3){sw+=d*L;sl+=L}});
+ const kat=b+0.5+(sl?sw/sl:0),r=kat>45?90-kat:-kat;       // obrot sprowadzajacy sciany do osi, liczony od planu z serwera
+ p2ObUstaw(r);dymek(Math.abs(P2.pob)<0.05?'Budynek jest już wyrównany do osi':'Wyrównano do osi (podgląd, obrót '+liczba(p2ObNorm(p2ObPlan()+P2.pob),1)+'°) – plan i 3D już obrócone; „Zapisz obrót” utrwala')}
 function p2KZap(co){let u='api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&co='+co;
- if(co=='obrot'){if(!confirm('Obrót przelicza rzut (ok. 1 min). Ręczne pomieszczenia i linie przekrojów obrócą się razem z rzutem, widok 3D też. Dalej?'))return;u+='&obrot='+encodeURIComponent($('p2ob').value)}
- else u+='&nazwa='+encodeURIComponent($('p2knaz').value);
- post(u,()=>{dymek('Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;L3.klucz=null;L3.wyrK=null;setTimeout(()=>p2Wczytaj(1),3000)})}
+ if(co=='obrot'){const cel=p2ObNorm(p2ObPlan()+(P2.pob||0));u+='&obrot='+cel.toFixed(2);
+  post(u,()=>{P2.obCel=cel;p2ObUstaw(P2.pob||0,1);dymek('Obrót '+liczba(cel,1)+'° zapisany – przeliczam rzut, pomieszczenia i 3D (ok. 1 min). Dam znać, gdy skończę.');setTimeout(()=>p2Wczytaj(1),1500)});return}
+ u+='&nazwa='+encodeURIComponent($('p2knaz').value);
+ post(u,()=>{dymek('Nazwa zapisana – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;L3.klucz=null;L3.wyrK=null;setTimeout(()=>p2Wczytaj(1),3000)})}
+// po wczytaniu planu: podglad obrotu trzyma sie do konca przeliczania (plan z serwera jest jeszcze stary), potem znika i jest komunikat
+function p2ObPoWczytaniu(j,nowy){if(P2.obCel==null){if(nowy)P2.pob=0;if(L3.sc)L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;return 0}
+ const jest=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0)),roz=p2ObNorm(P2.obCel-jest);
+ if(j.liczy){P2.pob=roz;return 0}
+ const cel=P2.obCel;P2.obCel=null;P2.pob=0;L3.klucz=null;L3.wyrK=null;L3.planK=null;if(L3.sc){L3.sc.rotation.z=0;L3.sc.updateMatrixWorld(true)}
+ if(Math.abs(roz)>0.06)dymek('Obrót '+liczba(cel,1)+'° zapisany, ale rzut się nie przeliczył – użyj ⚙ Przelicz → rzut',1);
+ else dymek('Gotowe – obrót '+liczba(cel,1)+'° utrwalony: plan, pomieszczenia, przekroje i 3D przeliczone');
+ if($('wl3')&&$('wl3').classList.contains('akt')&&typeof l3Wczytaj=='function')l3Wczytaj();
+ return 1}
 function p2Kond(usun){const g=id=>($(id)&&!usun?$(id).value.replace(',','.'):'');
  post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&l2_wys='+g('p2kl2')+'&h='+g('p2kh'),()=>{dymek(usun?'Korekta usunięta – przeliczam rzut (ok. 1 min)':'Zapisane – przeliczam rzut (ok. 1 min)');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 // wysokosc ciecia pamietana osobno dla kazdej kondygnacji (3.12.2026): przelaczenie kondygnacji nie gubi ustawienia drugiej,
@@ -874,11 +900,11 @@ function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'1').replace(',','.')
   if(j.blad){dymek('Błąd: '+j.blad);return}(P2.cieK=P2.cieK||{})[kl]={h:j.h,pkt:j.pkt};P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+liczba(j.h)+' m nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
  let h='<h3>'+esc(k.nazwa||'Kondygnacja '+k.nr)+'</h3><div class="mala">podłoga '+liczba(k.podl)+' m · sufit '+liczba(k.suf)+' m · <b>wysokość w świetle '+liczba(k.wys)+' m</b></div>';
- const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null,OB=+((d.kond_reczne||{}).obrot||0);
+ const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null,OB=p2ObPlan();
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">nazwa kondygnacji</span><input id="p2knaz" type="text" maxlength="40" placeholder="np. PARTER" value="'+esc(KR.nazwa||k.nazwa||'')+'" style="width:130px"> <button class="btn" onclick="p2KZap(\'nazwa\')">Zapisz</button></div>'+
   '<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">obrót rzutu (cały budynek'+(OB?', teraz '+liczba(OB,1)+'°':'')+')</span>'+
   '<button class="btn" onclick="p2Ob(-90)">⟲90°</button><button class="btn" onclick="p2Ob(-1)">⟲1°</button><button class="btn" onclick="p2Ob(1)">⟳1°</button><button class="btn" onclick="p2Ob(90)">⟳90°</button>'+
-  '<input id="p2ob" type="number" step="0.1" value="'+OB.toFixed(1)+'" style="width:64px">° <button class="btn" title="ściany równolegle do osi rysunku" onclick="p2ObAuto()">Wyrównaj do osi</button><button class="btn gl" onclick="p2KZap(\'obrot\')">Zapisz obrót</button></div>';
+  '<input id="p2ob" type="number" step="0.1" value="'+p2ObNorm(OB+(P2.pob||0)).toFixed(1)+'" style="width:64px" onchange="p2ObPole()">° <button class="btn" title="ściany równolegle do osi rysunku – od razu widać na planie i w 3D" onclick="p2ObAuto()">Wyrównaj do osi</button><button class="btn gl" title="utrwala obrót na serwerze (przelicza rzut, ok. 1 min)" onclick="p2KZap(\'obrot\')">Zapisz obrót</button> <span id="p2obinf" class="mala"></span></div>';
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">korekta z dalmierza'+(KR.l2_wys||KR.h?' <b>(włączona)</b>':'')+':</span>'+
   (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="0.01" min="0.3" max="3" placeholder="'+liczba(zt-k.podl)+'" value="'+(KR.l2_wys||'')+'" style="width:64px"> m':'')+
   ' wys. pomieszczenia <input id="p2kh" type="number" step="0.01" min="1" max="8" placeholder="'+liczba(k.wys)+'" value="'+(KR.h||'')+'" style="width:64px"> m'+
@@ -957,7 +983,7 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
  document.addEventListener('keydown',e=>{if(e.key=='Escape'&&L3.A){L3.A=null;l3Rysuj()}});
  L3.ray=new THREE.Raycaster();L3.mg=new THREE.Group();L3.sc.add(L3.mg);L3.pg=new THREE.Group();L3.sc.add(L3.pg);L3.pomiary=[];
  (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
-async function l3Wczytaj(){await l3Init();const T=L3.T,inf=$('l3info');
+async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;L3.sc.updateMatrixWorld(true);const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
  const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value='petle';L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
