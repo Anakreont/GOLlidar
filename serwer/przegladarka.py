@@ -1176,7 +1176,7 @@ class H(BaseHTTPRequestHandler):
             with PODGLAD3D:
                 if not os.path.isfile(pod) or os.path.getmtime(pod) < os.path.getmtime(pcd):
                     r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), pcd, pod]
-                                       + (['--voxel', '0.02', '--max', '2500000'] if gesty else []),
+                                       + (['--voxel', '0.02', '--max', '6000000'] if gesty else []),
                                        capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
                     if r.returncode != 0 or not os.path.isfile(pod):
                         return self._json({'blad': 'podglad 3D nieudany: ' + (r.stderr or r.stdout)[-400:]}, 500)

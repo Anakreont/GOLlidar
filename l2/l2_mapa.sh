@@ -90,11 +90,11 @@ fi
 # rosbag zrobiony z l2.bin jest tak duzy jak nagranie i da sie go odtworzyc w kazdej chwili - kasujemy (miejsce na dysku)
 if [ "$BAG_TYMCZ" = 1 ] && [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$BAG"; fi
 # lekki podglad chmury do strony (zakladka L2 -> Chmura 3D); przegladarka zrobi go sama, gdy go nie ma
-# + gesty podglad na komputer (2 cm, do 2,5 mln pkt, ok. 15 MB)
+# + gesty podglad na komputer (2 cm, do 6 mln pkt, ok. 36 MB; strona pokazuje domyslnie polowe - suwak 'punkty')
 for D in "$WY" "$WY/petle"; do
   [ -f "$D/chmura.pcd" ] || continue
   G3="$D/chmura.pcd"; [ -s "$D/chmura_gesta.pcd" ] && G3="$D/chmura_gesta.pcd"   # gesta (wszystkie punkty) tylko do podgladu
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
-  python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 2500000 || echo "gesty podglad 3D nieudany ($D)"
+  python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 6000000 || echo "gesty podglad 3D nieudany ($D)"
 done
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"
