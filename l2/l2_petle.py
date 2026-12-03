@@ -897,32 +897,47 @@ def main():
     print(f'z {os.path.basename(a.bag)}: {len(poz)} skanow ({temat})')
     if len(poz) < 20:
         raise SystemExit('za malo skanow w nagraniu wyniku Point-LIO')
-    nowe, raport = zamknij_petle(poz, skany, czasy)
-    if os.environ.get('L2_PRZECHYL', '1') != '0':
-        nowe, raport['korekta_przechylu'] = korekta_przechylu(nowe, skany, czasy)
-    sufit_ok = False
-    if os.environ.get('L2_POZIOM_LOK', '1') != '0':                            # wysokosc z lokalnych odleglosci od podlogi / sufitu
+    # 3.12.2026: WSPOLNE WYROWNANIE (l2_wyrownanie.py) - petle 6 stopni swobody takze przez schody, pion z akcelerometru,
+    # plaskie sufity/podlogi i poziomy kondygnacji w jednym rachunku. Dawna droga (petle 4 st. swobody -> przechyl ->
+    # wysokosc, kazde osobno) zostaje jako zapas przy bledzie i pod L2_WYROWNANIE=0.
+    wyrownane = False
+    if os.environ.get('L2_WYROWNANIE', '1') != '0':
         try:
-            n2, rs = korekta_poziomu(nowe, skany, czasy)
-            raport['korekta_poziomu'] = rs
-            if rs.get('pokrycie', 0) >= 0.5:
-                nowe = n2; sufit_ok = True
-            else:
-                print(f"korekta poziomu: pokrycie {rs.get('pokrycie')} < 0.5 - dawna korekta z sufitu")
+            import l2_wyrownanie as WY
+            imu = WY.czytaj_akcel(a.surowe) if (a.surowe and os.path.isfile(a.surowe)) else None
+            nowe, raport = WY.wyrownaj(poz, skany, czasy, imu=imu)
+            raport['metoda'] = 'wspolne wyrownanie 6 st. swobody'
+            wyrownane = True
         except Exception as e:
-            print('korekta poziomu pominieta:', e)
-    if not sufit_ok and os.environ.get('L2_SUFIT_Z', '1') != '0':                               # wysokosc wzgledem sufitu; gdy sie nie da - korekta_z
-        try:
-            n2, rs = korekta_sufitu(nowe, skany, czasy)
-            raport['korekta_sufitu'] = rs
-            if rs.get('pokrycie', 0) >= 0.5:
-                nowe = n2; sufit_ok = True
-            else:
-                print(f"korekta z sufitu: pokrycie {rs.get('pokrycie')} < 0.5 - zostaje korekta Z z trasy")
-        except Exception as e:
-            print('korekta z sufitu pominieta:', e)
-    if not sufit_ok and os.environ.get('L2_KOREKTA_Z', '1') != '0':
-        nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
+            import traceback; traceback.print_exc()
+            print(f'wspolne wyrownanie nieudane ({e}) - dawna droga')
+    if not wyrownane:
+        nowe, raport = zamknij_petle(poz, skany, czasy)
+        if os.environ.get('L2_PRZECHYL', '1') != '0':
+            nowe, raport['korekta_przechylu'] = korekta_przechylu(nowe, skany, czasy)
+        sufit_ok = False
+        if os.environ.get('L2_POZIOM_LOK', '1') != '0':                            # wysokosc z lokalnych odleglosci od podlogi / sufitu
+            try:
+                n2, rs = korekta_poziomu(nowe, skany, czasy)
+                raport['korekta_poziomu'] = rs
+                if rs.get('pokrycie', 0) >= 0.5:
+                    nowe = n2; sufit_ok = True
+                else:
+                    print(f"korekta poziomu: pokrycie {rs.get('pokrycie')} < 0.5 - dawna korekta z sufitu")
+            except Exception as e:
+                print('korekta poziomu pominieta:', e)
+        if not sufit_ok and os.environ.get('L2_SUFIT_Z', '1') != '0':                               # wysokosc wzgledem sufitu; gdy sie nie da - korekta_z
+            try:
+                n2, rs = korekta_sufitu(nowe, skany, czasy)
+                raport['korekta_sufitu'] = rs
+                if rs.get('pokrycie', 0) >= 0.5:
+                    nowe = n2; sufit_ok = True
+                else:
+                    print(f"korekta z sufitu: pokrycie {rs.get('pokrycie')} < 0.5 - zostaje korekta Z z trasy")
+            except Exception as e:
+                print('korekta z sufitu pominieta:', e)
+        if not sufit_ok and os.environ.get('L2_KOREKTA_Z', '1') != '0':
+            nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
     with open(os.path.join(a.wyjscie, 'trasa.csv'), 'w') as f:                 # trasa po petlach i korekcie Z -> l2_rzut
         f.write('t;x;y;z\n')
         for t, T in zip(czasy, nowe):
