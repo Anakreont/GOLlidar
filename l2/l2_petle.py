@@ -832,6 +832,10 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
     from rosbags.highlevel import AnyReader
     from rosbags.typesys import Stores, get_typestore
     from pathlib import Path
+    import time as _tm
+    _tc = [_tm.time()]
+    def _cz(op):                                   # 4.12.2026: czasy krokow gestej chmury (przyspieszanie)
+        log(f'[czas]     gesta: {op}: {_tm.time() - _tc[0]:.1f} s'); _tc[0] = _tm.time()
     ext = np.asarray(ext_T)
     czasy0 = np.asarray(czasy, float)
     zb = {k: Woksele(wok) for k in zestawy}
@@ -841,9 +845,11 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             zyro = czytaj_zyro(bag_l2)
         except Exception as e:
             log(f'zyroskop pominiety: {e}')
+    _cz('zyroskop')
     Rk, tk = {}, {}
     for k, v in zestawy.items():
         czasy, Rk[k], tk[k] = pozy_geste(v, czasy0, zyro, log)
+    _cz('pozycje zageszczone')
     # postoje (3.12.2026): punkty zebrane, gdy czujnik stoi, ida do osobnego zbioru - bez rozmycia od ruchu (l2_postoje.py)
     import l2_postoje as PO
     PZ = {k: PO.przedzialy(czasy, Rk[k], tk[k]) for k in zestawy} if PO.wlaczone() else {}
@@ -852,6 +858,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
         log(f"postoje ({k}): {len(PZ[k])}, razem {sum(b - a for a, b in PZ[k]):.0f} s: " + ', '.join(f'{a - czasy[0]:.0f}-{b - czasy[0]:.0f} s' for a, b in PZ[k][:30]))
     # wektor obrotu miedzy kolejnymi pozycjami (uklad wczesniejszej): R(t) = R[j-1] exp(a w[j])
     wk = {k: np.array([np.zeros(3)] + [log_so3(Rk[k][j - 1].T @ Rk[k][j]) for j in range(1, len(czasy))]) for k in zestawy}
+    _cz('postoje, obroty')
     dtc = np.r_[1.0, np.diff(czasy)]
     KROK_ZR = 0.02
     if promienie_co is None:
@@ -866,6 +873,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             except Exception as e:
                 log(f'operator: pominiety ({e})')
         t_od, t_do = r.start_time, r.end_time
+    _cz('kierunki operatora')
     # 4.12.2026: nagranie dzielone na odcinki czasu liczone rownolegle (fork, L2_RDZENIE jak w l2_wyrownanie; dawniej
     # jeden rdzen - 40-51 s na nagranie). Woksele trzymaja sumy, wiec polaczenie odcinkow daje te same srednie i trafienia.
     _GK.clear(); _GK.update(bag=bag_l2, con=[c.topic for c in con], op=op, OP_R=OP_R, blind=blind, zasieg=zasieg, ext=ext,
@@ -885,6 +893,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
     else:
         czesci = [_gesta_kawalek(z_) for z_ in zak]
     _GK.clear()
+    _cz(f'surowe chmury ({len(zak)} odcinkow, {min(nr, len(zak))} procesow)')
     n_ch = sum(c['n_ch'] for c in czesci); n_pkt = sum(c['n_pkt'] for c in czesci)
     for k in zestawy:
         zb[k].cz = [c['zb'][k] for c in czesci if c['zb'][k] is not None]
@@ -906,6 +915,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             except Exception as e:                                         # postoje sa dodatkiem - blad nie moze zabrac mapy
                 log(f'postoje pominiete ({e})')
                 out[k] = (np.vstack([out[k][0]] + [c[0] for c in cz_]), np.r_[out[k][1], np.concatenate([c[1] for c in cz_])])
+    _cz('laczenie wokseli, postoje')
     if stp:
         out['_postoje'] = stp
     if promienie in zestawy and pr_k:
@@ -994,8 +1004,9 @@ def rysuj_trase(sciezka, poz, nowe, raport):
 def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
     """Gesta chmura (+ liczba trafien) i promienie na dysk. Zwraca wpisy do raportu."""
     ext = os.environ.get('L2_EXT_T')        # polozenie lidaru w ukladzie IMU (Livox: z l2_mapa.sh)
+    import time as _tm
     G = gesta_chmura(surowe, zest, czasy, promienie='petle', **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
-    rap = {}
+    rap = {}; _t0 = _tm.time()
     P, n = G['petle']
     if len(P) > 1000:
         zapisz_pcd(os.path.join(wyjscie, 'chmura_gesta.pcd'), P, n); rap['gesta_chmura_pkt'] = len(P)
@@ -1010,8 +1021,10 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
         zapisz_pcd(pp_, *G['_pelna']['petle']); rap['pelna_chmura_pkt'] = len(G['_pelna']['petle'][0])
     elif os.path.exists(pp_):
         os.remove(pp_)
+    print(f'[czas]     gesta: zapis PCD: {_tm.time() - _t0:.1f} s', flush=True); _t0 = _tm.time()
     if '_promienie' in G:
         np.savez_compressed(os.path.join(wyjscie, 'promienie.npz'), **G['_promienie']); rap['promieni'] = len(G['_promienie']['konce'])
+    print(f'[czas]     gesta: zapis promieni: {_tm.time() - _t0:.1f} s', flush=True)
     return rap
 
 
