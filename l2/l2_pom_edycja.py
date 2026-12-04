@@ -243,7 +243,9 @@ def opis_pom(mask, Mk, D, PLk, kat):
     x, y = xy[:, 0], xy[:, 1]
     pow_ = float(abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 2)
     dt = ndimage.distance_transform_edt(m)
-    ci = np.unravel_index(np.argmax(dt), dt.shape)
+    # 4.12.2026 19:04: opis w srodku pomieszczenia - z komorek prawie najdalej od scian (>= 85 % maks.) ta najblizej ich srodka
+    # (argmax bral pierwsza komorke grzbietu = koniec pokoju, przy obroconym rzucie opis lezal przy scianie)
+    kk = np.argwhere(dt >= 0.85 * dt.max()); ci = kk[np.argmin(((kk - kk.mean(0)) ** 2).sum(1))]
     sr = (np.array(ci) + [sl[0].start, sl[1].start] + 0.5) * KOM + o
     R = np.array([[np.cos(-kat), -np.sin(-kat)], [np.sin(-kat), np.cos(-kat)]]); q = xy @ R.T
     dl, sz = sorted(np.ptp(q, 0))[::-1]
