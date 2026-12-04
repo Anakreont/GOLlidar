@@ -729,8 +729,8 @@ def zapisz_png(plik, R, tytul='', punkty=True):
 
 # ----------------------------------------------------------------------------------------------- calosc
 def rysunek(wy, gr_zewn=0.40, wymiary=True, log=print, png=True):
-    from l2_gbxml import wielokat, kierunek_glowny, prostuj
-    pl = json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8'))
+    from l2_gbxml import wielokat, kierunek_glowny, prostuj, z_poprawkami
+    pl = z_poprawkami(json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8')), wy)   # reczne poprawki pomieszczen maja pierwszenstwo
     kond = sorted(pl['kondygnacje'], key=lambda k: k['podl'])
     tr = np.asarray(pl.get('trasa') or np.zeros((0, 5)), float)
     rys, raport = [], {'kondygnacje': []}

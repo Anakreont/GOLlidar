@@ -28,8 +28,26 @@ DOMKN = 0.80         # promien domkniecia obrysu kondygnacji (zamyka odstepy mie
 MIN_ODC = 0.40       # najkrotszy osobny odcinek sciany [m]
 
 
+def z_poprawkami(j, katalog):
+    """4.12.2026: gdy sa reczne poprawki pomieszczen (pomieszczenia_poprawione.json z l2_pom_edycja.py), to one zastepuja
+    automatyczne pomieszczenia w plan.json - eksport TERMOCAD i rysunek dostaja poprawione obrysy, m2, m3, nazwy."""
+    pp = os.path.join(katalog, 'pomieszczenia_poprawione.json')
+    if not os.path.exists(pp):
+        return j
+    try:
+        POP = json.load(open(pp, encoding='utf-8'))
+    except Exception:
+        return j
+    por = {k['nr']: [p for p in k.get('pomieszczenia', []) if len(p.get('obrys') or []) >= 3] for k in POP.get('kondygnacje', [])}
+    for k in j.get('kondygnacje', []):
+        if por.get(k['nr']):
+            k['pomieszczenia'] = por[k['nr']]
+    j['pomieszczenia_poprawione'] = True
+    return j
+
+
 def wczytaj(plik):
-    j = json.load(open(plik, encoding='utf-8'))
+    j = z_poprawkami(json.load(open(plik, encoding='utf-8')), os.path.dirname(os.path.abspath(plik)))
     kond = sorted(j['kondygnacje'], key=lambda k: k['podl'])
     return j, kond
 
