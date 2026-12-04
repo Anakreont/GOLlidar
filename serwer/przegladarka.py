@@ -849,6 +849,21 @@ def ustawienia(wy):
         return {}
 
 
+def wybor_mapy(wy, wybor, petle):
+    """Wersja mapy pokazywana na Planie: wybor uzytkownika (wybor.txt, domyslnie petle), ale tylko gdy da sie ja pokazac.
+    Od 3.12 wersja bez petli zwykle nie ma rzutu, a rzut z petlami moze sie nie policzyc - wtedy druga wersja
+    (4.12: test 5 - pusty Plan, choc 3D dzialalo)."""
+    jp = lambda w: os.path.isfile(os.path.join(wy, 'petle', 'plan.json') if w == 'petle' else os.path.join(wy, 'plan.json'))
+    if not petle:
+        return 'bez'
+    if jp(wybor):
+        return wybor
+    inna = 'bez' if wybor == 'petle' else 'petle'
+    if jp(inna):
+        return inna
+    return 'petle' if os.path.isfile(os.path.join(wy, 'petle', 'chmura.pcd')) else 'bez'   # bez planu - przeliczy sie z chmury z petlami
+
+
 def l2_wy(k, w=None):
     return os.path.join(k, '_wynik', 'l2', 'petle') if w == 'petle' else os.path.join(k, '_wynik', 'l2')
 
@@ -1184,8 +1199,7 @@ def stan_l2(n, k):
     return {'stan': st, 'pliki': pliki, 'wysokosci': wys, 'otwory': otw, 'pomieszczenia': pom, 'dostepne': bool(skrypt_l2()) and zrodlo_l2(k) != 'chmura', 'petle': petle, 'kontrola': kontrola,
             # 4.12.2026: bez rzutu z petlami zostaje wersja z petlami, gdy jest jej chmura (wersja bez petli od 3.12 nie ma planu -
             # Plan pokazywal wtedy "starsza wersja programu", a 3D dzialalo); Plan zaproponuje przeliczenie rzutu z tej chmury
-            'wybor': wybor if (wybor == 'bez' or (petle and '_wynik/l2/petle/rzut.dxf' in petle['pliki'])
-                               or os.path.isfile(os.path.join(wy, 'petle', 'chmura.pcd'))) else 'bez',
+            'wybor': wybor_mapy(wy, wybor, petle),
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)),
