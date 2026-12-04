@@ -366,12 +366,27 @@ def prostuj_obrys(pts, kat, prog_st=25.0, min_uskok=0.05, D=None, info=None):
 
 def pom_z_obrysu(p, D, PLk, kat):
     """Pomieszczenie obrysowane recznie (p['obrys']): powierzchnia z wielokata, wysokosc i kubatura z mapy sufitu."""
-    xy = np.asarray(p['obrys'], float); x, y = xy[:, 0], xy[:, 1]
+    xy = np.asarray(p['obrys'], float)
+    # 4.12.2026 19:11: obrys z petla (klikniecie wokol cudzego naroznika) -> poprawny wielokat; opis w biegunie niedostepnosci
+    sr_ = [float(p['seed'][0]), float(p['seed'][1])]
+    try:
+        from shapely.geometry import Polygon
+        from shapely.ops import polylabel
+        G = Polygon(xy)
+        if not G.is_valid:
+            G = G.buffer(0)
+            if G.geom_type == 'MultiPolygon':
+                G = max(G.geoms, key=lambda g: g.area)
+            xy = np.asarray(G.exterior.coords, float)[:-1]
+        c_ = polylabel(G, tolerance=0.02); sr_ = [c_.x, c_.y]
+    except Exception:
+        pass
+    x, y = xy[:, 0], xy[:, 1]
     pow_ = float(abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 2)
     R = np.array([[np.cos(-kat), -np.sin(-kat)], [np.sin(-kat), np.cos(-kat)]]); q = xy @ R.T
     dl, sz = sorted(np.ptp(q, 0))[::-1]
     r = {'id': p['id'], 'ids': [p['id']], 'nazwa': p.get('nazwa', ''), 'seed': p['seed'], 'reczny': True,
-         'obrys': np.round(xy, 3).tolist(), 'srodek': [round(float(p['seed'][0]), 3), round(float(p['seed'][1]), 3)],
+         'obrys': np.round(xy, 3).tolist(), 'srodek': [round(sr_[0], 3), round(sr_[1], 3)],
          'pow_m2': round(pow_, 2), 'dl_m': round(float(dl), 2), 'szer_m': round(float(sz), 2), 'ocena': 'ok'}
     H = D['H']; oh = np.asarray(D['oh'], float)
     i0 = np.clip(np.floor((xy.min(0) - oh) / 0.10).astype(int), 0, np.array(H.shape) - 1)
