@@ -254,6 +254,50 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
             r.append(np.array([(P[i][2, 3] - cel) / s_wys]))
         return np.concatenate(r)
 
+    # 4.12.2026: te same reszty liczone naraz dla wszystkich krawedzi (numpy) zamiast petli Pythona - least_squares wola
+    # res() kilkadziesiat razy na iteracje (jakobian roznicowy), wiec graf trwal 16-18 s na przebieg. Kolejnosc i wzory
+    # jak w res(); L2_GRAF_WEKTOR=0 = dawna wersja.
+    R0a = np.array(R0); t0a = np.array(t0)
+    eI = np.array([e[0] for e in kraw], int); eJ = np.array([e[1] for e in kraw], int)
+    Mi = np.array([PT.odwr(e[2]) for e in kraw]).reshape(-1, 4, 4); eST = np.array([e[3] for e in kraw], float); eSR = np.array([e[4] for e in kraw], float)
+    pI = np.array(list(pion.keys()), int); pU = np.array([v[0] for v in pion.values()], float).reshape(-1, 3)
+    lI = np.array([i for i, pl in enumerate(plas) for _ in pl], int); lN = np.array([pl[nz][0] for pl in plas for nz in pl], float).reshape(-1, 3)
+    wI = np.array([w[0] for w in wys], int); wK = np.array([w[1] for w in wys], int); wF = np.array([w[2] == 'f' for w in wys], bool)
+    wD = np.array([w[4] for w in wys], float); Hk = np.array([0.0 if h is None else h for h in H], float)
+
+    def _exp(W):
+        th = np.linalg.norm(W, axis=1); ok = th >= 1e-12; k = np.zeros_like(W); k[ok] = W[ok] / th[ok, None]
+        K = np.zeros((len(W), 3, 3)); K[:, 0, 1], K[:, 0, 2], K[:, 1, 0], K[:, 1, 2], K[:, 2, 0], K[:, 2, 1] = -k[:, 2], k[:, 1], k[:, 2], -k[:, 0], -k[:, 1], k[:, 0]
+        Rr = np.eye(3) + np.sin(th)[:, None, None] * K + (1 - np.cos(th))[:, None, None] * (K @ K)
+        Rr[~ok] = np.eye(3)
+        return Rr
+
+    def _log(Rm):
+        c = np.clip((np.trace(Rm, axis1=1, axis2=2) - 1) / 2, -1.0, 1.0); th = np.arccos(c)
+        v = np.stack([Rm[:, 2, 1] - Rm[:, 1, 2], Rm[:, 0, 2] - Rm[:, 2, 0], Rm[:, 1, 0] - Rm[:, 0, 1]], 1)
+        f = np.where(th < 1e-9, 0.0, th / (2 * np.sin(np.where(th < 1e-9, 1.0, th))))
+        return v * f[:, None]
+
+    def res_w(x):
+        X = x[:6 * n].reshape(n, 6)
+        Ra = R0a @ _exp(X[:, 3:6]); ta = t0a + np.einsum('nij,nj->ni', R0a, X[:, :3])
+        r = [x[:6] * 1e3]
+        if len(eI):
+            A = np.einsum('nji,njk->nik', Ra[eI], Ra[eJ]); a_ = np.einsum('nji,nj->ni', Ra[eI], ta[eJ] - ta[eI])
+            ER = Mi[:, :3, :3] @ A; Et = np.einsum('nij,nj->ni', Mi[:, :3, :3], a_) + Mi[:, :3, 3]
+            r.append(np.concatenate([Et / eST[:, None], _log(ER) / eSR[:, None]], 1).ravel())
+        if len(pI):
+            r.append((np.einsum('nij,nj->ni', Ra[pI], pU)[:, :2] / s_pion).ravel())
+        if len(lI):
+            r.append((np.einsum('nij,nj->ni', Ra[lI], lN)[:, :2] / s_plas_r).ravel())
+        if len(wI):
+            lf = x[6 * n + wK]; cel = np.where(wF, lf - wD, lf + Hk[wK] - wD)
+            r.append((ta[wI, 2] - cel) / s_wys)
+        return np.concatenate(r)
+
+    if os.environ.get('L2_GRAF_WEKTOR', '1') != '0':
+        res_stary, res = res, res_w
+
     S = lil_matrix((nrow, nx), dtype=int); S[:6, :6] = 1; w_ = 6
     for i, j, *_ in kraw:
         S[w_:w_ + 6, 6 * i:6 * i + 6] = 1; S[w_:w_ + 6, 6 * j:6 * j + 6] = 1; w_ += 6
