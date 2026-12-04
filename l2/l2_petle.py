@@ -88,7 +88,7 @@ OKNO_KLATKI = 2.0 if WSPOLNA else 1.0
 KANDYDATOW = 3 if WSPOLNA else 1
 
 
-def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None):
+def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None, src_iter=None):
     """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji).
     prep = normalne(dst) policzone wczesniej (ta sama podmapa jest celem wielu dopasowan)."""
     tr, N, plas = prep if prep is not None else normalne(dst)
@@ -96,7 +96,7 @@ def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None):
     T = T0.copy(); H = np.eye(6)
     for etap, dmax in enumerate(progi):
         for _ in range(iters // len(progi)):
-            P = przeksztalc(T, src)
+            P = przeksztalc(T, src if src_iter is None else src_iter)    # src_iter: podzbior do iteracji (ocena na calym src)
             d, i = tr.query(P, distance_upper_bound=dmax)
             m = np.isfinite(d)
             m[m] &= dobre[i[m]]
@@ -124,7 +124,7 @@ def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None):
     else:
         fit = float(m.mean())
     rmse = float(np.sqrt(np.mean(d[m] ** 2))) if m.any() else 1.0
-    Ht = H[3:, 3:] / max(1, len(src))
+    Ht = H[3:, 3:] / max(1, len(src) if src_iter is None else len(src_iter))
     ev = float(np.linalg.eigvalsh(Ht)[0])
     return T, fit, rmse, ev
 
