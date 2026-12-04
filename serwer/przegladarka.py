@@ -745,6 +745,61 @@ def skrypt_l2():
     return None
 
 
+def auto_l2():
+    """4.12.2026: mapa bez klikania. Co minute: (a) nagranie z LiDAR-u 3D wyslane w calosci z maliny (wysylka.txt: pelna,
+    nie nagrywa, z ostatnich 24 h) i jeszcze nieliczone -> do kolejki; (b) liczenie przerwane restartem serwera
+    (przebieg.log bez konca, bez blad.txt / zatrzymane.txt, z ostatnich 48 h) -> raz jeszcze do kolejki, za drugim
+    razem blad.txt "przerwane". Wylaczenie: LIDAR_AUTO_L2=0."""
+    if os.environ.get('LIDAR_AUTO_L2', '1') == '0':
+        return
+    time.sleep(20)
+    while True:
+        try:
+            teraz = time.time()
+            for n in sorted(os.listdir(ARGS.katalog)):
+                k = katalog(n)
+                if not k or not skrypt_l2():
+                    continue
+                with BLOK:
+                    if n in W_L2:
+                        continue
+                wy = os.path.join(k, '_wynik', 'l2'); log = os.path.join(wy, 'przebieg.log')
+                if os.path.isfile(log):
+                    if teraz - os.path.getmtime(log) > 48 * 3600 or any(os.path.exists(os.path.join(wy, x)) for x in ('blad.txt', 'zatrzymane.txt')):
+                        continue
+                    with open(log, 'rb') as f_:
+                        f_.seek(max(0, os.path.getsize(log) - 4000)); kon = f_.read().decode('utf-8', 'replace')
+                    if '== wynik:' in kon:
+                        continue
+                    pz = os.path.join(wy, 'przerwane.txt')
+                    if os.path.exists(pz):
+                        open(os.path.join(wy, 'blad.txt'), 'w').write('liczenie przerwane dwa razy (restart serwera?) - ' + kon[-1500:])
+                        continue
+                    open(pz, 'w').write(time.strftime('%Y-%m-%d %H:%M') + ' przerwane - ponawiam')
+                    print(f'auto: {n} - liczenie przerwane, ponawiam', flush=True)
+                else:
+                    try:
+                        if not czujniki(k)['l2'] or zrodlo_l2(k) == 'chmura':
+                            continue
+                        pw = os.path.join(k, 'wysylka.txt')
+                        if not os.path.isfile(pw) or teraz - os.path.getmtime(pw) > 24 * 3600:
+                            continue
+                        sw = stan_wysylki(k)
+                        if not sw or not sw.get('pelna') or sw.get('nagrywa'):
+                            continue
+                    except Exception:
+                        continue
+                    print(f'auto: {n} - nagranie w calosci na serwerze, licze mape', flush=True)
+                with BLOK:
+                    if n in W_L2:
+                        continue
+                    W_L2[n] = 'czeka'
+                KOLEJKA_L2.put(n)
+        except Exception as e:
+            print('auto_l2:', e, flush=True)
+        time.sleep(60)
+
+
 def pracownik_l2():
     """Point-LIO odtwarza nagranie w czasie rzeczywistym, wiec liczenie trwa mniej wiecej tyle, co nagranie.
     Jedno naraz (roscore na stalym porcie 11411), w tym samym limicie co mapy 2D (pamiec Della)."""
@@ -774,6 +829,11 @@ def pracownik_l2():
         elif r.returncode != 0:
             with open(log, errors='replace') as f, open(os.path.join(wy, 'blad.txt'), 'w') as g:
                 g.write(f.read()[-3000:])
+        else:
+            try:
+                os.remove(os.path.join(wy, 'przerwane.txt'))
+            except OSError:
+                pass
         with BLOK:
             W_L2.pop(n, None)
 
@@ -2051,6 +2111,7 @@ def main():
     threading.Thread(target=pracownik_por, daemon=True).start()
     threading.Thread(target=pracownik_cad, daemon=True).start()
     threading.Thread(target=pracownik_l2, daemon=True).start()
+    threading.Thread(target=auto_l2, daemon=True).start()
     print(f'Przegladarka: http://<adres-serwera>:{ARGS.port}  katalog: {ARGS.katalog}')
     ThreadingHTTPServer(('0.0.0.0', ARGS.port), H).serve_forever()
 

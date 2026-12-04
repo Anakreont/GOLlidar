@@ -168,7 +168,7 @@ def zastosuj(wy):
             b = (x >= mn[0]) & (x <= mx[0]) & (y >= mn[1]) & (y <= mx[1]) & (z > o['z0']) & (z < o['z1'])
             if b.any():
                 ib = np.flatnonzero(b); out[ib[w_wielokacie(W, x[ib], y[ib])]] = True
-        zapisz(p, linie, A[~out]); wynik[nazwa] = int(out.sum())
+        zapisz(p, linie, A[~out]); wynik[nazwa] = int(out.sum()); wynik[nazwa + ' %'] = round(100.0 * out.sum() / max(1, len(A)), 2)
     for n in POCHODNE:
         try:
             os.remove(os.path.join(wy, n))

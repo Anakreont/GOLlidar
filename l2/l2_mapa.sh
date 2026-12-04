@@ -58,20 +58,32 @@ slam() {
   TEMPO="$1"
   rm -f "$PCD"
   roscore -p $PORT_ROS > "$WY/roscore.log" 2>&1 & RC=$!
-  sleep 4
+  czekaj_ros() { for _ in $(seq 1 60); do rosnode list 2>/dev/null | grep -q "$1" && return 0; sleep 0.25; done; return 1; }   # 4.12: zamiast stalych pauz
+  czekaj_ros /rosout || sleep 2
   # parametry Point-LIO z GOLlidar (point_lio_l2.launch, domyslne jak u Unitree); strojenie: L2_PL="filter_size_surf:=0.2 ..."
   echo "== $SLAM: ${L2_PL:-parametry domyslne}"
   roslaunch "$LAUNCH" $L2_PL > "$WY/pointlio.log" 2>&1 & PL=$!
-  sleep 4
+  czekaj_ros /laserMapping && sleep 1 || sleep 4                 # wezel jest - chwila na subskrypcje tematow
   # zapis wyniku Point-LIO (trasa + skany w ukladzie mapy) do zamykania petli (l2_petle.py); kasowany po uzyciu
   RB=""
   if [ "${L2_PETLE:-1}" = 1 ]; then
     rosbag record -O "$WY/pointlio_wynik.bag" $TEMATY __name:=zapis_wyniku > "$WY/zapis.log" 2>&1 & RB=$!
-    sleep 2
+    czekaj_ros /zapis_wyniku && sleep 0.5 || sleep 2
   fi
   echo "== odtwarzam $BAG (tempo x$TEMPO wzgledem czasu nagrania)"
   rosbag play --quiet -r "$TEMPO" "$BAG" > "$WY/rosbag.log" 2>&1
-  sleep 5
+  # 4.12: zamiast stalych 5 s - czekam, az SLAM przerobi zaleglosci (zapis wyniku przestaje rosnac 2 s, max 120 s).
+  # Przy x8 SLAM bywa w tyle; urwanie po 5 s dawalo "nie nadazyl" i powtorke w x4 (livox test 5: +73 s).
+  if [ -n "$RB" ]; then
+    R0=-1; ST=0
+    for _ in $(seq 1 240); do
+      R1=$(stat -c %s "$WY/pointlio_wynik.bag.active" 2>/dev/null || echo 0)
+      if [ "$R1" = "$R0" ]; then ST=$((ST + 1)); [ $ST -ge 4 ] && break; else ST=0; fi
+      R0=$R1; sleep 0.5
+    done
+  else
+    sleep 5
+  fi
   if [ -n "$RB" ]; then kill -INT $RB; wait $RB || true; fi
   kill -INT $PL; wait $PL || true         # Point-LIO zapisuje mape (scans.pcd) przy zamknieciu
   kill -INT $RC; wait $RC || true
@@ -138,8 +150,16 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
     czas "rzut z petlami"
     # 4.12.2026: automatyczne przyciecie chmury do obrysu budynku (odbicia, widok przez okna, pod podloga) + reczne
     # obszary z "Wytnij" (l2_wytnij.py); gdy cos ubylo - rzut jeszcze raz z czystej chmury
-    WYC=$(python "$TU/l2_wytnij.py" "$WY/petle" zastosuj 2>&1 | tail -1); echo "wycinanie: $WYC"
-    if echo "$WYC" | grep -q 'poza budynkiem": [1-9]\|"chmura[a-z_]*.pcd": [1-9]'; then
+    WYC=$(python "$TU/l2_wytnij.py" "$WY/petle" zastosuj 2>&1 | tail -1) || WYC="blad wycinania: $WYC"; echo "wycinanie: $WYC"
+    # 4.12: drugi rzut tylko gdy z chmury rzutu ubylo co najmniej L2_PRZYTNIJ_PROG % (domyslnie 1 %) - drobne przyciecie
+    # (pojedyncze odbicia) nie zmienia scian, a rzut to 20-85 s; reczne obszary "Wytnij" zawsze licza rzut od nowa
+    PROC=$(python -c 'import json,sys
+try: d=json.loads(sys.argv[1])
+except Exception: print(0); raise SystemExit
+w=d.get("wyciete_punkty",{}); r=sys.argv[2]
+print(100 if d.get("obszarow") else w.get(r+" %",w.get("chmura.pcd %",0)))' "$WYC" "$(basename "$RZP")" 2>/dev/null || echo 0)
+    echo "wyciete z chmury rzutu: $PROC %"
+    if python -c 'import sys;sys.exit(0 if float(sys.argv[1])>=float(sys.argv[2]) else 1)' "$PROC" "${L2_PRZYTNIJ_PROG:-1}"; then
       python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN > "$WY/petle/rzut2.log" 2>&1 || echo "rzut po przycieciu nieudany - $WY/petle/rzut2.log"
       czas "przyciecie do budynku + rzut"
     fi
