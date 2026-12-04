@@ -20,7 +20,7 @@ import skan_web as SW          # tylko funkcje czytajace CSV inwentaryzacji
 
 ARGS = None
 SESJA_RE = re.compile(r'^[A-Za-z0-9_+\-]{1,100}$')
-PLIK_RE = re.compile(r'^((_wynik|_porownanie|_wynik/l2|_wynik/l2/petle)/)?[A-Za-z0-9_\-]{1,60}\.(jpg|csv|txt|bin|dxf|png|json|obj|log|pcd|npz|stl|ply|xml|las)$')
+PLIK_RE = re.compile(r'^((_wynik|_porownanie|_wynik/l2|_wynik/l2/petle)/)?[A-Za-z0-9_\-]{1,60}\.(jpg|csv|txt|bin|dxf|png|json|obj|log|pcd|npz|stl|ply|xml|las|pdf)$')
 KOLEJKA = queue.PriorityQueue()   # (0 = recznie z przycisku, 1 = automat, licznik, sesja)
 NR_ZLEC = __import__('itertools').count()
 W_TOKU = {}                    # sesja -> 'czeka' | 'liczy'
@@ -727,7 +727,7 @@ def licz_nakladke(n, k):
 
 
 # wyniki narzedzi L2 na zadanie (l2/l2_ciecia.py) i plan.json (l2_rzut.py)
-L2_WYNIKI_NARZ = r'(plan\.json|kontrola_audytu\.(txt|json)|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|chmura_budynek\.las|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
+L2_WYNIKI_NARZ = r'(mapa\.pdf|plan\.json|kontrola_audytu\.(txt|json)|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|chmura_budynek\.las|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
 W_L2_BLAD = {}                 # (sesja, wersja) -> dlaczego ostatnie przeliczenie rzutu sie nie udalo (pokazywane na stronie)
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
@@ -1524,7 +1524,7 @@ class H(BaseHTTPRequestHandler):
             if not os.path.isfile(p):
                 return self.send_error(404)
             typ = {'jpg': 'image/jpeg', 'png': 'image/png', 'json': 'application/json', 'txt': 'text/plain; charset=utf-8',
-                   'csv': 'text/csv; charset=utf-8', 'log': 'text/plain; charset=utf-8'}.get(f.rsplit('.', 1)[1], 'application/octet-stream')
+                   'csv': 'text/csv; charset=utf-8', 'log': 'text/plain; charset=utf-8', 'pdf': 'application/pdf'}.get(f.rsplit('.', 1)[1], 'application/octet-stream')
             jedn = q.get('jedn', 'm')
             nazwa = os.path.basename(f)
             if f.endswith('.dxf') and jedn in ('cm', 'mm') and not nazwa.startswith('rzut_cad'):
@@ -1955,6 +1955,25 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'ok': True, 'zapisano': a['zapisano'], 'blad_kontroli': (r.stderr or r.stdout)[-600:]})
             R = json.load(open(os.path.join(wy, 'kontrola_audytu.json'), encoding='utf-8')); R['ok'] = True; R['zapisano'] = a['zapisano']
             return self._json(R)
+        if u.path == '/api/l2_pdf':
+            # 4.12.2026: PDF A3 w skali - rzuty kondygnacji z liniami przekrojow + przekroje przez gesta chmure (l2/l2_pdf.py)
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak planu - policz mape albo przelicz rzut z chmury'}, 409)
+            i_ = info(k)
+            tyt = f"{i_.get('budynek') or ''} › {i_.get('kondygnacja') or ''} · {(i_.get('start') or '')[:10]}"
+            with BLOK:
+                if (q['n'], w) in W_L2N:
+                    return self._json({'blad': 'chwila - trwa: ' + W_L2N[(q['n'], w)]}, 409)
+                W_L2N[(q['n'], w)] = 'pdf'
+            try:
+                r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_pdf.py'), wy, '--tytul', tyt], capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
+            finally:
+                with BLOK:
+                    W_L2N.pop((q['n'], w), None)
+            if r.returncode != 0:
+                return self._json({'blad': (r.stderr or r.stdout)[-600:]}, 500)
+            return self._json({'ok': True, 'plik': 'mapa.pdf', 'wynik': r.stdout.strip()[-300:]})
         if u.path == '/api/l2_kontrola_audytu':
             # 4.12.2026: kontrola audytu (geometria, otwory wg stron swiata, temperatury, wentylacja) - reguly z ocen BGK Piotra
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)

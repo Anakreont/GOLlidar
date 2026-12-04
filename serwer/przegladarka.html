@@ -62,7 +62,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #wl3 .plotno{background:radial-gradient(#1e293b,#0b1120)}#pl3 canvas{display:block;touch-action:none}
 .l3pas{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;z-index:2;font-size:12px;color:#e2e8f0}
 .l3pas .btn,.l3pas select{padding:4px 9px;font-size:12px}.l3pas label{background:rgba(15,23,42,.75);padding:3px 8px;border-radius:14px;display:flex;gap:5px;align-items:center}
-.l3pas input[type=range]{width:110px}#l3info{background:rgba(15,23,42,.8);color:#e2e8f0}
+.l3pas input[type=range],#l3sek input[type=range]{width:110px}#l3sek .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:3px 0}#l3sek .btn{padding:3px 8px;font-size:12px}#l3info{background:rgba(15,23,42,.8);color:#e2e8f0}
 #l3skala{position:absolute;right:10px;bottom:10px;width:14px;height:140px;border-radius:7px;z-index:2}#l3sk{position:absolute;right:30px;bottom:6px;height:150px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:#cbd5e1;z-index:2;text-align:right}
 .plotno{flex:1;position:relative;min-width:0}
 canvas#c{width:100%;height:100%;display:block;background:#fff;touch-action:none;cursor:grab}
@@ -205,8 +205,9 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
-    <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button>
+    <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
+   <div id="l3sek" style="display:none;position:absolute;left:8px;bottom:44px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:520px"></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
    <div class="podp" id="l3info">Wybierz nagranie.</div></div></section>
  </div>
@@ -379,6 +380,7 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
         f3=(f,t,tyt)=>'<a href="#" title="'+(tyt||'')+'" onclick="l2Gen3d(\''+f+'\');return false">'+t+'</a>',ch=!L2.chmura3d||!L2.chmura3d[w];
   pob+='<h5>Rysunki 2D (DXF)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Rzut: ściany do lica, okna, drzwi, pomieszczenia',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'',!jest)+
    (jest?wr('Rysunek: ściany z grubością, wymiary, opisy','wersja próbna','<a href="#" onclick="l2Rysunek(0);return false">⬇ DXF</a><a href="#" onclick="l2Rysunek(1);return false">👁 podgląd</a>'):'')+
+   (jest?wr('PDF A3 w skali: rzuty + przekroje przez chmurę','przekroje z Planu; bez nich – podłużny i poprzeczny przez środek','<a href="#" onclick="l2Pdf();return false">⬇ PDF</a>'):'')+
    b("l2PoziomyPlan()",'⬇ Przekrój poziomy','wysokość cięcia każdej kondygnacji – z zakładki Plan',ch);
   if(prz.length)pob+='<h5>Przekroje pionowe</h5>'+prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+cm(p.dl)+' cm, kond. '+p.kond)).join('');
   pob+='<h5>3D</h5>'+wr('Model ścian','od podłogi do sufitu',f3('model3d.dxf','DXF')+f3('model3d.obj','OBJ')+f3('model3d.stl','STL'))+
@@ -505,6 +507,9 @@ async function audZapisz(){const n=S.n,w=audWer();dymek('Zapisuję audyt…');$(
  let j;try{j=await (await fetch('api/l2_audyt?n='+encodeURIComponent(n)+'&w='+w,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(AUD.a)})).json()}catch(e){dymek('Brak połączenia – NIE zapisano',1);return}
  if(j.blad){dymek('NIE zapisano: '+j.blad,1);return}if(!S||S.n!=n)return;AUD.zm=false;AUD.a.zapisano=j.zapisano;
  if(j.blad_kontroli){AUD.blad=j.blad_kontroli;dymek('Zapisano audyt ('+j.zapisano+'), kontrola: '+j.blad_kontroli,1)}else{AUD.R=j;AUD.blad=null;dymek('Zapisano audyt i sprawdzono ('+j.zapisano+')')}audRys()}
+async function l2Pdf(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.n,pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';dymek('Tworzę PDF (rzuty i przekroje)…');$('dymek').style.background='#374151';
+ let j;try{j=await (await fetch('api/l2_pdf?n='+encodeURIComponent(n)+'&w='+w,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
+ if(j.blad){dymek(j.blad,1);return}dymek('PDF gotowy – pobieram');location.href=plik(pre+j.plik)}
 async function l2Kontrola(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';dymek('Sprawdzam…');$('dymek').style.background='#374151';
  let j;try{j=await (await fetch('api/l2_kontrola_audytu?n='+encodeURIComponent(S.n)+'&w='+w,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
  if(j.blad){dymek(j.blad,1);return}dymek('Gotowe');const k=j.karta,kol={'błąd':'#b91c1c','uwaga':'#b45309','info':'#1d4ed8'},ile=p=>j.uwagi.filter(u=>u.poziom==p).length;
@@ -1568,7 +1573,7 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
    const s_=p.srodek||p.seed;if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
-function l3Czysc(){if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
+function l3Czysc(){l3SekWyl();if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
 function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
@@ -1583,7 +1588,7 @@ function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz}))}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
  l3Wyrownaj();l3Podloga();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
@@ -1637,6 +1642,40 @@ function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.s
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);
  if(j=='gora')L3.cam.position.set(0,-0.001,R*1.15+e[2]);else L3.cam.position.set(-R*.55,-R*.85,R*.6+e[2]);L3.cam.lookAt(t);L3.ctl.update()}
+// ---------------------------------------------------------------- przekroj w 3D (4.12.2026, Piotr: "jak w przykladowym pliku" - chmura OSP)
+// pionowy plaster o zadanej grubosci; linia z przekrojow Planu albo podluzny / poprzeczny przez srodek budynku; suwak przesuwa
+// plaster prostopadle do linii, kamera "na wprost" patrzy prostopadle do plastra. Uklad: punkty L3 = uklad planu - L3.c.
+function l3SekLinie(){const L=[],kd=(L3.kd||[]).filter(k=>k.min&&k.max);let mn,mx;
+ if(kd.length){mn=[Math.min(...kd.map(k=>k.min[0])),Math.min(...kd.map(k=>k.min[1]))];mx=[Math.max(...kd.map(k=>k.max[0])),Math.max(...kd.map(k=>k.max[1]))]}
+ else{const e=L3.ext||[10,10];mn=[L3.c[0]-e[0]/2,L3.c[1]-e[1]/2];mx=[L3.c[0]+e[0]/2,L3.c[1]+e[1]/2]}
+ const cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
+ L.push({nazwa:'podłużny (oś X)',a:[mn[0]-0.5,cy],b:[mx[0]+0.5,cy],auto:1});L.push({nazwa:'poprzeczny (oś Y)',a:[cx,mx[1]+0.5],b:[cx,mn[1]-0.5],auto:1});
+ (L3.prz||[]).forEach(p=>L.push({nazwa:p.nazwa+'-'+p.nazwa,a:p.a,b:p.b,grub:p.grub}));return L}
+function l3Sek(){if(!L3.pkt){dymek('Najpierw wczytaj chmurę 3D',1);return}if(L3.sek){l3SekWyl();return}
+ const T=L3.T;L3.sekP=[0,1,2,3].map(()=>new T.Plane(new T.Vector3(1,0,0),1e9));L3.sek={i:0,g:10,off:0,dl:1};
+ L3.mat.clippingPlanes=[L3.gora,L3.dol].concat(L3.sekP);L3.mat.needsUpdate=true;if(L3.fl)L3.fl.visible=false;if(L3.pg)L3.pg.visible=false;   // podloga i pomieszczenia nie podlegaja cieciu - zaslanialy plaster
+ $('l3sb').classList.add('gl');$('l3sek').style.display='';l3SekLista();l3SekWprost()}
+function l3SekWyl(){if(!L3.sek)return;L3.sek=null;L3.mat.clippingPlanes=[L3.gora,L3.dol];L3.mat.needsUpdate=true;if(L3.fl)L3.fl.visible=$('l3podl').checked;if(L3.pg)L3.pg.visible=$('l3pomc').checked;$('l3sek').style.display='none';const b=$('l3sb');if(b)b.classList.remove('gl')}
+function l3SekLista(){const L=l3SekLinie(),s_=L3.sek;if(s_.i>=L.length)s_.i=0;const q=L[s_.i];
+ const R=Math.round(Math.max(...(L3.ext||[10,10]).slice(0,2))*100);
+ $('l3sek').innerHTML='<div class="r"><b>Przekrój</b><select class="btn" onchange="L3.sek.i=+this.value;L3.sek.off=0;l3SekLista();l3SekWprost()">'+L.map((p,i)=>'<option value="'+i+'"'+(i==s_.i?' selected':'')+'>'+esc(p.nazwa)+'</option>').join('')+'</select>'+
+  '<button class="btn" onclick="l3SekWprost()" title="Kamera prostopadle do plastra">👁 na wprost</button><button class="btn" onclick="l3SekWyl()">✕</button></div>'+
+  '<div class="r"><label>grubość <input type="range" min="2" max="100" value="'+s_.g+'" oninput="L3.sek.g=+this.value;l3SekUst()"> <span id="l3sg"></span></label>'+
+  '<label>przesuń <input type="range" min="'+(-R)+'" max="'+R+'" value="'+s_.off+'" oninput="L3.sek.off=+this.value;l3SekUst()"> <span id="l3so"></span></label>'+
+  '<label><input type="checkbox" '+(s_.dl?'checked':'')+' onchange="L3.sek.dl=this.checked?1:0;l3SekUst()">tylko długość linii</label></div>'+
+  '<div class="mala" style="color:#94a3b8">Przekroje A–A rysujesz na Planie (✂ Przekrój); tu widać je w chmurze 3D. PDF w skali: ⬇ Pobierz → PDF.</div>';
+ if(q.grub&&!s_.gUst){s_.g=Math.round(q.grub*100)}l3SekUst()}
+function l3SekGeom(){const q=l3SekLinie()[L3.sek.i],c=L3.c,a=[q.a[0]-c[0],q.a[1]-c[1]],b=[q.b[0]-c[0],q.b[1]-c[1]],dl=Math.hypot(b[0]-a[0],b[1]-a[1])||1,
+  t=[(b[0]-a[0])/dl,(b[1]-a[1])/dl],n=[-t[1],t[0]],o=L3.sek.off/100;return{a:[a[0]+n[0]*o,a[1]+n[1]*o],t,n,dl}}
+function l3SekUst(){const s_=L3.sek;if(!s_)return;const T=L3.T,G=l3SekGeom(),g=s_.g/200,M=L3.sc.matrixWorld,an=G.a[0]*G.n[0]+G.a[1]*G.n[1],at=G.a[0]*G.t[0]+G.a[1]*G.t[1];
+ const P=(nx,ny,k)=>new T.Plane(new T.Vector3(nx,ny,0),k).applyMatrix4(M);
+ const pl=[P(G.n[0],G.n[1],-an+g),P(-G.n[0],-G.n[1],an+g)];
+ if(s_.dl)pl.push(P(G.t[0],G.t[1],-at+0.05),P(-G.t[0],-G.t[1],at+G.dl+0.05));else pl.push(new T.Plane(new T.Vector3(1,0,0),1e9),new T.Plane(new T.Vector3(1,0,0),1e9));
+ pl.forEach((p,i)=>L3.sekP[i].copy(p));
+ const e1=$('l3sg'),e2=$('l3so');if(e1)e1.textContent=s_.g+' cm';if(e2)e2.textContent=(s_.off>0?'+':'')+s_.off+' cm'}
+function l3SekWprost(){if(!L3.sek)return;const T=L3.T,G=l3SekGeom(),zm=L3.zmax||3,M=L3.sc.matrixWorld;
+ const tg=new T.Vector3(G.a[0]+G.t[0]*G.dl/2,G.a[1]+G.t[1]*G.dl/2,zm/2).applyMatrix4(M),f=new T.Vector3(G.n[0],G.n[1],0).transformDirection(M);
+ const d=Math.max(G.dl,zm)*0.6/Math.tan(L3.cam.fov*Math.PI/360)+1;L3.cam.up.set(0,0,1);L3.cam.position.copy(tg).addScaledVector(f,-d);L3.ctl.target.copy(tg);L3.cam.lookAt(tg);L3.ctl.update();l3SekUst()}
 async function l3Trasa(){if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}
  if(!L3.pkt||!$('l3tr').checked||$('l3wer').value!='bez'||!(S.l2.pliki||[]).includes('_wynik/l2/trasa.csv'))return;const n=S.n;
  let t;try{t=await (await fetch(plik('_wynik/l2/trasa.csv'))).text()}catch(e){return}if(!S||S.n!=n||!L3.pkt)return;
