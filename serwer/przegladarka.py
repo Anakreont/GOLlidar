@@ -1643,6 +1643,8 @@ class H(BaseHTTPRequestHandler):
                     arg = ['cofnij']
                 elif re.fullmatch(r'-?\d{1,2}', q.get('k', '')) and re.fullmatch(r'(-?\d+(\.\d+)?,-?\d+(\.\d+)?;){2,200}-?\d+(\.\d+)?,-?\d+(\.\d+)?', q.get('pts', '')):
                     arg = ['dodaj', '--k', q['k'], '--pts', q['pts']]
+                elif re.fullmatch(r'(-?\d{1,2}:(-?\d+(\.\d+)?,-?\d+(\.\d+)?;){2,200}-?\d+(\.\d+)?,-?\d+(\.\d+)?\|?){1,50}', q.get('obs', '')):
+                    arg = ['dodaj', '--obs', q['obs'].rstrip('|')]
                 else:
                     return self._json({'blad': 'podaj k i pts (x,y;x,y;x,y)'}, 400)
                 with BLOK:

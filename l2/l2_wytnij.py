@@ -8,6 +8,7 @@ zostaje we wlasciwym miejscu po ponownym rzucie / obrocie. Wycinane sa wszystkie
 Oryginaly chmur zostaja obok (<nazwa>.oryg.pcd) - wyciecie zawsze liczone od oryginalu, "cofnij" przywraca je.
 
     python l2_wytnij.py <wynik> dodaj --k NR --pts "x,y;x,y;x,y"     # wielokat w ukladzie planu kondygnacji NR
+    python l2_wytnij.py <wynik> dodaj --obs "NR:x,y;x,y;x,y|NR:x,y;..."  # kilka obszarow naraz (jedno przeliczenie)
     python l2_wytnij.py <wynik> cofnij                               # usun wszystkie obszary, przywroc chmury
     python l2_wytnij.py <wynik> zastosuj                             # przelicz chmury z oryginalow wg wyciete.json
     python l2_wytnij.py <wynik> plan                                  # obszary w ukladzie planu (JSON) - dla przegladarki
@@ -156,6 +157,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('wynik'); ap.add_argument('op', choices=('dodaj', 'cofnij', 'zastosuj', 'plan'))
     ap.add_argument('--k', type=int, help='numer kondygnacji (nr z plan.json)'); ap.add_argument('--pts')
+    ap.add_argument('--obs', help='kilka obszarow: NR:x,y;x,y;x,y|NR:...')
     a = ap.parse_args(); wy = a.wynik
     if a.op == 'plan':
         PL = plan(wy); nr = {k['nr']: i for i, k in enumerate(PL['kondygnacje'])}; out = []
@@ -166,14 +168,20 @@ def main():
         print(json.dumps(out)); return
     if a.op == 'dodaj':
         PL = plan(wy); nr = [k['nr'] for k in PL['kondygnacje']]
-        if a.k not in nr:
-            sys.exit(f'nie ma kondygnacji {a.k}')
-        i = nr.index(a.k)
-        pts = [[float(v) for v in p.split(',')] for p in (a.pts or '').split(';') if p]
-        if len(pts) < 3:
-            sys.exit('obszar: co najmniej 3 punkty')
-        z0, z1 = zakres_z(PL, i)
-        O = obszary(wy) + [{'k': a.k, 'pts': np.round(do_surowej(PL, i, pts), 4).tolist(), 'z0': z0, 'z1': z1}]
+        lista = [(a.k, a.pts)] if a.pts else []
+        for o in (a.obs or '').split('|'):
+            if ':' in o:
+                kk, pp = o.split(':', 1); lista.append((int(kk), pp))
+        O = obszary(wy)
+        for kk, pp in lista:
+            if kk not in nr:
+                sys.exit(f'nie ma kondygnacji {kk}')
+            i = nr.index(kk)
+            pts = [[float(v) for v in p.split(',')] for p in pp.split(';') if p]
+            if len(pts) < 3:
+                sys.exit('obszar: co najmniej 3 punkty')
+            z0, z1 = zakres_z(PL, i)
+            O.append({'k': kk, 'pts': np.round(do_surowej(PL, i, pts), 4).tolist(), 'z0': z0, 'z1': z1})
         json.dump(O, open(os.path.join(wy, 'wyciete.json'), 'w', encoding='utf-8'))
     elif a.op == 'cofnij':
         try:
