@@ -805,17 +805,21 @@ def obroc_zapisane(wy, delta):
         return R(v[0], v[1]) if isinstance(v, list) and len(v) == 2 and all(isinstance(q, (int, float)) for q in v) else v
     def chodz(o, klucz=None):
         if isinstance(o, dict):
+            if klucz == 'wezly_el' and isinstance(o.get('x'), (int, float)) and isinstance(o.get('y'), (int, float)):
+                x_, y_ = R(o['x'], o['y']); return dict(o, x=x_, y=y_)
             return {k: chodz(v, k) for k, v in o.items()}
         if isinstance(o, list):
             if klucz in ('a', 'b', 'srodek', 'seed'):
                 return pkt(o)
+            if klucz == 'wezly':                                    # edytor rzutu: [{'id','x','y'}]
+                return [chodz(v, 'wezly_el') for v in o]
             if klucz == 'obrys':
                 return [pkt(v) for v in o]
             if klucz == 'sciany' and o and isinstance(o[0], list) and len(o[0]) == 4 and all(isinstance(q, (int, float)) for q in o[0]):
                 return [R(v[0], v[1]) + R(v[2], v[3]) for v in o]
             return [chodz(v) for v in o]
         return o
-    for n in ('przekroje.json', 'pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json', USTAW):
+    for n in ('przekroje.json', 'pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json', 'rzut_edytor.json', 'edytor_pom.json', USTAW):
         p = os.path.join(wy, n)
         if os.path.isfile(p):
             try:
@@ -1323,6 +1327,8 @@ class H(BaseHTTPRequestHandler):
             pl['rzut_blad'] = W_L2_BLAD.get((q['n'], q.get('w') or 'bez'))
             pr = os.path.join(wy, 'pomieszczenia_poprawione.json')     # reczne poprawki pomieszczen (l2_pom_edycja.py)
             pl['pom_reczne'] = json.load(open(pr, encoding='utf-8')) if os.path.isfile(pr) else None
+            pe_ = os.path.join(wy, 'rzut_edytor.json')                    # edytor rzutu: wezly i sciany (4.12.2026)
+            pl['edytor'] = json.load(open(pe_, encoding='utf-8')) if os.path.isfile(pe_) else {}
             pk_ = os.path.join(wy, 'kondygnacje_reczne.json')
             pl['kond_reczne'] = json.load(open(pk_, encoding='utf-8')) if os.path.isfile(pk_) else {}
             pl['ustawienia'] = ustawienia(wy)
@@ -1712,6 +1718,38 @@ class H(BaseHTTPRequestHandler):
             if r.returncode != 0:
                 return self._json({'blad': (r.stderr or r.stdout)[-600:]}, 500)
             return self._json({'ok': True, 'wynik': r.stdout.strip()[-400:]})
+        if u.path == '/api/l2_edytor':
+            # 4.12.2026: edytor rzutu (wezly, sciany, linie podzialu) -> rzut_edytor.json + pomieszczenia jako obrysy (l2_pom_edycja z_edytora)
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak plan.json - przelicz rzut z chmury'}, 409)
+            dl = int(self.headers.get('Content-Length') or 0)
+            try:
+                d = json.loads(self.rfile.read(min(dl, 5000000)) or b'{}'); kn = int(d['k'])
+                wez = [{'id': str(v['id'])[:20], 'x': round(float(v['x']), 4), 'y': round(float(v['y']), 4)} for v in d.get('wezly', [])[:20000]]
+                sc_ = [{'id': str(v['id'])[:20], 'a': str(v['a'])[:20], 'b': str(v['b'])[:20], 'wirt': bool(v.get('wirt'))} for v in d.get('sciany', [])[:20000]]
+                pom = [{'obrys': [[round(float(x), 4), round(float(y), 4)] for x, y in p_['obrys']][:2000], 'nazwa': str(p_.get('nazwa') or '')[:60]}
+                       for p_ in d.get('pom', [])[:2000]]
+            except (ValueError, TypeError, KeyError, IndexError):
+                return self._json({'blad': 'zle dane edytora'}, 400)
+            pe_ = os.path.join(wy, 'rzut_edytor.json')
+            ed = json.load(open(pe_, encoding='utf-8')) if os.path.isfile(pe_) else {}
+            ed[str(kn)] = {'wezly': wez, 'sciany': sc_, 'czas': time.strftime('%Y-%m-%d %H:%M')}
+            json.dump(ed, open(pe_, 'w', encoding='utf-8'), ensure_ascii=False)
+            json.dump({'pom': pom}, open(os.path.join(wy, 'edytor_pom.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+            with BLOK:
+                if (q['n'], w) in W_L2N:
+                    return self._json({'blad': 'chwila - trwa: ' + W_L2N[(q['n'], w)]}, 409)
+                W_L2N[(q['n'], w)] = 'pomieszczenia'
+            try:
+                r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_pom_edycja.py'), wy, 'z_edytora', '--k', str(kn)],
+                                   capture_output=True, text=True, env=ENV_DZIECI, timeout=900)
+            finally:
+                with BLOK:
+                    W_L2N.pop((q['n'], w), None)
+            if r.returncode != 0:
+                return self._json({'blad': (r.stderr or r.stdout).strip()[-500:]}, 500)
+            return self._json({'ok': True})
         if u.path == '/api/l2_ustaw':
             # ustawienia budynku z Planu: polnoc (roza wiatrow), temperatura domyslna i temperatury pomieszczen
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)

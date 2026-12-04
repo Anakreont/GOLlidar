@@ -523,7 +523,7 @@ def przelicz(wy, PL, ED, tylko=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane', 'rozetnij_sciane'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane', 'rozetnij_sciane', 'z_edytora'))
     ap.add_argument('--pts', help='obrys: x,y;x,y;... (narozniki klikniete na planie)'); ap.add_argument('--luzno', action='store_true', help='obrys bez prostowania do katow prostych')
     ap.add_argument('--k', type=int); ap.add_argument('--x', type=float); ap.add_argument('--y', type=float)
     ap.add_argument('--x2', type=float); ap.add_argument('--y2', type=float)
@@ -647,6 +647,22 @@ def main():
         if np.hypot(a.x2 - a.x, a.y2 - a.y) < 0.1:
             raise SystemExit('za krótka kreska')
         E['sciany'][a.id] = [round(a.x, 3), round(a.y, 3), round(a.x2, 3), round(a.y2, 3)]
+    elif a.op == 'z_edytora':                              # 4.12.2026 19:30: edytor rzutu (wezly i sciany) -> pomieszczenia obrysowane
+        ep = wczytaj(wy, 'edytor_pom.json', {})
+        nowe = []
+        for q in ep.get('pom', []):
+            xy = np.asarray(q.get('obrys') or [], float)
+            if xy.ndim != 2 or len(xy) < 3 or xy.shape[1] != 2:
+                continue
+            try:
+                from shapely.geometry import Polygon
+                from shapely.ops import polylabel
+                c_ = polylabel(Polygon(xy).buffer(0), tolerance=0.02); sd = [c_.x, c_.y]
+            except Exception:
+                sd = xy.mean(0).tolist()
+            nowe.append({'id': len(nowe) + 1, 'seed': [round(float(sd[0]), 3), round(float(sd[1]), 3)], 'nazwa': str(q.get('nazwa') or '')[:60],
+                         'obrys': np.round(xy, 3).tolist()})
+        E['pom'] = nowe; E['sciany'] = []
     elif a.op == 'rozetnij_sciane':                        # 4.12.2026 19:14: dorysowana sciana -> dwie w punkcie klikniecia
         if not (0 <= a.id < len(E['sciany'])):
             raise SystemExit('nie ma takiej ściany')

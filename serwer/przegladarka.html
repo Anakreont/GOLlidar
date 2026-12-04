@@ -771,7 +771,7 @@ function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!(S.czujniki||{}).l2){P2.d=null;pan.innerHTML='<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';p2Rys();return}
  const w=p2W(),kl=S.n+'|'+w;if(!wymus&&P2.klucz==kl&&P2.d){p2Narzedzia();p2Panel();p2Rys();return}
- if(P2.n!=S.n){P2.k=0;P2.A=null;P2.nar='reka';P2.poly=[];P2.pomiary=[];P2.pomTryb=false;P2.selA=null}P2.n=S.n;
+ if(P2.n!=S.n){P2.k=0;P2.A=null;P2.nar='reka';P2.poly=[];P2.pomiary=[];P2.pomTryb=false;P2.selA=null;P2.edTryb=false;P2.ed=null}P2.n=S.n;
  if(P2.klucz!=kl){P2.d=null;P2.klucz=null;p2Rys();pan.innerHTML='<p class="mala">Wczytuję plan…</p>'}   // inne nagranie: stary plan znika od razu
  let r,j;try{r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);j=await r.json()}catch(e){pan.innerHTML='Brak połączenia z serwerem';return}
  if(!S||S.n+'|'+p2W()!=kl)return;
@@ -787,10 +787,12 @@ function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTM
 function p2Narzedzia(){const d=P2.d;let h='';
  if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
  h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój'],['wytnij','🧹 Wytnij']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+
-  ((P2.doWyc||[]).length?'<button class="btn" style="background:#dc2626;color:#fff;border-color:#dc2626" onclick="p2Wytnij()">🧹 Wytnij zaznaczone ('+P2.doWyc.length+')</button><button class="btn" title="Usuń ostatni zaznaczony obszar" onclick="P2.doWyc.pop();p2Narzedzia();p2Panel();p2Rys()">↶</button><button class="btn" onclick="P2.doWyc=[];p2Narzedzia();p2Panel();p2Rys()">✕ Wyczyść</button>':'')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
+  ((P2.doWyc||[]).length?'<button class="btn" style="background:#dc2626;color:#fff;border-color:#dc2626" onclick="p2Wytnij()">🧹 Wytnij zaznaczone ('+P2.doWyc.length+')</button><button class="btn" title="Usuń ostatni zaznaczony obszar" onclick="P2.doWyc.pop();p2Narzedzia();p2Panel();p2Rys()">↶</button><button class="btn" onclick="P2.doWyc=[];p2Narzedzia();p2Panel();p2Rys()">✕ Wyczyść</button>':'')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn'+(P2.edTryb?' akt':'')+'" title="Edytor rzutu: węzły i ściany jak w lekkim CAD" onclick="edTryb()">📐 Edytor rzutu</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
  if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_obrys','✏ Obrysuj'],['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_przesun','✥ Przesuń ścianę'],['p_rozetnij','⌇ Rozetnij ścianę'],['p_dotnij','⇥ Dociągnij / utnij'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
   .map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn" title="Cofnij ostatnią zmianę pomieszczeń (Ctrl+Z), do 50 kroków" onclick="p2PomCofnij()">↶ Cofnij</button>';
+ if(P2.edTryb)h+=edPasek();
  $('p2nar').innerHTML=h;
+ if(ED_PODP[P2.nar]){$('p2podp').textContent=ED_PODP[P2.nar];$('cp2').style.cursor='crosshair';return}
  const sh=' · prosto wzdłuż / w poprzek ścian, Ctrl – dowolny kąt · Shift – bez przyciągania · cyfry + Enter – długość w cm · Esc – anuluj';
  const PT={wytnij:P2.poly.length?'🧹 kliknij kolejne narożniki obszaru; zakończ: klik w pierwszy punkt albo dwuklik · Ctrl – dowolny kąt · Esc – anuluj':'🧹 obrysuj obszary zbędnych punktów (odbicia za oknem, lustro, ludzie) – możesz zaznaczyć kilka, potem czerwony przycisk „Wytnij zaznaczone”',p_obrys:P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter · kursor łapie ściany (zielony znacznik), Alt – bez łapania · Esc – anuluj':'✏ klikaj narożniki pomieszczenia – kursor łapie linie ścian, po zamknięciu program wyprostuje obrys i dosunie boki do lica',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
   p_podziel:P2.A?'kliknij koniec linii podziału'+sh:'✂ kliknij początek linii podziału pomieszczenia',p_polacz:P2.selA?'kliknij drugie pomieszczenie do połączenia':'⊕ kliknij pierwsze pomieszczenie',
@@ -811,10 +813,10 @@ async function p2Wytnij(_,cofnij){const D=P2.doWyc||[];if(!cofnij&&!D.length){dy
 async function p2Przytnij(wl){if(!confirm(wl?'Włączyć automatyczne przycięcie chmury do obrysu budynku? Rzut i 3D przeliczą się (ok. 1 min).':'Wyłączyć automatyczne przycięcie? Wrócą punkty spoza budynku (widok przez okna). Rzut i 3D przeliczą się (ok. 1 min).'))return;
  try{const r=await fetch('api/l2_wytnij?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&przytnij='+wl,{method:'POST'}),j=await r.json();if(!r.ok||j.blad){dymek(j.blad||'Błąd',1);return}}catch(e){dymek('Brak połączenia z serwerem',1);return}
  dymek('Przeliczam rzut i 3D… (plan odświeży się sam)');setTimeout(()=>p2Wczytaj(1),1500)}
-function p2Narz(n){P2.nar=n;P2.A=null;P2.mv=null;P2.wpis='';P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
+function p2Narz(n){P2.nar=n;P2.A=null;P2.mv=null;P2.wpis='';if(P2.ed){P2.ed.A=null;P2.ed.drag=null}P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
 // ---- reczne poprawianie pomieszczen (l2/l2_pom_edycja.py przez /api/l2_pom)
 function p2PomK(){const d=P2.d,k=p2K();if(!d||!k||!d.pom_reczne)return null;return d.pom_reczne.kondygnacje.find(q=>q.nr==k.nr)||null}
-async function p2PomTryb(){if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót” – zapisany obrót nie jest jeszcze w rzucie, pomieszczenia trafiłyby w złe miejsce',1);return}P2.pomTryb=!P2.pomTryb;if(!P2.pomTryb){p2Narz('reka');return}P2.war.pom=1;p2Warstwy();
+async function p2PomTryb(){if(P2.edTryb){dymek('Najpierw zamknij edytor rzutu (📐)',1);return}if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót” – zapisany obrót nie jest jeszcze w rzucie, pomieszczenia trafiłyby w złe miejsce',1);return}P2.pomTryb=!P2.pomTryb;if(!P2.pomTryb){p2Narz('reka');return}P2.war.pom=1;p2Warstwy();
  if(P2.d&&!P2.d.pom_reczne){if(!await p2Pom('start',{},'Przejmuję pomieszczenia z automatu…'))return}p2Narz('p_dodaj')}
 async function p2Pom(op,par,txt){const k=p2K();dymek(txt||'Liczę pomieszczenia…');$('dymek').style.background='#374151';
  const u='api/l2_pom?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&op='+op+(k?'&k='+k.nr:'')+Object.entries(par||{}).map(([a,b])=>'&'+a+'='+encodeURIComponent(b)).join('');
@@ -934,7 +936,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
   for(let x=Math.floor(a0);x<=a1;x++){const p=p2E0(x,0)[0];g.moveTo(p,0);g.lineTo(p,r.height)}for(let y=Math.floor(b0);y<=b1;y++){const p=p2E0(0,y)[1];g.moveTo(0,p);g.lineTo(r.width,p)}g.stroke()}
  const linia=(pts,kol,sz,dash)=>{if(pts.length<2)return;g.strokeStyle=kol;g.lineWidth=sz;g.setLineDash(dash||[]);g.beginPath();pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.setLineDash([])};
  const kropki=(pts,kol,rr)=>{g.fillStyle=kol;for(const p of pts){const[x,y]=E(p[0],p[1]);g.fillRect(x-rr/2,y-rr/2,rr,rr)}};
- const PR=p2PomK();if(V.pom&&PR)p2RysPom(g,p2ER,PR);
+ const PR=p2PomK();if(V.pom&&PR&&!P2.edTryb)p2RysPom(g,p2ER,PR);
  if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.obrys)return;g.fillStyle='rgba(22,163,74,.10)';g.beginPath();p.obrys.forEach((q,i)=>{const[x,y]=E(q[0],q[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill()});
  if(V.skosy)Object.entries(k.skosy||{}).forEach(([h,cs])=>cs.forEach(c_=>linia(c_,h.startsWith('1.4')?'#f59e0b':'#a855f7',1.2,[6,4])));
  if(V.pkt)kropki(k.sciany_pkt,'rgba(75,85,99,.55)',Math.max(1.2,Math.min(3,s*0.03)));
@@ -957,6 +959,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
   pts.forEach(p=>{const[x,y]=E(p[0],p[1]);g.fillStyle=kol;g.fillRect(x-3,y-3,6,6)})};
  P2.pomiary.filter(m=>m.k==P2.k).forEach(m=>{if(m.typ=='linia'){linia(m.pts,'#ea580c',2.5);const[x,y]=E((m.pts[0][0]+m.pts[1][0])/2,(m.pts[0][1]+m.pts[1][1])/2);napis(cm(m.dl,1)+' cm',x,y-6,'#c2410c')}
   else{wiel(m.pts,1,'#ea580c');const c_=m.pts.reduce((a,p)=>[a[0]+p[0]/m.pts.length,a[1]+p[1]/m.pts.length],[0,0]),[x,y]=E(c_[0],c_[1]);napis(liczba(m.pole)+' m²',x,y,'#c2410c');napis('obw. '+cm(m.obw,1)+' cm',x,y+20,'#9a3412')}});
+ if(P2.edTryb)edRys(g,E);
  const kur=P2.kur&&(P2.A||P2.poly.length)?p2Prosto(P2.A||P2.poly[P2.poly.length-1],P2.kur):null;
  if(P2.mv&&P2.kur){const q=p2MvPoz();if(q){linia([[P2.mv.w[0],P2.mv.w[1]],[P2.mv.w[2],P2.mv.w[3]]],'#9ca3af',2,[3,3]);linia([[q[0],q[1]],[q[2],q[3]]],'#7c3aed',3,[6,4]);const[x,y]=E((q[0]+q[2])/2,(q[1]+q[3])/2);napis(cm(Math.hypot(q[2]-q[0],q[3]-q[1]),1)+' cm',x+30,y-10,'#111827')}}
  if(P2.wpis&&P2.kur){const[x,y]=E(P2.kur[0],P2.kur[1]);napis('⌨ '+P2.wpis.replace('.',',')+' cm ↵',x+34,y+12,'#2563eb')}
@@ -1101,6 +1104,7 @@ document.addEventListener('keydown',e=>{if(P2.pomTryb&&(e.ctrlKey||e.metaKey)&&!
   if(P2.A||P2.poly.length){P2.A=null;if(P2.poly.length)P2.poly.pop();p2Narzedzia();p2Rys()}else p2PomCofnij()}});
 document.addEventListener('keydown',e=>{if(P2.kamSel!=null&&$('modal').classList.contains('otw')){if(e.key=='ArrowLeft')p2Klatka(P2.kamSel-1);if(e.key=='ArrowRight')p2Klatka(P2.kamSel+1)}});
 async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
+ if(P2.edTryb&&P2.nar.startsWith('e_')){await edKlik(px,py,x,y);return}
  if(p2SnapOn()){const sn=p2Snap(x,y);if(sn)[x,y]=sn.p}
  if(P2.nar.startsWith('p_')){const n=P2.nar;
   if(n=='p_dodaj'){await p2Pom('dodaj',{x:x.toFixed(3),y:y.toFixed(3)});return}
@@ -1136,19 +1140,33 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
  if(naj)naj()}
 (function(){const c=$('cp2');const pt=new Map();let st=null,ruch=false,pinch=null;
  c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.offsetX,e.offsetY]);ruch=false;st={x:e.offsetX,y:e.offsetY,wx:P2.w.x,wy:P2.w.y,roza:p2RozaTraf(e.offsetX,e.offsetY)};
+  if(P2.edTryb&&P2.nar=='e_wybierz'&&pt.size==1&&e.button===0&&edStartCiagniecia(e.offsetX,e.offsetY))st.ed=true;
   if(pt.size==2){const[a,b]=[...pt.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:P2.w.s}}});
  c.addEventListener('pointermove',e=>{P2.shift=e.shiftKey;P2.alt=e.altKey;P2.ctrl=e.ctrlKey||e.metaKey;if(P2.nar!='reka'){P2.kurS=p2S(e.offsetX,e.offsetY);p2KurUst();p2Rys()}if(!pt.has(e.pointerId)){if(P2.nar=='reka')c.style.cursor=p2RozaTraf(e.offsetX,e.offsetY)?'pointer':'grab';return}pt.set(e.pointerId,[e.offsetX,e.offsetY]);
   if(st&&st.roza&&pt.size==1){ruch=true;p2RozaCiagnij(e.offsetX,e.offsetY,e.shiftKey);return}
+  if(st&&st.ed&&pt.size==1){if(Math.hypot(e.offsetX-st.x,e.offsetY-st.y)>3){ruch=true;edCiagnij(e.offsetX,e.offsetY)}return}
   if(pt.size==2&&pinch){const[a,b]=[...pt.values()];P2.w.s=Math.max(2,Math.min(800,pinch.s*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d));ruch=true;p2Rys();return}
   if(Math.hypot(e.offsetX-st.x,e.offsetY-st.y)>5)ruch=true;if(ruch){P2.w.x=st.wx-(e.offsetX-st.x)/P2.w.s;P2.w.y=st.wy+(e.offsetY-st.y)/P2.w.s;p2Rys()}});
+ c.addEventListener('contextmenu',e=>{if(P2.edTryb&&P2.ed&&P2.ed.A){e.preventDefault();P2.ed.A=null;p2Rys()}});
  c.addEventListener('pointerleave',()=>{if(P2.kur){P2.kur=null;P2.kurS=null;P2.snap=null;p2Rys()}});
- c.addEventListener('pointerup',e=>{P2.shift=e.shiftKey;P2.ctrl=e.ctrlKey||e.metaKey;const by=pt.size;pt.delete(e.pointerId);if(pt.size<2)pinch=null;if(st&&st.roza){const kl=!ruch;st.roza=false;if(kl)dymek('Róża wiatrów: przeciągnij literę N w stronę północy (Shift – co 15°)');else p2RozaZapisz();return}if(by==1&&!ruch)p2Klik(e.offsetX,e.offsetY)});
+ c.addEventListener('pointerup',e=>{P2.shift=e.shiftKey;P2.ctrl=e.ctrlKey||e.metaKey;const by=pt.size;pt.delete(e.pointerId);if(pt.size<2)pinch=null;
+  if(st&&st.ed){st.ed=false;if(ruch){edKoniecCiagniecia();return}if(P2.ed)P2.ed.drag=null}if(st&&st.roza){const kl=!ruch;st.roza=false;if(kl)dymek('Róża wiatrów: przeciągnij literę N w stronę północy (Shift – co 15°)');else p2RozaZapisz();return}if(by==1&&!ruch)p2Klik(e.offsetX,e.offsetY)});
  c.addEventListener('pointercancel',e=>{pt.delete(e.pointerId);pinch=null;P2.pnTmp=null});
  c.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=p2S(e.offsetX,e.offsetY),f=Math.exp(-e.deltaY*0.0015);P2.w.s=Math.max(2,Math.min(800,P2.w.s*f));const[x2,y2]=p2S(e.offsetX,e.offsetY);P2.w.x+=x-x2;P2.w.y+=y-y2;p2Rys()},{passive:false});
  c.addEventListener('dblclick',()=>{if(P2.nar=='p_obrys'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2ObrysZamknij();return}if(P2.nar=='pole'||P2.nar=='wytnij'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2Zamknij();return}if(P2.nar!='reka')return;p2Dopasuj();p2Rys()});
  const shiftZm=e=>{const ct=e.ctrlKey||e.metaKey;if(P2.shift!=e.shiftKey||P2.alt!=e.altKey||!!P2.ctrl!=ct){P2.shift=e.shiftKey;P2.alt=e.altKey;P2.ctrl=ct;if(P2.kur){p2KurUst();p2Rys()}}};
  document.addEventListener('keyup',shiftZm);
  document.addEventListener('keydown',e=>{shiftZm(e);if(!$('wpl2').classList.contains('akt'))return;
+  if(P2.edTryb&&P2.ed&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){const E_=P2.ed,ct=e.ctrlKey||e.metaKey;
+   if(ct&&(e.key=='z'||e.key=='Z')&&!e.shiftKey){e.preventDefault();edCofnij();return}
+   if(ct&&(e.key=='y'||e.key=='Y'||((e.key=='z'||e.key=='Z')&&e.shiftKey))){e.preventDefault();edPonow();return}
+   const dl=E_.A||(E_.sel&&E_.sel.typ=='s');
+   if(dl&&(/^[0-9]$/.test(e.key)||e.key==','||e.key=='.')){P2.wpis=(P2.wpis||'')+(e.key==','?'.':e.key);e.preventDefault();p2Rys();return}
+   if(P2.wpis&&e.key=='Backspace'){P2.wpis=P2.wpis.slice(0,-1);e.preventDefault();p2Rys();return}
+   if(P2.wpis&&e.key=='Enter'){const v=parseFloat(P2.wpis);P2.wpis='';e.preventDefault();if(v>0)edWpisz(v);p2Rys();return}
+   if(e.key=='Escape'){P2.wpis='';E_.A=null;E_.sel=null;p2Rys();return}
+   if((e.key=='Delete'||e.key=='Backspace')&&E_.sel&&E_.sel.typ!='p'){e.preventDefault();edZapamietaj();edUsun(E_.sel);p2Narzedzia();p2Rys();return}
+   return}
   if(e.key=='Escape'&&(P2.A||P2.poly.length||P2.mv)){P2.A=null;P2.mv=null;P2.poly=[];p2Narzedzia();p2Rys()}
   // 4.12.2026 19:21: dlugosc z klawiatury jak w CAD: w trakcie rysowania wpisz cm (np. 345) i Enter - punkt w kierunku kursora
   const rys=(P2.A||P2.poly.length)&&['miara','pole','p_obrys','p_sciana','p_podziel','wytnij','przekroj'].includes(P2.nar);
@@ -1159,6 +1177,129 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
   if(e.key=='Escape')P2.wpis='';
   if(e.key=='Enter'&&P2.nar=='pole')p2Zamknij();if(e.key=='Enter'&&P2.nar=='p_obrys')p2ObrysZamknij()});
  new ResizeObserver(()=>p2Rys()).observe($('pp2'))})();
+// ================================================================ EDYTOR RZUTU (4.12.2026) – lekki CAD na planie
+// Model: wezly {id,x,y} [m] i sciany {id,a,b,wirt} (wirt = linia podzialu bez sciany). Pomieszczenia = zamkniete obszary
+// grafu (liczone na biezaco), pole wzorem Gaussa. Zapis: rzut_edytor.json + pomieszczenia jako obrysy (l2_pom_edycja z_edytora),
+// wiec wysokosc, kubatura, PN-ISO, CSV, DXF i TERMOCAD licza sie dalej po staremu.
+const ED_NAR=[['e_wybierz','↖ Wybierz / ciągnij'],['e_sciana','／ Ściana'],['e_podzial','┆ Linia podziału'],['e_rozetnij','⌇ Wstaw węzeł'],['e_usun','🗑 Usuń'],['e_nazwa','✎ Nazwa']];
+function edId(){return Math.random().toString(36).slice(2,9)}
+function edPusty(nr){return{k:nr,W:[],S:[],N:[],hist:[],fut:[],zm:0,A:null,sel:null,drag:null}}
+function edWezel(id){return P2.ed.W.find(w=>w.id==id)}
+function edZapamietaj(){const e=P2.ed;e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));if(e.hist.length>100)e.hist.shift();e.fut=[];e.zm++;e._pola=null}
+function edCofnij(){const e=P2.ed;if(!e.hist.length){dymek('Nie ma czego cofnąć');return}e.fut.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));Object.assign(e,JSON.parse(e.hist.pop()));e.sel=null;e.A=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
+function edPonow(){const e=P2.ed;if(!e.fut.length){dymek('Nie ma czego ponowić');return}e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));Object.assign(e,JSON.parse(e.fut.pop()));e.sel=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
+function edLaduj(){const k=p2K();if(!k)return;const z=(P2.d.edytor||{})[String(k.nr)],e=edPusty(k.nr);
+ if(z){e.W=(z.wezly||[]).map(w=>({id:w.id,x:w.x,y:w.y}));e.S=(z.sciany||[]).map(s=>({id:s.id,a:s.a,b:s.b,wirt:!!s.wirt}))}
+ const PR=p2PomK();e.N=(PR&&PR.pomieszczenia||[]).filter(p=>p.nazwa&&(p.srodek||p.seed)).map(p=>{const c=p.srodek||p.seed;return{x:c[0],y:c[1],nazwa:p.nazwa}});
+ P2.ed=e;if(!z)edImport(true)}
+// graf z obrysow pomieszczen (poprawionych, a gdy ich nie ma - z automatu); wezly blizej niz 3 cm scalane
+function edImport(cicho){const k=p2K(),PR=p2PomK();let pom=(PR&&PR.pomieszczenia||[]).filter(p=>p.obrys&&p.obrys.length>=3);
+ if(!pom.length)pom=(k.pomieszczenia||[]).filter(p=>p.obrys&&p.obrys.length>=3);
+ if(!pom.length){if(!cicho)dymek('Brak pomieszczeń do wczytania – narysuj ściany narzędziem „Ściana”',1);return}
+ if(!cicho){if(P2.ed.W.length&&!confirm('Zastąpić narysowany rzut obrysami pomieszczeń?'))return;edZapamietaj()}
+ const e=P2.ed;e.W=[];e.S=[];const wez=(x,y)=>{for(const w of e.W)if(Math.hypot(w.x-x,w.y-y)<0.03)return w.id;const id=edId();e.W.push({id,x,y});return id};
+ pom.forEach(p=>{const o=p.obrys,ids=o.map(q=>wez(q[0],q[1]));for(let i=0;i<ids.length;i++){const a=ids[i],b=ids[(i+1)%ids.length];
+  if(a!=b&&!e.S.some(s=>(s.a==a&&s.b==b)||(s.a==b&&s.b==a)))e.S.push({id:edId(),a,b,wirt:false})}});
+ e._pola=null;if(!cicho){p2Narzedzia();p2Rys();dymek('Wczytano '+pom.length+' pomieszczeń jako '+e.S.length+' odcinków')}}
+// ---- geometria
+function edPolePoly(o){let A=0;for(let i=0;i<o.length;i++){const p=o[i],q=o[(i+1)%o.length];A+=p[0]*q[1]-q[0]*p[1]}return A/2}
+function edPola(){const e=P2.ed;if(e._pola)return e._pola;const sas={};e.W.forEach(w=>sas[w.id]=[]);
+ e.S.forEach(s=>{if(sas[s.a]&&sas[s.b]&&s.a!=s.b){sas[s.a].push(s.b);sas[s.b].push(s.a)}});
+ const W={};e.W.forEach(w=>W[w.id]=w);const kat=(u,v)=>Math.atan2(W[v].y-W[u].y,W[v].x-W[u].x);
+ for(const u in sas)sas[u]=[...new Set(sas[u])].sort((p,q)=>kat(u,p)-kat(u,q));
+ const byl=new Set(),pola=[];
+ for(const u in sas)for(const v of sas[u]){if(byl.has(u+'>'+v))continue;const cyk=[];let a=u,b=v,n=0;
+  while(!byl.has(a+'>'+b)&&n++<5000){byl.add(a+'>'+b);cyk.push(a);const L=sas[b],i=L.indexOf(a),c=L[(i-1+L.length)%L.length];a=b;b=c}
+  if(a!=u||b!=v||cyk.length<3)continue;const o=cyk.map(id=>[W[id].x,W[id].y]),A=edPolePoly(o);if(A>0.3)pola.push({o,A,ids:cyk})}
+ pola.forEach(p=>{p.c=edSrodek(p.o);const n=e.N.find(q=>p2WPoly(p.o,q.x,q.y));p.nazwa=n?n.nazwa:''});
+ pola.sort((p,q)=>q.c[1]-p.c[1]||p.c[0]-q.c[0]);pola.forEach((p,i)=>p.nr=i+1);e._pola=pola;return pola}
+function edSrodek(o){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;o.forEach(p=>{x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])});
+ let best=null,bd=-1,st=Math.max(x1-x0,y1-y0)/20,cx=(x0+x1)/2,cy=(y0+y1)/2,r=Math.max(x1-x0,y1-y0)/2;
+ for(let it=0;it<3;it++){for(let x=cx-r;x<=cx+r+1e-9;x+=st)for(let y=cy-r;y<=cy+r+1e-9;y+=st){if(!p2WPoly(o,x,y))continue;const d=p2DoKrawedzi(o,x,y);if(d>bd){bd=d;best=[x,y]}}
+  if(!best)break;cx=best[0];cy=best[1];r=st*1.5;st=st/5}return best||[(x0+x1)/2,(y0+y1)/2]}
+function edOrto(a,p){if(P2.ctrl)return p;const b=p2Kat(),v=[p[0]-a[0],p[1]-a[1]],t=Math.atan2(v[1],v[0]),ts=b+Math.round((t-b)/(Math.PI/2))*Math.PI/2;
+ if(Math.abs(Math.atan2(Math.sin(t-ts),Math.cos(t-ts)))>12*Math.PI/180)return p;const L=Math.hypot(...v)*Math.cos(t-ts);return[a[0]+L*Math.cos(ts),a[1]+L*Math.sin(ts)]}
+// przyciaganie: wezel > srodek sciany > sciana edytora > linie z rzutu (Alt - bez)
+function edSnap(x,y,bezW){const[px,py]=p2E(x,y),e=P2.ed;if(P2.alt)return{p:[x,y]};let w_=null,dw=12;
+ e.W.forEach(w=>{if(w.id==bezW)return;const[a,b]=p2E(w.x,w.y),d=Math.hypot(a-px,b-py);if(d<dw){dw=d;w_=w}});if(w_)return{p:[w_.x,w_.y],w:w_.id,typ:'wezel'};
+ let s_=null,ds=10,pp=null,mid=false;e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B||s.a==bezW||s.b==bezW)return;
+  const m=[(A.x+B.x)/2,(A.y+B.y)/2],[mx,my]=p2E(m[0],m[1]);if(Math.hypot(mx-px,my-py)<9){s_=s;pp=m;ds=0;mid=true;return}
+  const vx=B.x-A.x,vy=B.y-A.y,L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-A.x)*vx+(y-A.y)*vy)/L2)),q=[A.x+t*vx,A.y+t*vy],[u,v]=p2E(q[0],q[1]),d=Math.hypot(u-px,v-py);
+  if(d<ds&&!mid){ds=d;s_=s;pp=q}});
+ if(s_)return{p:pp,s:s_.id,typ:mid?'srodek':'sciana'};const sn=p2Snap(x,y);return sn?{p:sn.p,typ:sn.typ}:{p:[x,y]}}
+function edWezelW(sn){const e=P2.ed;if(sn.w)return sn.w;const id=edId();e.W.push({id,x:sn.p[0],y:sn.p[1]});if(sn.s)edRozetnij(sn.s,id);return id}
+function edRozetnij(sid,nid){const e=P2.ed,i=e.S.findIndex(s=>s.id==sid);if(i<0)return;const s=e.S[i];e.S.splice(i,1,{id:edId(),a:s.a,b:nid,wirt:s.wirt},{id:edId(),a:nid,b:s.b,wirt:s.wirt})}
+function edSprzataj(){const e=P2.ed;e.S=e.S.filter(s=>s.a!=s.b&&edWezel(s.a)&&edWezel(s.b));const uz=new Set();e.S.forEach(s=>{uz.add(s.a);uz.add(s.b)});e.W=e.W.filter(w=>uz.has(w.id));e._pola=null}
+function edTraf(px,py){const e=P2.ed;let w_=null,dw=10;e.W.forEach(w=>{const[a,b]=p2E(w.x,w.y),d=Math.hypot(a-px,b-py);if(d<dw){dw=d;w_=w}});if(w_)return{typ:'w',id:w_.id};
+ let s_=null,ds=8;e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return;const[a,b]=p2E(A.x,A.y),[c,d]=p2E(B.x,B.y),L=Math.hypot(c-a,d-b)||1,t=Math.max(0,Math.min(1,((px-a)*(c-a)+(py-b)*(d-b))/L/L)),q=Math.hypot(a+t*(c-a)-px,b+t*(d-b)-py);if(q<ds){ds=q;s_=s}});
+ if(s_)return{typ:'s',id:s_.id};const[x,y]=p2S(px,py),p=edPola().find(p=>p2WPoly(p.o,x,y));return p?{typ:'p',nr:p.nr}:null}
+// ---- tryb i narzedzia
+function edTryb(){if(!P2.edTryb){if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót”',1);return}P2.edTryb=true;P2.pomTryb=false;edLaduj();p2Narz('e_wybierz');dymek('Edytor rzutu: przeciągaj narożniki i ściany, rysuj nowe; na koniec „💾 Zapisz rzut”');return}
+ if(P2.ed&&P2.ed.zm&&!confirm('Wyjść z edytora bez zapisu zmian?'))return;P2.edTryb=false;P2.ed=null;p2Narz('reka')}
+function edPasek(){const e=P2.ed;if(!e)return'';return'<div style="flex-basis:100%"></div>'+ED_NAR.map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+
+ '<button class="btn" title="Cofnij (Ctrl+Z)" onclick="edCofnij()"'+(e.hist.length?'':' disabled')+'>↶</button><button class="btn" title="Ponów (Ctrl+Y)" onclick="edPonow()"'+(e.fut.length?'':' disabled')+'>↷</button>'+
+ '<button class="btn" title="Wczytaj obrysy pomieszczeń jako ściany do edycji" onclick="edImport()">⇩ Z pomieszczeń</button>'+
+ '<button class="btn" style="background:#16a34a;color:#fff;border-color:#16a34a" onclick="edZapisz()">💾 Zapisz rzut'+(e.zm?' ('+e.zm+')':'')+'</button>'}
+const ED_PODP={e_wybierz:'↖ ciągnij narożnik (łączy się z innym przy upuszczeniu) albo ścianę (przesuw równoległy) · klik – zaznacz · zaznaczona ściana: cyfry + Enter = długość w cm · Delete – usuń · Ctrl+Z / Ctrl+Y',
+ e_sciana:'／ klikaj kolejne narożniki – ściany łączą się w łańcuch · prosto do 12°, Ctrl – dowolny kąt · cyfry + Enter – długość w cm · Alt – bez przyciągania · Esc / prawy klik – koniec łańcucha',
+ e_podzial:'┆ linia podziału (salon / kuchnia bez ściany) – rysuje się jak ściana, dzieli pomieszczenie, w rysunku przerywana',
+ e_rozetnij:'⌇ kliknij ścianę – wstawi węzeł (potem możesz go przeciągnąć)',e_usun:'🗑 kliknij węzeł albo ścianę',e_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
+async function edKlik(px,py,x,y){const e=P2.ed,n=P2.nar;if(!e)return;
+ if(n=='e_sciana'||n=='e_podzial'){let sn=edSnap(x,y);if(e.A){const A=edWezel(e.A);if(A){const q=edOrto([A.x,A.y],sn.p);if(q!==sn.p){const s2=edSnap(q[0],q[1]);sn=s2.w||Math.hypot(s2.p[0]-q[0],s2.p[1]-q[1])<0.02?s2:{p:q}}}}
+  edZapamietaj();const id=edWezelW(sn);if(e.A&&e.A!=id&&!e.S.some(s=>(s.a==e.A&&s.b==id)||(s.a==id&&s.b==e.A)))e.S.push({id:edId(),a:e.A,b:id,wirt:n=='e_podzial'});
+  if(e.A&&!e.S.some(s=>s.a==e.A||s.b==e.A))edSprzataj();e.A=sn.w&&e.A?null:id;if(!e.A)dymek('Łańcuch zamknięty');e._pola=null;p2Narzedzia();p2Rys();return}
+ if(n=='e_rozetnij'){const h=edTraf(px,py);if(!h||h.typ!='s'){dymek('Kliknij ścianę',1);return}const s=e.S.find(s=>s.id==h.id),A=edWezel(s.a),B=edWezel(s.b),vx=B.x-A.x,vy=B.y-A.y,t=Math.max(0.02,Math.min(0.98,((x-A.x)*vx+(y-A.y)*vy)/(vx*vx+vy*vy||1)));
+  edZapamietaj();const id=edId();e.W.push({id,x:A.x+t*vx,y:A.y+t*vy});edRozetnij(s.id,id);e.sel={typ:'w',id};p2Narzedzia();p2Rys();return}
+ if(n=='e_usun'){const h=edTraf(px,py);if(!h||h.typ=='p'){dymek('Kliknij węzeł albo ścianę',1);return}edZapamietaj();edUsun(h);p2Narzedzia();p2Rys();return}
+ if(n=='e_nazwa'){const p=edPola().find(p=>p2WPoly(p.o,x,y));if(!p){dymek('Kliknij wewnątrz pomieszczenia',1);return}const t=prompt('Nazwa pomieszczenia '+p.nr,p.nazwa||'');if(t==null)return;edZapamietaj();
+  e.N=e.N.filter(q=>!p2WPoly(p.o,q.x,q.y));if(t.trim())e.N.push({x:p.c[0],y:p.c[1],nazwa:t.trim().slice(0,60)});e._pola=null;p2Narzedzia();p2Rys();return}
+ if(n=='e_wybierz'){e.sel=edTraf(px,py);p2Rys()}}
+function edUsun(h){const e=P2.ed;if(h.typ=='w'){const ile=e.S.filter(s=>s.a==h.id||s.b==h.id);
+  if(ile.length==2){const[s1,s2]=ile,o1=s1.a==h.id?s1.b:s1.a,o2=s2.a==h.id?s2.b:s2.a;e.S=e.S.filter(s=>s!==s1&&s!==s2);if(o1!=o2&&!e.S.some(s=>(s.a==o1&&s.b==o2)||(s.a==o2&&s.b==o1)))e.S.push({id:edId(),a:o1,b:o2,wirt:s1.wirt&&s2.wirt})}   // wezel w linii: zostaje jedna sciana
+  else e.S=e.S.filter(s=>s.a!=h.id&&s.b!=h.id);e.W=e.W.filter(w=>w.id!=h.id)}
+ else if(h.typ=='s')e.S=e.S.filter(s=>s.id!=h.id);e.sel=null;edSprzataj()}
+// ---- ciagniecie (wezel / sciana rownolegle)
+function edStartCiagniecia(px,py){const e=P2.ed,h=edTraf(px,py);if(!h||h.typ=='p')return false;const[x,y]=p2S(px,py);
+ e.drag={h,s:[x,y],stan:JSON.stringify({W:e.W,S:e.S,N:e.N}),poz:e.W.map(w=>({id:w.id,x:w.x,y:w.y}))};e.sel=h;return true}
+function edCiagnij(px,py){const e=P2.ed,d=e.drag;if(!d)return;const[x,y]=p2S(px,py),P0={};d.poz.forEach(w=>P0[w.id]=w);
+ if(d.h.typ=='w'){const w=edWezel(d.h.id);let sn=edSnap(x,y,w.id),p=sn.p;
+  if(!sn.w&&!P2.ctrl){const b=p2Kat(),c=Math.cos(-b),s=Math.sin(-b),loc=q=>[q[0]*c-q[1]*s,q[0]*s+q[1]*c],glob=q=>[q[0]*c+q[1]*s,-q[0]*s+q[1]*c];let L=loc(p);
+   e.S.filter(s_=>s_.a==w.id||s_.b==w.id).forEach(s_=>{const o=P0[s_.a==w.id?s_.b:s_.a];if(!o)return;const O=loc([o.x,o.y]),dx=L[0]-O[0],dy=L[1]-O[1];
+    if(Math.abs(dx)<Math.abs(dy)*Math.tan(12*Math.PI/180))L[0]=O[0];else if(Math.abs(dy)<Math.abs(dx)*Math.tan(12*Math.PI/180))L[1]=O[1]});p=glob(L)}
+  w.x=p[0];w.y=p[1];d.cel=sn.w||null}
+ else{const s_=e.S.find(q=>q.id==d.h.id),A0=P0[s_.a],B0=P0[s_.b],vx=B0.x-A0.x,vy=B0.y-A0.y,L=Math.hypot(vx,vy)||1,nx=-vy/L,ny=vx/L,o=(x-d.s[0])*nx+(y-d.s[1])*ny,A=edWezel(s_.a),B=edWezel(s_.b);
+  A.x=A0.x+nx*o;A.y=A0.y+ny*o;B.x=B0.x+nx*o;B.y=B0.y+ny*o;d.przes=o}
+ e._pola=null;p2Rys()}
+function edKoniecCiagniecia(){const e=P2.ed,d=e.drag;if(!d)return;e.drag=null;const zm=d.poz.some(p=>{const w=edWezel(p.id);return w&&(Math.abs(w.x-p.x)>1e-6||Math.abs(w.y-p.y)>1e-6)});if(!zm)return;
+ e.hist.push(d.stan);e.fut=[];e.zm++;if(d.h.typ=='w'&&d.cel&&d.cel!=d.h.id){const a=d.h.id,b=d.cel;e.S.forEach(s=>{if(s.a==a)s.a=b;if(s.b==a)s.b=b});e.W=e.W.filter(w=>w.id!=a);
+  const kl=new Set();e.S=e.S.filter(s=>{const k_=[s.a,s.b].sort().join('|');if(s.a==s.b||kl.has(k_))return false;kl.add(k_);return true});e.sel={typ:'w',id:b};dymek('Węzły połączone')}
+ edSprzataj();p2Narzedzia();p2Rys()}
+// dlugosc zaznaczonej sciany z klawiatury: przesuwa koniec z mniejsza liczba polaczen
+function edDlugosc(cmv){const e=P2.ed;if(!e.sel||e.sel.typ!='s')return false;const s=e.S.find(q=>q.id==e.sel.id);if(!s)return false;const A=edWezel(s.a),B=edWezel(s.b),st=id=>e.S.filter(q=>q.a==id||q.b==id).length;
+ const[o,r]=st(s.b)<=st(s.a)?[A,B]:[B,A],L=Math.hypot(r.x-o.x,r.y-o.y)||1;edZapamietaj();r.x=o.x+(r.x-o.x)/L*cmv/100;r.y=o.y+(r.y-o.y)/L*cmv/100;e._pola=null;p2Narzedzia();p2Rys();return true}
+function edWpisz(cmv){const e=P2.ed;if(e.A&&P2.kur){const A=edWezel(e.A);let k=edOrto([A.x,A.y],P2.kur);const L=Math.hypot(k[0]-A.x,k[1]-A.y)||1,q=[A.x+(k[0]-A.x)/L*cmv/100,A.y+(k[1]-A.y)/L*cmv/100];
+  const st=[P2.alt,P2.ctrl];P2.alt=true;P2.ctrl=true;try{const[px,py]=p2E(q[0],q[1]);edKlik(px,py,q[0],q[1])}finally{[P2.alt,P2.ctrl]=st}return}edDlugosc(cmv)}
+// ---- zapis: graf + pomieszczenia jako obrysy
+async function edZapisz(){const e=P2.ed,k=p2K();if(!e||!k)return;const pola=edPola();if(!pola.length&&!confirm('Rzut nie ma zamkniętych pomieszczeń. Zapisać mimo to?'))return;
+ dymek('Zapisuję rzut i liczę pomieszczenia…');$('dymek').style.background='#374151';
+ const ciało={k:k.nr,wezly:e.W,sciany:e.S,pom:pola.map(p=>({obrys:p.o,nazwa:p.nazwa}))};let j;
+ try{j=await (await fetch('api/l2_edytor?n='+encodeURIComponent(S.n)+'&w='+p2W(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ciało)})).json()}catch(er){dymek('Brak połączenia z serwerem',1);return}
+ if(j.blad){dymek(j.blad,1);return}const st={hist:e.hist,fut:e.fut,A:null,sel:e.sel};await p2Wczytaj(1);edLaduj();Object.assign(P2.ed,st);P2.ed.zm=0;p2Narzedzia();p2Rys();dymek('Zapisano: '+pola.length+' pomieszczeń – m², m³, CSV, DXF i TERMOCAD z rzutu')}
+// ---- rysowanie
+function edRys(g,E){const e=P2.ed;if(!e)return;const pola=edPola(),wys=(p2K()||{}).wys||0;
+ pola.forEach((p,i)=>{g.fillStyle='hsla('+((i*67)%360)+',70%,55%,.14)';g.beginPath();p.o.forEach((q,j)=>{const[x,y]=E(q[0],q[1]);j?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();
+  const[x,y]=E(p.c[0],p.c[1]);g.textAlign='center';g.fillStyle='#111827';g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-4);g.font='12px system-ui';g.fillText(liczba(p.A)+' m²'+(wys?' · ~'+liczba(p.A*wys)+' m³':''),x,y+12)});
+ const sel=e.sel;e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return;const[a,b]=E(A.x,A.y),[c,d]=E(B.x,B.y),zs=sel&&sel.typ=='s'&&sel.id==s.id;
+  g.strokeStyle=zs?'#ea580c':s.wirt?'#2563eb':'#111827';g.lineWidth=zs?4:s.wirt?2:3;g.setLineDash(s.wirt?[8,5]:[]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);
+  if(zs||(e.drag&&e.drag.h.typ=='s'&&e.drag.h.id==s.id)||(e.drag&&e.drag.h.typ=='w'&&(s.a==e.drag.h.id||s.b==e.drag.h.id))){const t=cm(Math.hypot(B.x-A.x,B.y-A.y),1)+' cm';g.font='700 12px system-ui';const w_=g.measureText(t).width+8;
+   g.fillStyle='rgba(255,255,255,.92)';g.fillRect((a+c)/2-w_/2,(b+d)/2-22,w_,17);g.fillStyle='#c2410c';g.textAlign='center';g.fillText(t,(a+c)/2,(b+d)/2-9)}});
+ e.W.forEach(w=>{const[x,y]=E(w.x,w.y),zs=sel&&sel.typ=='w'&&sel.id==w.id;g.fillStyle=zs?'#dc2626':'#fff';g.strokeStyle=zs?'#dc2626':'#111827';g.lineWidth=1.5;g.fillRect(x-3.5,y-3.5,7,7);g.strokeRect(x-3.5,y-3.5,7,7)});
+ if(e.drag&&e.drag.h.typ=='s'&&e.drag.przes!=null){const[x,y]=E(P2.kur?P2.kur[0]:0,P2.kur?P2.kur[1]:0);g.font='700 12px system-ui';g.fillStyle='#2563eb';g.textAlign='left';g.fillText('przesunięcie '+cm(Math.abs(e.drag.przes),1)+' cm',x+14,y-12)}
+ if(P2.kur&&(P2.nar=='e_sciana'||P2.nar=='e_podzial')){let sn=edSnap(P2.kur[0],P2.kur[1]),p=sn.p;const A=e.A&&edWezel(e.A);if(A){const q=edOrto([A.x,A.y],p);if(q!==p){const s2=edSnap(q[0],q[1]);p=s2.w?s2.p:q;sn=s2.w?s2:{p:q}}
+   const[a,b]=E(A.x,A.y),[c,d]=E(p[0],p[1]);g.strokeStyle=P2.nar=='e_podzial'?'#2563eb':'#ea580c';g.lineWidth=2.5;g.setLineDash([6,4]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);
+   const t=cm(Math.hypot(p[0]-A.x,p[1]-A.y),1)+' cm'+(q!==P2.kur?' ⟂':' ∠');g.font='700 12px system-ui';g.fillStyle='#111827';g.textAlign='left';g.fillText(t,c+14,d-10)}
+  const[x,y]=E(p[0],p[1]);g.strokeStyle='#16a34a';g.lineWidth=2;if(sn.typ=='wezel'||sn.typ=='naroznik')g.strokeRect(x-6,y-6,12,12);else if(sn.typ=='srodek'){g.beginPath();g.moveTo(x,y-7);g.lineTo(x+7,y+6);g.lineTo(x-7,y+6);g.closePath();g.stroke()}else if(sn.typ){g.beginPath();g.arc(x,y,6,0,7);g.stroke()}}
+ if(P2.wpis){const q=P2.kur||[0,0],[x,y]=E(q[0],q[1]);g.font='700 12px system-ui';g.fillStyle='#2563eb';g.textAlign='left';g.fillText('⌨ '+P2.wpis.replace('.',',')+' cm ↵',x+14,y+20)}}
 // ---------------------------------------------------------------- Chmura 3D z L2 (api/l2_chmura -> podglad3d.bin z l2/l2_podglad3d.py)
 const L3={};
 async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{OrbitControls}=await import('./static/OrbitControls.js');L3.T=THREE;
