@@ -751,6 +751,73 @@ def _kier_bin(P, d, krok_st):
     return (np.minimum(az / krok_st, 360 / krok_st - 1)).astype(int), (np.minimum(el / krok_st, 180 / krok_st - 1)).astype(int)
 
 
+_GK = {}        # dane dla procesow gestej chmury (fork - bez kopiowania)
+
+
+def _stan(z):
+    z._zrzut()
+    return z._zlacz(*[np.concatenate([b[i] for b in z.cz]) for i in range(4)]) if z.cz else None
+
+
+def _gesta_kawalek(zakres):
+    """Jeden odcinek czasu nagrania (ns czasu bagu [od, do)) -> sumy wokseli, promienie, liczniki."""
+    from rosbags.highlevel import AnyReader
+    from rosbags.typesys import Stores, get_typestore
+    from pathlib import Path
+    import l2_postoje as PO
+    G = _GK; czasy, dtc, Rk, tk, wk = G['czasy'], G['dtc'], G['Rk'], G['tk'], G['wk']
+    zb = {k: Woksele(G['wok']) for k in G['zest']}
+    zbS = {k: [Woksele(G['wok']) for _ in G['PZ'][k]] for k in G['zbS']}
+    n_ch = n_pkt = 0; pr_k, pr_i = [], []
+    op, OP_R, blind, zasieg, ext = G['op'], G['OP_R'], G['blind'], G['zasieg'], G['ext']
+    with AnyReader([Path(G['bag'])], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
+        con = [c for c in r.connections if c.topic in G['con'] and c.msgtype.endswith('PointCloud2')]
+        for c, t, raw in r.messages(connections=con, start=zakres[0], stop=zakres[1]):
+            m = r.deserialize(raw, c.msgtype)
+            st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+            pola = {f.name: f.offset for f in m.fields}
+            A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
+            P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
+            # float64! float32 + czas epoki (1,8e9 s) w numpy 1.x zostaje float32 -> rozdzielczosc 128 s (2.12: "kula" punktow)
+            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else np.zeros(len(P)))
+            d = np.linalg.norm(P, axis=1)
+            # tylko w zakresie trasy, bez pierwszej sekundy (inicjalizacja SLAM; 2.12: "wybuch" promieni wokol startu)
+            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg) & (tp >= czasy[0] + 1.0) & (tp <= czasy[-1])
+            if op is not None:
+                bl = ok & (d < OP_R)
+                if bl.any():
+                    ia, ie = _kier_bin(P[bl], d[bl], 10.0)
+                    ok[np.flatnonzero(bl)[op[ia, ie]]] = False
+            if not ok.any():
+                continue
+            P, tp, d = P[ok] + ext, tp[ok], d[ok]
+            j = np.clip(np.searchsorted(czasy, tp), 1, len(czasy) - 1)
+            ok = dtc[j] <= 0.3                                             # bez dziur w trasie > 0,3 s
+            if not ok.any():
+                continue
+            P, tp, d, j = P[ok], tp[ok], d[ok], j[ok]
+            a = np.clip((tp - czasy[j - 1]) / np.maximum(1e-6, dtc[j]), 0.0, 1.0)
+            n_ch += 1; n_pkt += len(P)
+            w = 1.0 / (1.0 + (d / 6.0) ** 2)
+            for k in G['zest']:
+                Q = _obroc_wektorowo(wk[k][j] * a[:, None], P)
+                Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
+                if k in zbS:
+                    ip = np.where(d <= PO.ZASIEG, PO.w_postoju(tp, G['PZ'][k]), -1)
+                    for i_ in np.unique(ip[ip >= 0]):
+                        zbS[k][i_].dodaj(Q[ip == i_], w[ip == i_])
+                    if (ip < 0).any():
+                        zb[k].dodaj(Q[ip < 0], w[ip < 0])
+                else:
+                    zb[k].dodaj(Q, w)
+                if k == G['promienie'] and G['promienie_co'] > 0:
+                    pc = G['promienie_co']
+                    pr_k.append(Q[::pc].astype(np.float32))
+                    pr_i.append(np.round((tp[::pc] - czasy[0]) / G['KROK_ZR']).astype(np.uint32))
+    return {'zb': {k: _stan(z) for k, z in zb.items()}, 'zbS': {k: [_stan(z) for z in L] for k, L in zbS.items()},
+            'pr_k': pr_k, 'pr_i': pr_i, 'n_ch': n_ch, 'n_pkt': n_pkt}
+
+
 def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667),
                  promienie=None, promienie_co=None, promienie_max=6_000_000):
     """WSZYSTKIE punkty z surowych chmur (l2.bag) ustawione pozycjami z Point-LIO / FAST-LIO2 po petlach i korektach.
@@ -786,8 +853,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
     # wektor obrotu miedzy kolejnymi pozycjami (uklad wczesniejszej): R(t) = R[j-1] exp(a w[j])
     wk = {k: np.array([np.zeros(3)] + [log_so3(Rk[k][j - 1].T @ Rk[k][j]) for j in range(1, len(czasy))]) for k in zestawy}
     dtc = np.r_[1.0, np.diff(czasy)]
-    n_ch = n_pkt = 0
-    pr_k, pr_i = [], []; KROK_ZR = 0.02
+    KROK_ZR = 0.02
     if promienie_co is None:
         promienie_co = int(os.environ.get('L2_PROMIENIE_CO', '10'))
     with AnyReader([Path(bag_l2)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
@@ -799,47 +865,32 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
                 op = kierunki_operatora(r, con, blind, OP_R, log=log)
             except Exception as e:
                 log(f'operator: pominiety ({e})')
-        for c, t, raw in r.messages(connections=con):
-            m = r.deserialize(raw, c.msgtype)
-            st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
-            pola = {f.name: f.offset for f in m.fields}
-            A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
-            P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
-            # float64! float32 + czas epoki (1,8e9 s) w numpy 1.x zostaje float32 -> rozdzielczosc 128 s (2.12: "kula" punktow)
-            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else np.zeros(len(P)))
-            d = np.linalg.norm(P, axis=1)
-            # tylko w zakresie trasy, bez pierwszej sekundy (inicjalizacja SLAM; 2.12: "wybuch" promieni wokol startu)
-            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg) & (tp >= czasy[0] + 1.0) & (tp <= czasy[-1])
-            if op is not None:
-                bl = ok & (d < OP_R)
-                if bl.any():
-                    ia, ie = _kier_bin(P[bl], d[bl], 10.0)
-                    ok[np.flatnonzero(bl)[op[ia, ie]]] = False
-            if not ok.any():
-                continue
-            P, tp, d = P[ok] + ext, tp[ok], d[ok]
-            j = np.clip(np.searchsorted(czasy, tp), 1, len(czasy) - 1)
-            ok = dtc[j] <= 0.3                                             # bez dziur w trasie > 0,3 s
-            if not ok.any():
-                continue
-            P, tp, d, j = P[ok], tp[ok], d[ok], j[ok]
-            a = np.clip((tp - czasy[j - 1]) / np.maximum(1e-6, dtc[j]), 0.0, 1.0)
-            n_ch += 1; n_pkt += len(P)
-            w = 1.0 / (1.0 + (d / 6.0) ** 2)
-            for k in zestawy:
-                Q = _obroc_wektorowo(wk[k][j] * a[:, None], P)
-                Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
-                if k in zbS:
-                    ip = np.where(d <= PO.ZASIEG, PO.w_postoju(tp, PZ[k]), -1)
-                    for i_ in np.unique(ip[ip >= 0]):
-                        zbS[k][i_].dodaj(Q[ip == i_], w[ip == i_])
-                    if (ip < 0).any():
-                        zb[k].dodaj(Q[ip < 0], w[ip < 0])
-                else:
-                    zb[k].dodaj(Q, w)
-                if k == promienie and promienie_co > 0:
-                    pr_k.append(Q[::promienie_co].astype(np.float32))
-                    pr_i.append(np.round((tp[::promienie_co] - czasy[0]) / KROK_ZR).astype(np.uint32))
+        t_od, t_do = r.start_time, r.end_time
+    # 4.12.2026: nagranie dzielone na odcinki czasu liczone rownolegle (fork, L2_RDZENIE jak w l2_wyrownanie; dawniej
+    # jeden rdzen - 40-51 s na nagranie). Woksele trzymaja sumy, wiec polaczenie odcinkow daje te same srednie i trafienia.
+    _GK.clear(); _GK.update(bag=bag_l2, con=[c.topic for c in con], op=op, OP_R=OP_R, blind=blind, zasieg=zasieg, ext=ext,
+                            czasy=czasy, dtc=dtc, Rk=Rk, tk=tk, wk=wk, zest=list(zestawy), PZ=PZ, zbS=list(zbS), wok=wok,
+                            promienie=promienie, promienie_co=promienie_co, KROK_ZR=KROK_ZR)
+    try:
+        nr = max(1, int(os.environ.get('L2_RDZENIE', '0')) or (os.cpu_count() or 2) - 2)
+    except ValueError:
+        nr = 1
+    nk = max(1, min(nr * 2, int((t_do - t_od) / 5e9)))                   # odcinki >= 5 s, 2 na rdzen (rowne obciazenie)
+    gr = [t_od + (t_do - t_od) * q // nk for q in range(nk + 1)]; gr[-1] = t_do + 1
+    zak = list(zip(gr[:-1], gr[1:]))
+    if nr > 1 and len(zak) > 1:
+        import multiprocessing as mp
+        with mp.get_context('fork').Pool(min(nr, len(zak))) as pula:
+            czesci = pula.map(_gesta_kawalek, zak)
+    else:
+        czesci = [_gesta_kawalek(z_) for z_ in zak]
+    _GK.clear()
+    n_ch = sum(c['n_ch'] for c in czesci); n_pkt = sum(c['n_pkt'] for c in czesci)
+    for k in zestawy:
+        zb[k].cz = [c['zb'][k] for c in czesci if c['zb'][k] is not None]
+        for i_, z in enumerate(zbS.get(k, [])):
+            z.cz = [c['zbS'][k][i_] for c in czesci if c['zbS'][k][i_] is not None]
+    pr_k = [a_ for c in czesci for a_ in c['pr_k']]; pr_i = [a_ for c in czesci for a_ in c['pr_i']]
     out = {}; stp = {}
     for k in zestawy:
         out[k] = zb[k].wynik()
