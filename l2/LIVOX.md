@@ -38,7 +38,7 @@ Sesja z Livoxa ma plik `livox.bin` zamiast `l2.bin`; dalej wszystko idzie tą sa
    sudo python3 ~/skaner/l2/livox_ustaw.py --detekcja czula    # ciemne powierzchnie, więcej szumu
    ```
    Wpływ trybu wolnego na wzór skanowania i dokładność nieznany — porównać nagrania.
-4. **Firmware:** odczytana wersja (`fw`) starsza niż 35.01.01.13 → aktualizacja przez Livox Viewer 2 (plik jest w projekcie),
+4. **Firmware:** po SSH: skopiować `LIVOX_MID360S_FW_35.01.0113.bin` do `~/` i `bash ~/skaner/l2/livox_fw.sh` (Livox-SDK2 multi_lidars_upgrade, w tle, log `~/livox_fw.log`). Albo odczytana wersja (`fw`) starsza niż 35.01.01.13 → aktualizacja przez Livox Viewer 2 (plik jest w projekcie),
    przy stabilnym zasilaniu. Inaczej nie ruszać.
 5. **Bufor UDP** (jeśli nie było przy L2): `sudo cp ~/skaner/l2/99-gollidar-udp.conf /etc/sysctl.d/ && sudo sysctl --system`.
 6. `sudo systemctl start skaner` → strona w telefonie: kafelek „Livox Mid-360S (3D)” z liczbą pakietów (ok. 2080/s) i IMU (200/s),
