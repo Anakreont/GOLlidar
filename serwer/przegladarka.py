@@ -727,7 +727,7 @@ def licz_nakladke(n, k):
 
 
 # wyniki narzedzi L2 na zadanie (l2/l2_ciecia.py) i plan.json (l2_rzut.py)
-L2_WYNIKI_NARZ = r'(plan\.json|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|chmura_budynek\.las|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
+L2_WYNIKI_NARZ = r'(plan\.json|kontrola_audytu\.(txt|json)|rzut_przekroje\.dxf|ciecie_\d{3}(_przekroje)?\.dxf|przekroj_[A-Z0-9]{1,4}\.(dxf|png)|przekroje\.json|model3d\.(obj|stl|dxf)|chmura3d\.dxf|chmura\.(ply|las)|chmura_budynek\.las|rysunek\.(dxf|json)|rysunek_k-?\d{1,2}\.png|pomieszczenia_poprawione\.(csv|json)|rzut_poprawiony\.dxf)'
 W_L2_BLAD = {}                 # (sesja, wersja) -> dlaczego ostatnie przeliczenie rzutu sie nie udalo (pokazywane na stronie)
 W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2 (przeliczenie rzutu, model 3D)
 KOLEJKA_L2 = queue.Queue()
@@ -1826,6 +1826,15 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'blad': bl}, 500)
             return self._json({'ok': True, 'plik': 'rysunek.dxf', 'wynik': r.stdout.strip()[-3000:],
                                'podglady': sorted(f for f in os.listdir(wy) if re.fullmatch(r'rysunek_k-?\d{1,2}\.png', f))})
+        if u.path == '/api/l2_kontrola_audytu':
+            # 4.12.2026: kontrola audytu (geometria, otwory wg stron swiata, temperatury, wentylacja) - reguly z ocen BGK Piotra
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'blad': 'brak planu - policz mape albo przelicz rzut z chmury'}, 409)
+            r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_kontrola_audytu.py'), wy], capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
+            if r.returncode != 0:
+                return self._json({'blad': (r.stderr or r.stdout)[-600:]}, 500)
+            return self._json(json.load(open(os.path.join(wy, 'kontrola_audytu.json'), encoding='utf-8')))
         if u.path == '/api/l2_wybor':
             w = q.get('w', 'bez')
             if w not in ('bez', 'petle'):

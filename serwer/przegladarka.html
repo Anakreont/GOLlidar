@@ -378,6 +378,7 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
         f3=(f,t,tyt)=>'<a href="#" title="'+(tyt||'')+'" onclick="l2Gen3d(\''+f+'\');return false">'+t+'</a>',ch=!L2.chmura3d||!L2.chmura3d[w];
   pob+='<h5>Rysunki 2D (DXF)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Rzut: ściany do lica, okna, drzwi, pomieszczenia',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'',!jest)+
    (jest?wr('Rysunek: ściany z grubością, wymiary, opisy','wersja próbna','<a href="#" onclick="l2Rysunek(0);return false">⬇ DXF</a><a href="#" onclick="l2Rysunek(1);return false">👁 podgląd</a>'):'')+
+   (jest?wr('Kontrola audytu: Af, kubatura, okna wg stron świata, temperatury, wentylacja','reguły z ocen BGK','<a href="#" onclick="l2Kontrola();return false">✔ sprawdź</a>'):'')+
    b("l2PoziomyPlan()",'⬇ Przekrój poziomy','wysokość cięcia każdej kondygnacji – z zakładki Plan',ch);
   if(prz.length)pob+='<h5>Przekroje pionowe</h5>'+prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+cm(p.dl)+' cm, kond. '+p.kond)).join('');
   pob+='<h5>3D</h5>'+wr('Model ścian','od podłogi do sufitu',f3('model3d.dxf','DXF')+f3('model3d.obj','OBJ')+f3('model3d.stl','STL'))+
@@ -418,6 +419,16 @@ async function l2Termocad(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.
  if(j.blad){dymek(j.blad,1);return}
  dymek('Plik gotowy – pobieram');location.href=plik((w=='petle'?'_wynik/l2/petle/':'_wynik/l2/')+j.plik);
  setTimeout(()=>alert('Plik dla TERMOCAD – co zawiera:\n\n'+(j.wynik||'').split('\n').slice(1).join('\n')),600)}
+async function l2Kontrola(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';dymek('Sprawdzam…');$('dymek').style.background='#374151';
+ let j;try{j=await (await fetch('api/l2_kontrola_audytu?n='+encodeURIComponent(S.n)+'&w='+w,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
+ if(j.blad){dymek(j.blad,1);return}dymek('Gotowe');const k=j.karta,kol={'błąd':'#b91c1c','uwaga':'#b45309','info':'#1d4ed8'},ile=p=>j.uwagi.filter(u=>u.poziom==p).length;
+ const st=['N','NE','E','SE','S','SW','W','NW'].filter(s_=>k.otwory_wg_stron[s_]);
+ $('mokno').innerHTML='<h3>✔ Kontrola audytu – geometria</h3><div style="max-height:70vh;overflow:auto">'+
+  '<p><b>Af = '+liczba(k.Af_m2)+' m²</b> · <b>kubatura = '+liczba(k.kubatura_m3,1)+' m³</b>'+(k.wentylacja_min_m3h?' · wentylacja min. '+liczba(k.wentylacja_min_m3h,0)+' m³/h':'')+'</p>'+
+  (st.length?'<table class="tab"><tr><th>strona</th><th>okna szt.</th><th>okna m²</th><th>drzwi szt.</th><th>drzwi m²</th></tr>'+st.map(s_=>{const q=k.otwory_wg_stron[s_];return'<tr><td>'+s_+'</td><td>'+q.okna_szt+'</td><td>'+liczba(q.okna_m2)+'</td><td>'+q.drzwi_szt+'</td><td>'+liczba(q.drzwi_m2)+'</td></tr>'}).join('')+'</table>':'')+
+  '<p class="mala">błędy: '+ile('błąd')+' · uwagi: '+ile('uwaga')+'</p>'+j.uwagi.map(u=>'<div style="margin:4px 0;color:'+(kol[u.poziom]||'#111')+'"><b>'+esc(u.poziom)+'</b> · '+esc(u.kat)+': '+esc(u.tekst)+'</div>').join('')+
+  '</div><div class="rzad" style="margin-top:8px"><a class="btn" href="'+plik(pre+'kontrola_audytu.txt')+'">⬇ TXT</a><a class="btn" href="'+plik(pre+'kontrola_audytu.json')+'">⬇ JSON</a><button class="btn" onclick="zamknij()">Zamknij ✕</button></div>';
+ $('modal').classList.add('otw')}
 async function l2Rysunek(podglad){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.n,pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
  let gr='40';try{gr=($('tcgr')&&$('tcgr').value||localStorage.getItem('tc_gr')||'40').replace(',','.')}catch(e){}
  if(isNaN(+gr)){dymek('Grubość ścian zewnętrznych (pole w sekcji TERMOCAD) musi być liczbą',1);return}

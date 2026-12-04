@@ -1,0 +1,10 @@
+{
+ "_opis": "Wartosci referencyjne do kontroli audytu (Piotr, wnioski z ocen BGK, 4.12.2026). Do weryfikacji z aktualnym rozporzadzeniem / KOBiZE przed uzyciem w obliczeniach.",
+ "wi": {"energia_elektryczna": 2.5, "gaz_ziemny": 1.1, "olej_opalowy": 1.1, "wegiel": 1.1, "biomasa": 0.2, "_uwaga": "e.e. zawsze 2,5 (takze dla pompy ciepla); kazdy nosnik osobno"},
+ "emisja": {"energia_elektryczna_t_MWh": 0.553, "wegiel_kg_GJ": 94.04, "gaz_ziemny_kg_GJ": 56.16, "LPG_kg_GJ": 63.1,
+   "_bledne_spotykane": {"energia_elektryczna_t_MWh": [0.812, 0.685, 0.533], "wegiel_kg_GJ": [96.37, 94.75, 94.18], "gaz_ziemny_kg_GJ": [57.65, 54.7], "LPG_kg_GJ": [57.6]},
+   "_jednostki": "kWh x kg/GJ wymaga 0,0036 GJ/kWh; LPG w litrach, nie m3; PM2,5 <= PM10"},
+ "wentylacja_PN83_B03430_m3h": {"kuchnia_gaz": 70, "kuchnia_el": 50, "lazienka": 50, "wc": 30},
+ "zyski_wewnetrzne_mieszkalne_W_m2": 7.1,
+ "pv_autokonsumpcja_realna": [0.5, 0.6]
+}
