@@ -54,7 +54,7 @@ def dane(wy, PL):
     if os.path.exists(npz) and all(os.path.getmtime(npz) >= os.path.getmtime(p) for p in zr if os.path.exists(p)):
         Z = np.load(npz)
         if any(f.startswith('sc_') for f in Z.files):
-            return {int(k[4:]): {x: Z[f'{x}_{k[4:]}'] for x in ('prz', 'o', 'H', 'oh', 'sc')} for k in Z.files if k.startswith('kond')}
+            return dolacz_drzwi({int(k[4:]): {x: Z[f'{x}_{k[4:]}'] for x in ('prz', 'o', 'H', 'oh', 'sc')} for k in Z.files if k.startswith('kond')}, PL)
     from l2_ciecia import chmura
     from l2_rzut import punkty_scian, mapa_sufitu
     P = chmura(wy).astype(float)
@@ -93,6 +93,17 @@ def dane(wy, PL):
         zap.update({f'kond{k["nr"]}': np.zeros(1), f'prz_{k["nr"]}': prz, f'o_{k["nr"]}': mn, f'H_{k["nr"]}': H, f'oh_{k["nr"]}': np.asarray(oh),
                     f'sc_{k["nr"]}': sc})
     np.savez_compressed(npz, **zap)
+    return dolacz_drzwi(wyn, PL)
+
+
+def dolacz_drzwi(wyn, PL):
+    """4.12.2026 18:45: linie scian rzutu maja przerwy w drzwiach (zielone kreski na planie), wiec w trybie linii scian
+    pokoje laczyly sie przez drzwi (13 automatycznych -> 6 poprawionych). Odcinki drzwi i waskich przejsc z planu domykaja je."""
+    for k in PL.get('kondygnacje', []):
+        if k['nr'] in wyn:
+            wyn[k['nr']]['drz'] = [[o['x0'], o['y0'], o['x1'], o['y1'], o.get('szer', 9.9), o.get('typ', 'przejscie')]
+                                   for o in list(k.get('otwory', [])) + list(k.get('przejscia', []))
+                                   if o.get('typ', 'przejscie') != 'okno' and 'x0' in o]
     return wyn
 
 
@@ -144,7 +155,13 @@ def maski(D, sc_uz, r_drzwi):
         # a nie od surowych punktow 1,0-1,9 m - meble i graty w gestej chmurze Livoxa dzielily pokoje na "kleksy",
         # a rdzen > r_drzwi gubil waskie pomieszczenia (WC, korytarzyk < 1,1 m: "brak - punkt w scianie").
         # Surowe punkty wyznaczaja tylko obrys budynku. Przerwa w liniach = pomieszczenia sie lacza -> "Domknij sciane".
-        sc_d = ndimage.binary_dilation(D['sc'], iterations=1)
+        dz = np.zeros(prz.shape, bool)
+        for x0, y0, x1, y1, sz, typ in D.get('drz', []):
+            if typ == 'drzwi' or sz <= 2 * r_drzwi + 1e-6:          # drzwi zawsze, przejscia bez nadproza do 2 r
+                a_, b_ = np.array([x0, y0], float), np.array([x1, y1], float)
+                t_ = (b_ - a_) / max(np.hypot(*(b_ - a_)), 1e-6)
+                rysuj(dz, o, [a_ - 0.08 * t_, b_ + 0.08 * t_])       # 8 cm w glab oscieza - styka sie z linia sciany
+        sc_d = ndimage.binary_dilation(D['sc'] | dz, iterations=1)
         wolne = budynek & ~sc_d & ~uz & ~(budynek & (ndimage.distance_transform_edt(budynek) <= 2))
         r_o = max(1, int(round(0.12 / KOM)))               # szczeliny miedzy licami jednej sciany (< ok. 25 cm) odpadaja
         yy, xx = np.ogrid[-r_o:r_o + 1, -r_o:r_o + 1]
@@ -157,7 +174,7 @@ def maski(D, sc_uz, r_drzwi):
             odb = wolne & (d2 <= r_o + 1) & (wl == wl[idx[0], idx[1]])
             lab[odb] = rl[idx[0], idx[1]][odb]
         drzwi = np.zeros(prz.shape, bool)                   # wneki drzwiowe to osobne kawalki miedzy licami - bez ziarna
-        return {'prz': D['sc'], 'lico': True, 'prz_d': sc_d | (prz_d & ~wolne), 'uz': uz, 'drzwi': drzwi, 'budynek': budynek,
+        return {'prz': D['sc'] | dz, 'lico': True, 'prz_d': sc_d | (prz_d & ~wolne), 'uz': uz, 'drzwi': drzwi, 'budynek': budynek,
                 'lab': lab, 'o': o}
     rk = max(1.0, r_drzwi / KOM)
     dist = ndimage.distance_transform_edt(wolne)
