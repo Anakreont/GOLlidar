@@ -826,8 +826,12 @@ const P2SNAP=['miara','pole','p_obrys','p_sciana','p_podziel'];
 // Shift (pomiar prosto) wylacza przyciaganie przy Linii i Powierzchni (3.12.2026, Piotr: z Shiftem ma nie dociagac do scian)
 function p2SnapOn(){return P2SNAP.includes(P2.nar)&&!P2.alt&&!(P2.shift&&(P2.nar=='miara'||P2.nar=='pole'))}
 function p2KurUst(){if(!P2.kurS)return;P2.kur=P2.kurS.slice();P2.snap=p2SnapOn()?p2Snap(P2.kur[0],P2.kur[1]):null;if(P2.snap)P2.kur=P2.snap.p.slice()}
-function p2Snap(x,y){const k=p2K();if(!k)return null;const[px,py]=p2E(x,y);let naj=null,dm=11,nar=null,dn=13;
- (k.sciany||[]).forEach(pl=>{for(let i=0;i<pl.length;i++){const[a,b]=p2E(pl[i][0],pl[i][1]),d=Math.hypot(a-px,b-py);if(d<dn){dn=d;nar=[pl[i][0],pl[i][1]]}
+// 4.12.2026 18:51: dorysowane sciany (Domknij sciane / Podziel) przyciagaja jak linie rzutu - i to w pierwszej kolejnosci
+function p2Linie(){const k=p2K();if(!k)return{rzut:[],moje:[]};const PR=p2PomK();return{rzut:k.sciany||[],moje:(PR&&PR.sciany||[]).map(w=>[[w[0],w[1]],[w[2],w[3]]])}}
+function p2Snap(x,y){const k=p2K();if(!k)return null;const[px,py]=p2E(x,y);let naj=null,dm=11,nar=null,dn=13;const L=p2Linie();
+ L.moje.forEach(pl=>{for(let i=0;i<pl.length;i++){const[a,b]=p2E(pl[i][0],pl[i][1]),d=Math.hypot(a-px,b-py)-4;if(d<dn){dn=d;nar=[pl[i][0],pl[i][1]]}
+  if(i){const p=pl[i-1],q=pl[i],vx=q[0]-p[0],vy=q[1]-p[1],L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-p[0])*vx+(y-p[1])*vy)/L2)),sx=p[0]+t*vx,sy=p[1]+t*vy,[u,v]=p2E(sx,sy),d2=Math.hypot(u-px,v-py)-4;if(d2<dm){dm=d2;naj=[sx,sy]}}}});
+ L.rzut.forEach(pl=>{for(let i=0;i<pl.length;i++){const[a,b]=p2E(pl[i][0],pl[i][1]),d=Math.hypot(a-px,b-py);if(d<dn){dn=d;nar=[pl[i][0],pl[i][1]]}
   if(i){const p=pl[i-1],q=pl[i],vx=q[0]-p[0],vy=q[1]-p[1],L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-p[0])*vx+(y-p[1])*vy)/L2)),sx=p[0]+t*vx,sy=p[1]+t*vy,[u,v]=p2E(sx,sy),d2=Math.hypot(u-px,v-py);if(d2<dm){dm=d2;naj=[sx,sy]}}}});
  return nar?{p:nar,typ:'naroznik'}:naj?{p:naj,typ:'sciana'}:null}
 function p2SnapRys(g){const sn=P2.snap;if(!sn||!P2SNAP.includes(P2.nar))return;const[a,b]=p2E(sn.p[0],sn.p[1]);g.save();g.strokeStyle='#16a34a';g.fillStyle='rgba(22,163,74,.25)';g.lineWidth=2;
@@ -840,7 +844,8 @@ function p2Lupa(g){if(P2.lupa===false||P2.nar=='reka'||!P2.kur)return;const k=p2
  g.fillStyle='rgba(75,85,99,.7)';for(const p of (k.sciany_pkt||[]))if(blisko(p)){const[a,b]=T(p[0],p[1]);g.fillRect(a-1.5,b-1.5,3,3)}
  if(P2.war.ciecie){const c_=p2Cie(),C=c_?c_.pkt:(k.ciecie_1m||[]);g.fillStyle='rgba(220,38,38,.75)';for(const p of C)if(blisko(p)){const[a,b]=T(p[0],p[1]);g.fillRect(a-1.5,b-1.5,3,3)}}
  g.strokeStyle=P2KOL.sciany;g.lineWidth=2;(k.sciany||[]).forEach(pl=>{g.beginPath();pl.forEach((p,i)=>{const[a,b]=T(p[0],p[1]);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()});
- if(P2.poly.length||P2.A){const pts=(P2.poly.length?P2.poly:[P2.A]).concat([P2.kur]);g.strokeStyle='#ea580c';g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const[a,b]=T(p[0],p[1]);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke();
+ g.strokeStyle='#7c3aed';g.lineWidth=3;p2Linie().moje.forEach(pl=>{g.beginPath();pl.forEach((p,i)=>{const[a,b]=T(p[0],p[1]);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()});   // dorysowane sciany
+ if(P2.poly.length||P2.A){const ost=P2.poly.length?P2.poly[P2.poly.length-1]:P2.A,pts=(P2.poly.length?P2.poly:[P2.A]).concat([p2Prosto(ost,P2.kur)]);g.strokeStyle='#ea580c';g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const[a,b]=T(p[0],p[1]);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke();
   g.fillStyle='#ea580c';pts.slice(0,-1).forEach(p=>{const[a,b]=T(p[0],p[1]);g.fillRect(a-3,b-3,6,6)})}
  g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx-5,cy);g.moveTo(cx+5,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy-5);g.moveTo(cx,cy+5);g.lineTo(cx,cy+R);g.stroke();
  g.restore();g.strokeStyle='#2563eb';g.lineWidth=2;g.beginPath();g.arc(cx,cy,R,0,7);g.stroke();
@@ -872,7 +877,14 @@ function p2Kat(){const k=p2K();if(!k)return 0;if(k._kat!=null)return k._kat;let 
  return k._kat=(sx||sy)?Math.atan2(sy,sx)/4:0}
 function p2Prosto(a,p){if(!a||P2.ctrl)return p;   // 4.12.2026: domyslnie prosto (wzdluz / w poprzek scian) jak ORTO w CAD, Ctrl = dowolny kat
 const b=p2Kat(),v=[p[0]-a[0],p[1]-a[1]],t=Math.atan2(v[1],v[0]),ts=b+Math.round((t-b)/(Math.PI/2))*Math.PI/2,L_=Math.hypot(...v)*Math.cos(t-ts);
- return[a[0]+L_*Math.cos(ts),a[1]+L_*Math.sin(ts)]}
+ const q=[a[0]+L_*Math.cos(ts),a[1]+L_*Math.sin(ts)];return p2SnapOn()?p2Dociagnij(a,q,Math.sign(L_)*ts):q}
+// 4.12.2026 18:51: ORTO + przyciaganie: linia prosta konczy sie DOKLADNIE na najblizszej scianie w jej kierunku (jak "wydluz do" w CAD),
+// a nie w rzucie kursora - inaczej kreska wskazana ukosnie konczyla sie przed sciana i nie dzielila pomieszczenia
+function p2Dociagnij(a,q,ts){const d=[Math.cos(ts),Math.sin(ts)],Lq=(q[0]-a[0])*d[0]+(q[1]-a[1])*d[1];if(Math.abs(Lq)<1e-6)return q;
+ const dir=Lq>0?d:[-d[0],-d[1]],Lq_=Math.abs(Lq),Lz=p2Linie();let best=null,bd=Infinity;const tol=Math.max(0.10,22/(P2.w.s||100));
+ [Lz.moje,Lz.rzut].forEach((zb,zi)=>zb.forEach(pl=>{for(let i=1;i<pl.length;i++){const p=pl[i-1],r=pl[i],e=[r[0]-p[0],r[1]-p[1]],den=dir[0]*e[1]-dir[1]*e[0];if(Math.abs(den)<1e-9)continue;
+  const w=[p[0]-a[0],p[1]-a[1]],tt=(w[0]*e[1]-w[1]*e[0])/den,u=(w[0]*dir[1]-w[1]*dir[0])/den;if(u<-1e-6||u>1+1e-6||tt<0.05)continue;
+  const dd=Math.abs(tt-Lq_)-(zi?0:0.05);if(dd<tol&&dd<bd){bd=dd;best=[a[0]+dir[0]*tt,a[1]+dir[1]*tt]}}}));return best||q}
 function p2Pole(pts){let A=0,O=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];A+=p[0]*q[1]-q[0]*p[1];O+=Math.hypot(q[0]-p[0],q[1]-p[1])}return[Math.abs(A)/2,O]}
 function p2Zamknij(){if(P2.nar=='wytnij'){const pts=P2.poly.slice();P2.poly=[];if(pts.length>=3){(P2.doWyc=P2.doWyc||[]).push({k:p2K().nr,pts});dymek('Obszar dodany ('+P2.doWyc.length+'). Zaznacz kolejne albo kliknij „🧹 Wytnij zaznaczone (N)”.')}p2Narzedzia();p2Panel();p2Rys();return}
  if(P2.poly.length>=3){const[A,O]=p2Pole(P2.poly);P2.pomiary.push({typ:'pole',k:P2.k,pts:P2.poly.slice(),pole:A,obw:O});dymek('Powierzchnia '+liczba(A)+' m², obwód '+cm(O,1)+' cm')}
