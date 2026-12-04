@@ -272,6 +272,7 @@ function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='got
  const inny=s.l2&&s.l2_stan&&s.l2_stan!='gotowe'?s.l2_stan:(['tylko L2','gotowe'].includes(s.stan)?'':s.stan);   // stan widac tylko, gdy cos sie dzieje / jest nie tak
  return '<div class="ses'+(S&&S.n==s.n?' akt':'')+'" title="'+esc(s.kondygnacja)+' · '+minTxt(s.czas_s)+' · '+s.foto+' zdj. · '+s.mb+' MB" onclick="otworz(\''+s.n+'\')"><input type="checkbox" class="wyb" title="Zaznacz do przeliczenia" '+(ZAZN.has(s.n)?'checked ':'')+'onclick="event.stopPropagation();wybierz(\''+s.n+'\',this.checked)">'+
   '<b>'+esc(zData?s.start.slice(8,10)+'.'+s.start.slice(5,7)+' '+s.godz:s.godz)+'</b><span class="nz">'+(zData?'':esc(s.kondygnacja))+'</span>'+d5+l2+
+  (s.wysylka?(s.wysylka.pelna?'<span class="tag ok" title="Całe nagranie jest na serwerze">⬆ ✓</span>':'<span class="tag" style="background:#fff7ed;color:#c2410c;border-color:#fdba74" title="'+(s.wysylka.nagrywa?'Jeszcze nagrywa – ':'')+'Wysyłanie z maliny trwa">⬆ '+s.wysylka.proc+' %</span>'):'')+
   '<span class="ile">'+minTxt(s.czas_s)+(s.foto?' · '+s.foto+' zdj.':'')+'</span>'+(inny?'<span class="pill '+esc(inny)+'">'+(inny==s.stan?stanTxt(s.stan,s.postep):esc(inny))+'</span>':'')+
   '<button class="x" title="Usuń to nagranie (do kosza)" onclick="event.stopPropagation();usunSesjeN(\''+s.n+'\',\''+esc(s.start)+'\')">🗑</button>'+pasekL2(s.l2_postep)+'</div>'}
 function rysujListe(){const f=$('szukaj').value.toLowerCase(),B={};let puste=0;

@@ -219,6 +219,31 @@ def wersja_mapy(mj):
         return 0
 
 
+def stan_wysylki(k):
+    """Z wysylka.txt (dopisuje malina, sync_http.py): ile bajtow sesja ma na malinie vs. pliki tutaj.
+    -> {'proc', 'pelna', 'nagrywa'} albo None (stara malina bez wysylka.txt)."""
+    try:
+        o = open(os.path.join(k, 'wysylka.txt'), encoding='utf-8').read().strip().splitlines()[-1].split(';')
+        oczek, nagr = int(o[1]), o[3] == '1'
+    except (OSError, IndexError, ValueError):
+        return None
+    try:
+        us = json.load(open(os.path.join(k, 'usuniete_surowe.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        us = {}
+    wzor = re.compile(r'^[a-z0-9_]{1,40}\.(csv|txt|bin|jpg)$')
+    jest = {p: os.path.getsize(os.path.join(k, p)) for p in os.listdir(k)
+            if wzor.match(p) and p != 'wysylka.txt' and os.path.isfile(os.path.join(k, p))}
+    for p, r in (us.items() if isinstance(us, dict) else []):
+        if p not in jest:
+            try:
+                jest[p] = int(r)
+            except (TypeError, ValueError):
+                pass
+    tu = sum(jest.values())
+    return {'proc': 100 if oczek <= 0 else min(100, int(100 * tu / oczek)), 'pelna': tu >= oczek and not nagr, 'nagrywa': nagr}
+
+
 def sesje():
     out = []
     pp = postepy()
@@ -244,6 +269,7 @@ def sesje():
                     'start': start, 'dzien': start[:10], 'godz': start[11:16], 'czas_s': czas, 'mb': round(rozm / 1e6, 1),
                     'foto': sum(p.startswith('foto_') for p in pliki), 'stan': stan_wyniku(n, k), 'postep': pp.get(n),
                     'd500': cz['d500'], 'l2': cz['l2'], 'l2_stan': stan_l2(n, k)['stan'] if cz['l2'] else None, 'l2_postep': postep_l2(n, k) if cz['l2'] else None,
+                    'wysylka': stan_wysylki(k),
                     'odebrano': max((os.path.getmtime(os.path.join(k, p)) for p in pliki if p.endswith('.bin')), default=0)})
     return out
 

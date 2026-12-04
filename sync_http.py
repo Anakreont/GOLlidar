@@ -19,7 +19,7 @@ Kod wyjscia: 0 = OK, 1 = blad, 3 = nic do roboty z powodu trybu (recznie / poza 
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
-PIERWSZE = ("info.txt", "znaczniki.txt", "pomieszczenia.csv", "grzejniki.csv", "okna.csv")      # male pliki ida przed duzymi
+PIERWSZE = ("wysylka.txt", "info.txt", "znaczniki.txt", "pomieszczenia.csv", "grzejniki.csv", "okna.csv")      # male pliki ida przed duzymi
 WZOR = re.compile(r"^[a-z0-9_]{1,40}\.(csv|txt|bin|jpg)$")
 KAWALEK = 2 * 1024 * 1024          # serwer przyjmuje do 8 MB; 2 MB = mniej zapytan przy L2 (ok. 15 MB/min)
 LIMIT_S = 50                       # jedno uruchomienie pracuje najwyzej ok. 50 s (timer co minute)
@@ -173,6 +173,19 @@ def main():
                 kolejka.remove(sesja); usuniete.add(sesja)
             continue                                 # juz cala na serwerze i nic sie nie zmienilo - bez zapytan
         zdalnie_suma, pelna, przerwano = 0, True, False
+        if not a.stan:
+            # 4.12.2026: wysylka.txt (tylko dopisywany) - ile bajtow ma sesja na malinie; serwer porownuje ze swoimi plikami
+            # i pokazuje w przegladarce "wysylanie NN %" / "cala na serwerze"
+            pw = os.path.join(kat, "wysylka.txt")
+            ps = [p for p in pliki_sesji(kat) if p != "wysylka.txt"]
+            linia = f"{sum(os.path.getsize(os.path.join(kat, p)) for p in ps)};{len(ps)};{1 if nagrywana(kat) else 0}"
+            try:
+                ost = open(pw, encoding="utf-8").read().strip().splitlines()[-1].split(";", 1)[1]
+            except (OSError, IndexError):
+                ost = ""
+            if ost != linia:
+                with open(pw, "a", encoding="utf-8") as f:
+                    f.write(f"{int(time.time())};{linia}\n")
         for plik in sorted(pliki_sesji(kat), key=lambda p: (p not in PIERWSZE, p.endswith(".bin"), p)):
             sciezka = os.path.join(kat, plik)
             q = urllib.parse.urlencode({"sesja": bezpieczna(sesja), "plik": plik})
