@@ -506,13 +506,33 @@ def przelicz(wy, PL, ED, tylko=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij'))
     ap.add_argument('--pts', help='obrys: x,y;x,y;... (narozniki klikniete na planie)'); ap.add_argument('--luzno', action='store_true', help='obrys bez prostowania do katow prostych')
     ap.add_argument('--k', type=int); ap.add_argument('--x', type=float); ap.add_argument('--y', type=float)
     ap.add_argument('--x2', type=float); ap.add_argument('--y2', type=float)
     ap.add_argument('--id', type=int); ap.add_argument('--id2', type=int); ap.add_argument('--nazwa', default=''); ap.add_argument('--r', type=float)
     a = ap.parse_args(); wy = a.wynik
     PL = json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8'))
+    # 4.12.2026 19:00: historia do cofania (do 50 krokow) - stan pliku edycji sprzed kazdej zmiany
+    ph = os.path.join(wy, 'pomieszczenia_edycja_historia.json'); pe = os.path.join(wy, 'pomieszczenia_edycja.json')
+    hist = wczytaj(wy, 'pomieszczenia_edycja_historia.json', [])
+    if a.op == 'cofnij':
+        if not hist:
+            raise SystemExit('nie ma czego cofnąć')
+        poprz = hist.pop(); zapisz_json(wy, 'pomieszczenia_edycja_historia.json', hist)
+        if poprz is None:                                  # przed pierwsza poprawka: jak reset (pomieszczenia z automatu)
+            for f in ('pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json', 'pomieszczenia_poprawione.csv', 'rzut_poprawiony.dxf'):
+                try:
+                    os.remove(os.path.join(wy, f))
+                except OSError:
+                    pass
+            print(json.dumps({'ok': True, 'cofniete': True, 'zostalo': len(hist)})); return
+        zapisz_json(wy, 'pomieszczenia_edycja.json', poprz)
+        POP = przelicz(wy, PL, poprz, None)
+        print(json.dumps({'ok': True, 'cofniete': True, 'zostalo': len(hist),
+                          'pomieszczen': sum(len(k['pomieszczenia']) for k in POP['kondygnacje'])})); return
+    if a.op != 'start' or not os.path.exists(pe):
+        hist.append(wczytaj(wy, 'pomieszczenia_edycja.json', None)); zapisz_json(wy, 'pomieszczenia_edycja_historia.json', hist[-50:])
     if a.op == 'reset':
         for f in ('pomieszczenia_edycja.json', 'pomieszczenia_poprawione.json', 'pomieszczenia_poprawione.csv', 'rzut_poprawiony.dxf'):
             try:
