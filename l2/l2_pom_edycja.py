@@ -139,6 +139,26 @@ def maski(D, sc_uz, r_drzwi):
     # brzeg obrysu (2 komorki) jako przeszkoda: zamyka okna i drzwi zewnetrzne, ktorych nie objely linie scian rzutu
     prz_d = prz_d | (budynek & (ndimage.distance_transform_edt(budynek) <= 2))
     wolne = budynek & ~prz_d & ~uz
+    if 'sc' in D and D['sc'].any() and os.environ.get('L2_POM_PUNKTY', '0') != '1':
+        # 4.12.2026 (Livox): pomieszczenia od LINII SCIAN rzutu (te same, ktore widac na planie, z nadprozami nad drzwiami),
+        # a nie od surowych punktow 1,0-1,9 m - meble i graty w gestej chmurze Livoxa dzielily pokoje na "kleksy",
+        # a rdzen > r_drzwi gubil waskie pomieszczenia (WC, korytarzyk < 1,1 m: "brak - punkt w scianie").
+        # Surowe punkty wyznaczaja tylko obrys budynku. Przerwa w liniach = pomieszczenia sie lacza -> "Domknij sciane".
+        sc_d = ndimage.binary_dilation(D['sc'], iterations=1)
+        wolne = budynek & ~sc_d & ~uz & ~(budynek & (ndimage.distance_transform_edt(budynek) <= 2))
+        r_o = max(1, int(round(0.12 / KOM)))               # szczeliny miedzy licami jednej sciany (< ok. 25 cm) odpadaja
+        yy, xx = np.ogrid[-r_o:r_o + 1, -r_o:r_o + 1]
+        rdzen = ndimage.binary_opening(wolne, structure=(xx * xx + yy * yy) <= r_o * r_o)
+        rl, n = ndimage.label(rdzen)
+        lab = np.zeros(prz.shape, np.int32)
+        if n:
+            d2, idx = ndimage.distance_transform_edt(~rdzen, return_indices=True)
+            wl, _ = ndimage.label(wolne)                    # odbudowa do lica tylko w tej samej spojnej czesci (nie przez sciane)
+            odb = wolne & (d2 <= r_o + 1) & (wl == wl[idx[0], idx[1]])
+            lab[odb] = rl[idx[0], idx[1]][odb]
+        drzwi = np.zeros(prz.shape, bool)                   # wneki drzwiowe to osobne kawalki miedzy licami - bez ziarna
+        return {'prz': D['sc'], 'lico': True, 'prz_d': sc_d | (prz_d & ~wolne), 'uz': uz, 'drzwi': drzwi, 'budynek': budynek,
+                'lab': lab, 'o': o}
     rk = max(1.0, r_drzwi / KOM)
     dist = ndimage.distance_transform_edt(wolne)
     rdzen = dist > rk
@@ -214,6 +234,9 @@ def opis_pom(mask, Mk, D, PLk, kat):
     ii, jj = np.nonzero(m); C = (np.c_[ii + sl[0].start, jj + sl[1].start] + 0.5) * KOM + o
     hi = np.clip(((C - D['oh']) / 0.10).astype(int), 0, np.array(D['H'].shape) - 1)
     h = D['H'][hi[:, 0], hi[:, 1]]
+    if Mk.get('lico'):                                     # granica rastra lezy srednio pol komorki przed licem (linia sciany)
+        obw = float(np.hypot(*np.diff(np.vstack([xy, xy[:1]]), axis=0).T).sum())
+        pow_ += obw * KOM / 2; dl += KOM; sz += KOM
     wynik = {'obrys': np.round(xy, 3).tolist(), 'srodek': np.round(sr, 3).tolist(), 'pow_m2': round(pow_, 2),
              'dl_m': round(float(dl), 2), 'szer_m': round(float(sz), 2)}
     if len(h):
@@ -369,7 +392,7 @@ def policz_kond(PLk, D, E):
             mask = ndimage.binary_closing(mask, iterations=int(0.6 / KOM)) & ~Mk['prz_d'] & Mk['budynek']
             mask |= np.isin(Mk['lab'], ety)
         # obrys do lica: oddaj komorke poszerzenia scian
-        mask = ndimage.binary_dilation(mask) & ~Mk['prz'] & ~Mk['drzwi'] & ~Mk['uz'] | mask
+        mask = ndimage.binary_dilation(mask, iterations=2 if Mk.get('lico') else 1) & ~Mk['prz'] & ~Mk['drzwi'] & ~Mk['uz'] | mask
         # otwarte = pomieszczenie styka sie z obrysem budynku tam, gdzie nie ma sciany (przerwa > ok. 2 m), na >= 0,6 m
         bez_sc = ~ndimage.binary_dilation(Mk['prz_d'], iterations=3)
         styk = ndimage.binary_dilation(mask, iterations=2) & ~Mk['budynek'] & bez_sc
