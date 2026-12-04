@@ -32,6 +32,9 @@ if [ "$1" = "--w-tle" ]; then   # wewnetrzne: wlasciwy przebieg w tle
   if [ "$WYNIK" = ok ]; then
     echo "== czekam 60 s na restart czujnika..."
     sleep 60
+    # SDK2 zostawia cele danych na multicast 224.1.1.5 - przywracamy jak dla rejestratora
+    sudo python3 "$HOME/skaner/l2/livox_ustaw.py" --cel --tryb idle || true
+    sleep 2
     sudo python3 "$HOME/skaner/l2/livox_ustaw.py" || true
   else
     echo "== NIE wylaczaj czujnika. Pelny log SDK: ~/livox_fw_sdk.log - wklej go Claude."

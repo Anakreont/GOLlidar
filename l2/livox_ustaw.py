@@ -174,6 +174,8 @@ def main():
     ap.add_argument('--predkosc', choices=('normalna', 'wolna'), help='silnik: wolna = tryb niskiej predkosci 360S')
     ap.add_argument('--tryb', choices=('pomiar', 'idle', 'gotowy'))
     ap.add_argument('--dane', choices=('cm', 'mm'), help='format chmury: cm (16 bit, 8 B/pkt) albo mm (32 bit, 14 B/pkt)')
+    ap.add_argument('--cel', action='store_true',
+                    help='cel danych: chmura i IMU na adres maliny (--host), informacje push rozgloszeniowo (jak fabrycznie)')
     ap.add_argument('--detekcja', choices=('normalna', 'czula'), help='czula: lepiej ciemne powierzchnie, wiecej szumu')
     a = ap.parse_args()
     ETH = a.eth
@@ -202,6 +204,10 @@ def main():
             zmiany.append(L.kv_bajt(L.K_TYP_DANYCH, L.DANE_CM if a.dane == 'cm' else L.DANE_MM))
         if a.detekcja:
             zmiany.append(L.kv_bajt(L.K_DETEKCJA, 1 if a.detekcja == 'czula' else 0))
+        if a.cel:
+            zmiany += [L.kv_host(L.K_HOST_PUSH, '255.255.255.255', L.HOST_PUSH, L.PORT_PUSH),
+                       L.kv_host(L.K_HOST_CHMURA, a.host, L.HOST_CHMURA, L.PORT_CHMURA),
+                       L.kv_host(L.K_HOST_IMU, a.host, L.HOST_IMU, L.PORT_IMU)]
         for z in zmiany:
             print(f'Ustawiam klucz 0x{int.from_bytes(z[:2], "little"):04x}: {ustaw(ip, z)}')
         if not a.ip:
