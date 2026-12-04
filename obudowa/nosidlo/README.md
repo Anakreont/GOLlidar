@@ -63,3 +63,4 @@ Livox zasilany prosto z baterii (9–27 V), przetwornica tylko dla maliny.
 - (18:21) Wycięcia otwarte od góry zamienione na otwory: kabel Livoxa – owalny otwór 16 × 20 w górnej ściance (x 134,5, środek 26 mm nad płytą, przechodzi wtyk RJ45 z osłonką), kabel baterii – Ø8 w prawej ściance (y 172,5, 14,5 mm nad dnem). Kabel trzeba przełożyć przed złożeniem (wtyk przez otwór).
 - (18:24) YJ-240505X: rozstaw słupków 54 mm (pomiar 53, opis sklepu 55; uszy mają otwory Ø3,5–4, więc M3 wejdzie w obu przypadkach).
 - (18:25) XL4016 zmierzony przez Piotra: płytka 65,7 × 36,8 (z radiatorami ok. 52), otwory 58 × 26,5 – słupki poprawione.
+- (18:31) XH-M609: 19 mm to wysokość z lutami pod spodem (ok. 1,8 mm), które wiszą obok słupków – słupki 51,3 mm, przekaźnik ok. 1,5 mm pod pokrywą.
