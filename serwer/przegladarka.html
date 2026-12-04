@@ -788,12 +788,13 @@ function p2Narzedzia(){const d=P2.d;let h='';
  if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
  h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój'],['wytnij','🧹 Wytnij']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+
   ((P2.doWyc||[]).length?'<button class="btn" style="background:#dc2626;color:#fff;border-color:#dc2626" onclick="p2Wytnij()">🧹 Wytnij zaznaczone ('+P2.doWyc.length+')</button><button class="btn" title="Usuń ostatni zaznaczony obszar" onclick="P2.doWyc.pop();p2Narzedzia();p2Panel();p2Rys()">↶</button><button class="btn" onclick="P2.doWyc=[];p2Narzedzia();p2Panel();p2Rys()">✕ Wyczyść</button>':'')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
- if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_obrys','✏ Obrysuj'],['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
+ if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_obrys','✏ Obrysuj'],['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_przesun','✥ Przesuń ścianę'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
   .map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn" title="Cofnij ostatnią zmianę pomieszczeń (Ctrl+Z), do 50 kroków" onclick="p2PomCofnij()">↶ Cofnij</button>';
  $('p2nar').innerHTML=h;
  const sh=' · prosto wzdłuż / w poprzek ścian, Ctrl – dowolny kąt · Shift – bez przyciągania · Esc – anuluj';
  const PT={wytnij:P2.poly.length?'🧹 kliknij kolejne narożniki obszaru; zakończ: klik w pierwszy punkt albo dwuklik · Ctrl – dowolny kąt · Esc – anuluj':'🧹 obrysuj obszary zbędnych punktów (odbicia za oknem, lustro, ludzie) – możesz zaznaczyć kilka, potem czerwony przycisk „Wytnij zaznaczone”',p_obrys:P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter · kursor łapie ściany (zielony znacznik), Alt – bez łapania · Esc – anuluj':'✏ klikaj narożniki pomieszczenia – kursor łapie linie ścian, po zamknięciu program wyprostuje obrys i dosunie boki do lica',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
   p_podziel:P2.A?'kliknij koniec linii podziału'+sh:'✂ kliknij początek linii podziału pomieszczenia',p_polacz:P2.selA?'kliknij drugie pomieszczenie do połączenia':'⊕ kliknij pierwsze pomieszczenie',
+  p_przesun:P2.mv?(P2.mv.tryb=='cala'?'kliknij, gdzie postawić ścianę (przesuwa się cała)':'kliknij nowe miejsce końca ściany')+' · Esc – anuluj':'✥ kliknij dorysowaną ścianę: przy końcu – przesuwasz ten koniec, w środku – całą ścianę',
   p_usun:'🗑 kliknij pomieszczenie albo dorysowaną ścianę do usunięcia',p_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
  if(PT[P2.nar]){$('p2podp').textContent=PT[P2.nar];$('cp2').style.cursor='crosshair';return}
  $('p2podp').textContent=P2.nar=='przekroj'?(P2.A?'kliknij koniec linii przekroju'+sh:'✂ kliknij początek linii przekroju'):P2.nar=='miara'?(P2.A?'kliknij drugi punkt'+sh:'📏 kliknij pierwszy punkt'):
@@ -808,7 +809,7 @@ async function p2Wytnij(_,cofnij){const D=P2.doWyc||[];if(!cofnij&&!D.length){dy
 async function p2Przytnij(wl){if(!confirm(wl?'Włączyć automatyczne przycięcie chmury do obrysu budynku? Rzut i 3D przeliczą się (ok. 1 min).':'Wyłączyć automatyczne przycięcie? Wrócą punkty spoza budynku (widok przez okna). Rzut i 3D przeliczą się (ok. 1 min).'))return;
  try{const r=await fetch('api/l2_wytnij?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&przytnij='+wl,{method:'POST'}),j=await r.json();if(!r.ok||j.blad){dymek(j.blad||'Błąd',1);return}}catch(e){dymek('Brak połączenia z serwerem',1);return}
  dymek('Przeliczam rzut i 3D… (plan odświeży się sam)');setTimeout(()=>p2Wczytaj(1),1500)}
-function p2Narz(n){P2.nar=n;P2.A=null;P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
+function p2Narz(n){P2.nar=n;P2.A=null;P2.mv=null;P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
 // ---- reczne poprawianie pomieszczen (l2/l2_pom_edycja.py przez /api/l2_pom)
 function p2PomK(){const d=P2.d,k=p2K();if(!d||!k||!d.pom_reczne)return null;return d.pom_reczne.kondygnacje.find(q=>q.nr==k.nr)||null}
 async function p2PomTryb(){if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót” – zapisany obrót nie jest jeszcze w rzucie, pomieszczenia trafiłyby w złe miejsce',1);return}P2.pomTryb=!P2.pomTryb;if(!P2.pomTryb){p2Narz('reka');return}P2.war.pom=1;p2Warstwy();
@@ -822,12 +823,12 @@ async function p2ObrysZamknij(){const p=P2.poly.slice();P2.poly=[];p2Narzedzia()
  await p2Pom('obrys',{pts:p.map(q=>q[0].toFixed(3)+','+q[1].toFixed(3)).join(';')},'Prostuję obrys i liczę pomieszczenie…')}
 // przyciaganie kursora (3.12.2026, Piotr: "dociagania nie widze"): przy narzedziach klikanych punkt lapie naroznik linii
 // sciany (do 13 px) albo sama linie sciany (do 11 px); Alt wylacza. Shift wylacza przy Linii i Powierzchni. Zielony znacznik pokazuje, co zlapal.
-const P2SNAP=['miara','pole','p_obrys','p_sciana','p_podziel'];
+const P2SNAP=['miara','pole','p_obrys','p_sciana','p_podziel','p_przesun'];
 // Shift (pomiar prosto) wylacza przyciaganie przy Linii i Powierzchni (3.12.2026, Piotr: z Shiftem ma nie dociagac do scian)
 function p2SnapOn(){return P2SNAP.includes(P2.nar)&&!P2.alt&&!(P2.shift&&(P2.nar=='miara'||P2.nar=='pole'))}
 function p2KurUst(){if(!P2.kurS)return;P2.kur=P2.kurS.slice();P2.snap=p2SnapOn()?p2Snap(P2.kur[0],P2.kur[1]):null;if(P2.snap)P2.kur=P2.snap.p.slice()}
 // 4.12.2026 18:51: dorysowane sciany (Domknij sciane / Podziel) przyciagaja jak linie rzutu - i to w pierwszej kolejnosci
-function p2Linie(){const k=p2K();if(!k)return{rzut:[],moje:[]};const PR=p2PomK();return{rzut:k.sciany||[],moje:(PR&&PR.sciany||[]).map(w=>[[w[0],w[1]],[w[2],w[3]]])}}
+function p2Linie(){const k=p2K();if(!k)return{rzut:[],moje:[]};const PR=p2PomK();return{rzut:k.sciany||[],moje:(PR&&PR.sciany||[]).filter((w,i)=>!(P2.mv&&P2.mv.i==i)).map(w=>[[w[0],w[1]],[w[2],w[3]]])}}
 function p2Snap(x,y){const k=p2K();if(!k)return null;const[px,py]=p2E(x,y);let naj=null,dm=11,nar=null,dn=13;const L=p2Linie();
  L.moje.forEach(pl=>{for(let i=0;i<pl.length;i++){const[a,b]=p2E(pl[i][0],pl[i][1]),d=Math.hypot(a-px,b-py)-4;if(d<dn){dn=d;nar=[pl[i][0],pl[i][1]]}
   if(i){const p=pl[i-1],q=pl[i],vx=q[0]-p[0],vy=q[1]-p[1],L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-p[0])*vx+(y-p[1])*vy)/L2)),sx=p[0]+t*vx,sy=p[1]+t*vy,[u,v]=p2E(sx,sy),d2=Math.hypot(u-px,v-py)-4;if(d2<dm){dm=d2;naj=[sx,sy]}}}});
@@ -941,6 +942,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  P2.pomiary.filter(m=>m.k==P2.k).forEach(m=>{if(m.typ=='linia'){linia(m.pts,'#ea580c',2.5);const[x,y]=E((m.pts[0][0]+m.pts[1][0])/2,(m.pts[0][1]+m.pts[1][1])/2);napis(cm(m.dl,1)+' cm',x,y-6,'#c2410c')}
   else{wiel(m.pts,1,'#ea580c');const c_=m.pts.reduce((a,p)=>[a[0]+p[0]/m.pts.length,a[1]+p[1]/m.pts.length],[0,0]),[x,y]=E(c_[0],c_[1]);napis(liczba(m.pole)+' m²',x,y,'#c2410c');napis('obw. '+cm(m.obw,1)+' cm',x,y+20,'#9a3412')}});
  const kur=P2.kur&&(P2.A||P2.poly.length)?p2Prosto(P2.A||P2.poly[P2.poly.length-1],P2.kur):null;
+ if(P2.mv&&P2.kur){const q=p2MvPoz();if(q){linia([[P2.mv.w[0],P2.mv.w[1]],[P2.mv.w[2],P2.mv.w[3]]],'#9ca3af',2,[3,3]);linia([[q[0],q[1]],[q[2],q[3]]],'#7c3aed',3,[6,4]);const[x,y]=E((q[0]+q[2])/2,(q[1]+q[3])/2);napis(cm(Math.hypot(q[2]-q[0],q[3]-q[1]),1)+' cm',x+30,y-10,'#111827')}}
  if(P2.A&&kur){linia([P2.A,kur],P2.nar=='przekroj'?P2KOL.przek:'#ea580c',2,[6,4]);const d=Math.hypot(kur[0]-P2.A[0],kur[1]-P2.A[1]),[x,y]=E(kur[0],kur[1]);napis(cm(d,1)+' cm'+((kur[0]!==P2.kur[0]||kur[1]!==P2.kur[1])?' ⟂':' ∠'),x+34,y-10,'#111827')}
  if(P2.poly.length){const pts=kur?P2.poly.concat([kur]):P2.poly;wiel(pts,pts.length>2,'#ea580c');if(pts.length>2){const[A,O]=p2Pole(pts),[x,y]=kur?E(kur[0],kur[1]):[0,0];napis(liczba(A)+' m² · obw. '+cm(O,1)+' cm',x+60,y-12,'#111827')}}
  if(kur){const[x,y]=E(kur[0],kur[1]);g.strokeStyle='#111827';g.lineWidth=1;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke()}
@@ -1058,6 +1060,11 @@ function p2Klatka(i){const K=(P2.d&&P2.d.klatki)||[];if(i<0||i>=K.length)return;
   '<div class="rzad" style="margin-top:8px"><button class="btn" onclick="p2Klatka('+(i-1)+')"'+(i>0?'':' disabled')+'>◀ poprzednia</button><button class="btn" onclick="p2Klatka('+(i+1)+')"'+(i<K.length-1?'':' disabled')+'>następna ▶</button>'+
   '<button class="btn" onclick="zamknij()">Zamknij ✕</button></div><p class="mala">Kamera patrzy do tyłu. Twarze zamazane. Pomarańczowa kropka na planie = miejsce klatki.</p>';
  $('modal').classList.add('otw');p2Rys()}
+// przesuwanie dorysowanej sciany: nowe polozenie z kursora (koniec: ORTO od drugiego konca; cala: przesuniecie o wektor)
+function p2MvPoz(){const m=P2.mv,p=P2.kur;if(!m||!p)return null;const w=m.w;
+ if(m.tryb=='a'){const q=p2Prosto([w[2],w[3]],p);return[q[0],q[1],w[2],w[3]]}
+ if(m.tryb=='b'){const q=p2Prosto([w[0],w[1]],p);return[w[0],w[1],q[0],q[1]]}
+ const dx=p[0]-m.s[0],dy=p[1]-m.s[1];return[w[0]+dx,w[1]+dy,w[2]+dx,w[3]+dy]}
 async function p2PomCofnij(){P2.A=null;P2.poly=[];await p2Pom('cofnij',{},'Cofam ostatnią zmianę…')}
 document.addEventListener('keydown',e=>{if(P2.pomTryb&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&(e.key=='z'||e.key=='Z')&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){e.preventDefault();
   if(P2.A||P2.poly.length){P2.A=null;if(P2.poly.length)P2.poly.pop();p2Narzedzia();p2Rys()}else p2PomCofnij()}});
@@ -1069,6 +1076,11 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
   if(n=='p_obrys'){if(P2.poly.length>=3){const[a,b]=p2E(P2.poly[0][0],P2.poly[0][1]);if(Math.hypot(a-px,b-py)<12){await p2ObrysZamknij();return}}P2.poly.push([x,y]);p2Narzedzia();p2Rys();return}
   if(n=='p_sciana'||n=='p_podziel'){if(!P2.A){P2.A=[x,y];p2Narzedzia();p2Rys();return}const A=P2.A;[x,y]=p2Prosto(A,[x,y]);P2.A=null;p2Narzedzia();
    await p2Pom(n=='p_sciana'?'sciana':'podziel',{x:A[0].toFixed(3),y:A[1].toFixed(3),x2:x.toFixed(3),y2:y.toFixed(3)});return}
+  if(n=='p_przesun'){if(P2.mv){const q=p2MvPoz(),i=P2.mv.i;P2.mv=null;p2Narzedzia();if(q)await p2Pom('przesun_sciane',{id:i,x:q[0].toFixed(3),y:q[1].toFixed(3),x2:q[2].toFixed(3),y2:q[3].toFixed(3)});return}
+   const PR=p2PomK();let wi=-1,dm=12,tr='cala';(PR&&PR.sciany||[]).forEach((w,i)=>{const[a,b]=p2E(w[0],w[1]),[c,e]=p2E(w[2],w[3]),L=Math.hypot(c-a,e-b)||1,t=Math.max(0,Math.min(1,((px-a)*(c-a)+(py-b)*(e-b))/L/L)),q=Math.hypot(a+t*(c-a)-px,b+t*(e-b)-py);
+    if(q<dm){dm=q;wi=i;tr=Math.hypot(a-px,b-py)<14?'a':Math.hypot(c-px,e-py)<14?'b':'cala'}});
+   if(wi<0){dymek('Kliknij dorysowaną ścianę (fioletową / z „Domknij ścianę”)',1);return}
+   const w=PR.sciany[wi];P2.mv={i:wi,w:w.slice(),tryb:tr,s:[x,y]};p2Narzedzia();p2Rys();return}
   if(n=='p_usun'){const PR=p2PomK();let wi=-1,dm=10;(PR&&PR.sciany||[]).forEach((w,i)=>{const[a,b]=p2E(w[0],w[1]),[c,e]=p2E(w[2],w[3]),L=Math.hypot(c-a,e-b)||1,t=Math.max(0,Math.min(1,((px-a)*(c-a)+(py-b)*(e-b))/L/L)),q=Math.hypot(a+t*(c-a)-px,b+t*(e-b)-py);if(q<dm){dm=q;wi=i}});
    if(wi>=0){await p2Pom('usun_sciane',{id:wi});return}const p=p2PomTraf(x,y);if(p&&confirm('Usunąć pomieszczenie '+p.nr+(p.nazwa?' '+p.nazwa:'')+'?'))await p2Pom('usun',{id:p.id});return}
   const p=p2PomTraf(x,y);if(!p){dymek('Tu nie ma pomieszczenia',1);return}
@@ -1103,7 +1115,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
  const shiftZm=e=>{const ct=e.ctrlKey||e.metaKey;if(P2.shift!=e.shiftKey||P2.alt!=e.altKey||!!P2.ctrl!=ct){P2.shift=e.shiftKey;P2.alt=e.altKey;P2.ctrl=ct;if(P2.kur){p2KurUst();p2Rys()}}};
  document.addEventListener('keyup',shiftZm);
  document.addEventListener('keydown',e=>{shiftZm(e);if(!$('wpl2').classList.contains('akt'))return;
-  if(e.key=='Escape'&&(P2.A||P2.poly.length)){P2.A=null;P2.poly=[];p2Narzedzia();p2Rys()}
+  if(e.key=='Escape'&&(P2.A||P2.poly.length||P2.mv)){P2.A=null;P2.mv=null;P2.poly=[];p2Narzedzia();p2Rys()}
   if(e.key=='Enter'&&P2.nar=='pole')p2Zamknij();if(e.key=='Enter'&&P2.nar=='p_obrys')p2ObrysZamknij()});
  new ResizeObserver(()=>p2Rys()).observe($('pp2'))})();
 // ---------------------------------------------------------------- Chmura 3D z L2 (api/l2_chmura -> podglad3d.bin z l2/l2_podglad3d.py)

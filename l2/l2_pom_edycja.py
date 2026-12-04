@@ -506,7 +506,7 @@ def przelicz(wy, PL, ED, tylko=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane'))
     ap.add_argument('--pts', help='obrys: x,y;x,y;... (narozniki klikniete na planie)'); ap.add_argument('--luzno', action='store_true', help='obrys bez prostowania do katow prostych')
     ap.add_argument('--k', type=int); ap.add_argument('--x', type=float); ap.add_argument('--y', type=float)
     ap.add_argument('--x2', type=float); ap.add_argument('--y2', type=float)
@@ -624,6 +624,12 @@ def main():
     elif a.op == 'usun':
         gr = next((p.get('grupa') for p in E['pom'] if p['id'] == a.id), None)
         E['pom'] = [p for p in E['pom'] if p['id'] != a.id and not (gr and p.get('grupa') == gr)]
+    elif a.op == 'przesun_sciane':                         # 4.12.2026 19:03: dorysowana sciana w nowe miejsce (cala albo jeden koniec)
+        if not (0 <= a.id < len(E['sciany'])):
+            raise SystemExit('nie ma takiej ściany')
+        if np.hypot(a.x2 - a.x, a.y2 - a.y) < 0.1:
+            raise SystemExit('za krótka kreska')
+        E['sciany'][a.id] = [round(a.x, 3), round(a.y, 3), round(a.x2, 3), round(a.y2, 3)]
     elif a.op == 'usun_sciane':
         if 0 <= a.id < len(E['sciany']):
             E['sciany'].pop(a.id)
