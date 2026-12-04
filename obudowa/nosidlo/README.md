@@ -61,3 +61,4 @@ Livox zasilany prosto z baterii (9–27 V), przetwornica tylko dla maliny.
   - puszka do płyty: **M4 × 16 stożkowe** + nakrętki M4 w kieszeniach (bez zmian).
   - Zamiast zwykłych wkrętów M3 mogą być blachowkręty 2,9 × 9,5 (pewniej trzymają w PETG).
 - (18:21) Wycięcia otwarte od góry zamienione na otwory: kabel Livoxa – owalny otwór 16 × 20 w górnej ściance (x 134,5, środek 26 mm nad płytą, przechodzi wtyk RJ45 z osłonką), kabel baterii – Ø8 w prawej ściance (y 172,5, 14,5 mm nad dnem). Kabel trzeba przełożyć przed złożeniem (wtyk przez otwór).
+- (18:24) YJ-240505X: rozstaw słupków 54 mm (pomiar 53, opis sklepu 55; uszy mają otwory Ø3,5–4, więc M3 wejdzie w obu przypadkach).
