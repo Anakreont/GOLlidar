@@ -905,6 +905,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
         out[k] = zb[k].wynik()
         if k in zbS:
             cz_ = [z.wynik() for z in zbS[k]]
+            _cz('laczenie wokseli')
             try:
                 P_, n_, stp[k] = PO.polacz(cz_, out[k][0], out[k][1], log)
                 stp[k].update(postojow=len(PZ[k]), postoje_s=round(sum(b - a for a, b in PZ[k]), 1))
@@ -915,7 +916,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             except Exception as e:                                         # postoje sa dodatkiem - blad nie moze zabrac mapy
                 log(f'postoje pominiete ({e})')
                 out[k] = (np.vstack([out[k][0]] + [c[0] for c in cz_]), np.r_[out[k][1], np.concatenate([c[1] for c in cz_])])
-    _cz('laczenie wokseli, postoje')
+    _cz('postoje (polaczenie z marszem)' if zbS else 'laczenie wokseli')
     if stp:
         out['_postoje'] = stp
     if promienie in zestawy and pr_k:

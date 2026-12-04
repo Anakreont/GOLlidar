@@ -122,12 +122,12 @@ def polacz(postoje, PM, nM, log=print, gladz=True):
     if lica:                                                          # punkty z marszu tuz przy licach wyznaczonych z postojow
         L_ = np.vstack(lica)
         gr = 3 * BLOK
-        kS = np.unique(_klucz(np.floor(L_ / gr)))
-        qM = np.floor(PM / gr).astype(np.int64); kand = np.zeros(len(PM), bool)
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                for dz in (-1, 0, 1):
-                    kand |= np.isin(_klucz(qM + np.array([dx, dy, dz])), kS)
+        # 4.12.2026: blok marszu jest kandydatem, gdy ktorys z 27 sasiadow jest blokiem lica - zamiast 27 przeszukan calej
+        # chmury (np.isin na 12 mln punktow, ok. 15 s) jedno przeszukanie zbioru blokow lic poszerzonego o sasiadow (ten sam wynik)
+        cS = np.unique(np.floor(L_ / gr).astype(np.int64), axis=0)
+        kS = np.unique(np.concatenate([_klucz(cS - np.array([dx, dy, dz])) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)]))
+        qM = np.floor(PM / gr).astype(np.int64)
+        kand = np.isin(_klucz(qM), kS)
         if kand.any():
             d, _ = cKDTree(L_).query(PM[kand], k=1, distance_upper_bound=ODSTEP, workers=-1)
             usun[np.flatnonzero(kand)[np.isfinite(d)]] = True
