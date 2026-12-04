@@ -193,7 +193,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
   <section class="widok" id="wcad"><div class="tabela" id="tcad"></div></section>
   <section class="widok" id="wl2"><div class="tabela" id="tl2"></div></section>
   <section class="widok akt" id="wpl2">
-   <div class="plotno" id="pp2"><canvas id="cp2"></canvas><div class="warstwy" id="p2war"></div><div class="p2nar" id="p2nar"></div>
+   <div class="plotno" id="pp2"><canvas id="cp2"></canvas><div class="warstwy" id="p2war"></div><div class="p2nar" id="p2nar"></div><div id="edPanel" style="display:none;position:absolute;right:12px;bottom:84px;z-index:5;background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.12);padding:10px 12px;font-size:13px;min-width:230px;max-width:290px"></div>
     <div class="podp" id="p2podp">przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość</div></div>
    <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie.</div></div>
   </section>
@@ -1181,17 +1181,32 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
 // Model: wezly {id,x,y} [m] i sciany {id,a,b,wirt} (wirt = linia podzialu bez sciany). Pomieszczenia = zamkniete obszary
 // grafu (liczone na biezaco), pole wzorem Gaussa. Zapis: rzut_edytor.json + pomieszczenia jako obrysy (l2_pom_edycja z_edytora),
 // wiec wysokosc, kubatura, PN-ISO, CSV, DXF i TERMOCAD licza sie dalej po staremu.
-const ED_NAR=[['e_wybierz','↖ Wybierz / ciągnij'],['e_sciana','／ Ściana'],['e_podzial','┆ Linia podziału'],['e_rozetnij','⌇ Wstaw węzeł'],['e_usun','🗑 Usuń'],['e_nazwa','✎ Nazwa']];
+const ED_NAR=[['e_wybierz','↖ Wybierz / ciągnij'],['e_sciana','／ Ściana'],['e_podzial','┆ Linia podziału'],['e_okno','▭ Okno'],['e_drzwi','🚪 Drzwi'],['e_rozetnij','⌇ Wstaw węzeł'],['e_usun','🗑 Usuń'],['e_nazwa','✎ Nazwa']];
+const ED_DOM={okno:{szer:1.2,wys:1.5,parapet:0.9},drzwi:{szer:0.9,wys:2.05,parapet:0},otwor:{szer:1.0,wys:2.05,parapet:0}};
 function edId(){return Math.random().toString(36).slice(2,9)}
-function edPusty(nr){return{k:nr,W:[],S:[],N:[],hist:[],fut:[],zm:0,A:null,sel:null,drag:null}}
+function edPusty(nr){return{k:nr,W:[],S:[],N:[],O:[],hist:[],fut:[],zm:0,A:null,sel:null,drag:null}}
 function edWezel(id){return P2.ed.W.find(w=>w.id==id)}
-function edZapamietaj(){const e=P2.ed;e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));if(e.hist.length>100)e.hist.shift();e.fut=[];e.zm++;e._pola=null}
-function edCofnij(){const e=P2.ed;if(!e.hist.length){dymek('Nie ma czego cofnąć');return}e.fut.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));Object.assign(e,JSON.parse(e.hist.pop()));e.sel=null;e.A=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
-function edPonow(){const e=P2.ed;if(!e.fut.length){dymek('Nie ma czego ponowić');return}e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N}));Object.assign(e,JSON.parse(e.fut.pop()));e.sel=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
+function edZapamietaj(){const e=P2.ed;e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N,O:e.O}));if(e.hist.length>100)e.hist.shift();e.fut=[];e.zm++;e._pola=null}
+function edCofnij(){const e=P2.ed;if(!e.hist.length){dymek('Nie ma czego cofnąć');return}e.fut.push(JSON.stringify({W:e.W,S:e.S,N:e.N,O:e.O}));Object.assign(e,{O:[]},JSON.parse(e.hist.pop()));e.sel=null;e.A=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
+function edPonow(){const e=P2.ed;if(!e.fut.length){dymek('Nie ma czego ponowić');return}e.hist.push(JSON.stringify({W:e.W,S:e.S,N:e.N,O:e.O}));Object.assign(e,{O:[]},JSON.parse(e.fut.pop()));e.sel=null;e._pola=null;e.zm++;p2Narzedzia();p2Rys()}
 function edLaduj(){const k=p2K();if(!k)return;const z=(P2.d.edytor||{})[String(k.nr)],e=edPusty(k.nr);
- if(z){e.W=(z.wezly||[]).map(w=>({id:w.id,x:w.x,y:w.y}));e.S=(z.sciany||[]).map(s=>({id:s.id,a:s.a,b:s.b,wirt:!!s.wirt}))}
+ if(z){e.W=(z.wezly||[]).map(w=>({id:w.id,x:w.x,y:w.y}));e.S=(z.sciany||[]).map(s=>({id:s.id,a:s.a,b:s.b,wirt:!!s.wirt}));e.O=(z.otwory||[]).map(o=>Object.assign({},o))}
  const PR=p2PomK();e.N=(PR&&PR.pomieszczenia||[]).filter(p=>p.nazwa&&(p.srodek||p.seed)).map(p=>{const c=p.srodek||p.seed;return{x:c[0],y:c[1],nazwa:p.nazwa}});
- P2.ed=e;if(!z)edImport(true)}
+ P2.ed=e;if(!z){edImport(true);edImportOtw()}}
+// okna i drzwi z automatu (plan.json, promienie) przypinane do najblizszej rownoleglej sciany edytora (do 40 cm)
+function edImportOtw(){const e=P2.ed,k=p2K();let n=0;(k.otwory||[]).forEach(o=>{if(o.x0==null)return;const m=[(o.x0+o.x1)/2,(o.y0+o.y1)/2],L0=Math.hypot(o.x1-o.x0,o.y1-o.y0)||1,d=[(o.x1-o.x0)/L0,(o.y1-o.y0)/L0];
+  let best=null,bd=0.4;e.S.forEach(s=>{if(s.wirt)return;const A=edWezel(s.a),B=edWezel(s.b),L=Math.hypot(B.x-A.x,B.y-A.y)||1,t=[(B.x-A.x)/L,(B.y-A.y)/L];if(Math.abs(t[0]*d[0]+t[1]*d[1])<0.9)return;
+   const u=(m[0]-A.x)*t[0]+(m[1]-A.y)*t[1],dd=Math.abs((m[0]-A.x)*-t[1]+(m[1]-A.y)*t[0]);if(u>0&&u<L&&dd<bd){bd=dd;best={s,u,L}}});
+  if(!best)return;const typ=o.typ=='okno'?'okno':'drzwi',sz=Math.min(+o.szer||ED_DOM[typ].szer,best.L-0.05);
+  e.O.push({id:edId(),s:best.s.id,t:Math.max(sz/2,Math.min(best.L-sz/2,best.u)),szer:sz,wys:+o.wys||ED_DOM[typ].wys,parapet:typ=='okno'?(+o.parapet||ED_DOM.okno.parapet):0,typ,kier:'L',str:1});n++});return n}
+// geometria otworu: srodek na scianie s w odleglosci t od wezla a
+function edOtwG(o){const s=P2.ed.S.find(q=>q.id==o.s);if(!s)return null;const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return null;const L=Math.hypot(B.x-A.x,B.y-A.y)||1,d=[(B.x-A.x)/L,(B.y-A.y)/L],
+ t=Math.max(Math.min(o.szer/2,L/2),Math.min(L-Math.min(o.szer/2,L/2),o.t)),c=[A.x+d[0]*t,A.y+d[1]*t];return{s,A,B,L,d,n:[-d[1],d[0]],t,c,p0:[c[0]-d[0]*o.szer/2,c[1]-d[1]*o.szer/2],p1:[c[0]+d[0]*o.szer/2,c[1]+d[1]*o.szer/2]}}
+// po zmianie scian (rozciecie, scalenie, usuniecie) otwory wracaja na sciane, na ktorej leza (wg zapamietanego srodka)
+function edOtwPrzypnij(){const e=P2.ed;e.O=e.O.filter(o=>{if(e.S.some(s=>s.id==o.s)&&!o._c)return true;const c=o._c||(edOtwG(o)||{}).c;if(!c)return false;let best=null,bd=0.3;
+  e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return;const L=Math.hypot(B.x-A.x,B.y-A.y)||1,d=[(B.x-A.x)/L,(B.y-A.y)/L],u=(c[0]-A.x)*d[0]+(c[1]-A.y)*d[1],dd=Math.abs((c[0]-A.x)*-d[1]+(c[1]-A.y)*d[0]);if(u>=-0.01&&u<=L+0.01&&dd<bd){bd=dd;best={s,u}}});
+  delete o._c;if(!best)return false;o.s=best.s.id;o.t=best.u;return true})}
+function edOtwZapamietajSrodki(){P2.ed.O.forEach(o=>{const g=edOtwG(o);if(g)o._c=g.c})}
 // graf z obrysow pomieszczen (poprawionych, a gdy ich nie ma - z automatu); wezly blizej niz 3 cm scalane
 function edImport(cicho){const k=p2K(),PR=p2PomK();let pom=(PR&&PR.pomieszczenia||[]).filter(p=>p.obrys&&p.obrys.length>=3);
  if(!pom.length)pom=(k.pomieszczenia||[]).filter(p=>p.obrys&&p.obrys.length>=3);
@@ -1200,7 +1215,7 @@ function edImport(cicho){const k=p2K(),PR=p2PomK();let pom=(PR&&PR.pomieszczenia
  const e=P2.ed;e.W=[];e.S=[];const wez=(x,y)=>{for(const w of e.W)if(Math.hypot(w.x-x,w.y-y)<0.03)return w.id;const id=edId();e.W.push({id,x,y});return id};
  pom.forEach(p=>{const o=p.obrys,ids=o.map(q=>wez(q[0],q[1]));for(let i=0;i<ids.length;i++){const a=ids[i],b=ids[(i+1)%ids.length];
   if(a!=b&&!e.S.some(s=>(s.a==a&&s.b==b)||(s.a==b&&s.b==a)))e.S.push({id:edId(),a,b,wirt:false})}});
- e._pola=null;if(!cicho){p2Narzedzia();p2Rys();dymek('Wczytano '+pom.length+' pomieszczeń jako '+e.S.length+' odcinków')}}
+ e.O=[];e._pola=null;if(!cicho){const no=edImportOtw();p2Narzedzia();p2Rys();dymek('Wczytano '+pom.length+' pomieszczeń jako '+e.S.length+' odcinków i '+no+' okien / drzwi')}}
 // ---- geometria
 function edPolePoly(o){let A=0;for(let i=0;i<o.length;i++){const p=o[i],q=o[(i+1)%o.length];A+=p[0]*q[1]-q[0]*p[1]}return A/2}
 function edPola(){const e=P2.ed;if(e._pola)return e._pola;const sas={};e.W.forEach(w=>sas[w.id]=[]);
@@ -1228,40 +1243,76 @@ function edSnap(x,y,bezW){const[px,py]=p2E(x,y),e=P2.ed;if(P2.alt)return{p:[x,y]
   if(d<ds&&!mid){ds=d;s_=s;pp=q}});
  if(s_)return{p:pp,s:s_.id,typ:mid?'srodek':'sciana'};const sn=p2Snap(x,y);return sn?{p:sn.p,typ:sn.typ}:{p:[x,y]}}
 function edWezelW(sn){const e=P2.ed;if(sn.w)return sn.w;const id=edId();e.W.push({id,x:sn.p[0],y:sn.p[1]});if(sn.s)edRozetnij(sn.s,id);return id}
-function edRozetnij(sid,nid){const e=P2.ed,i=e.S.findIndex(s=>s.id==sid);if(i<0)return;const s=e.S[i];e.S.splice(i,1,{id:edId(),a:s.a,b:nid,wirt:s.wirt},{id:edId(),a:nid,b:s.b,wirt:s.wirt})}
-function edSprzataj(){const e=P2.ed;e.S=e.S.filter(s=>s.a!=s.b&&edWezel(s.a)&&edWezel(s.b));const uz=new Set();e.S.forEach(s=>{uz.add(s.a);uz.add(s.b)});e.W=e.W.filter(w=>uz.has(w.id));e._pola=null}
-function edTraf(px,py){const e=P2.ed;let w_=null,dw=10;e.W.forEach(w=>{const[a,b]=p2E(w.x,w.y),d=Math.hypot(a-px,b-py);if(d<dw){dw=d;w_=w}});if(w_)return{typ:'w',id:w_.id};
+function edRozetnij(sid,nid){const e=P2.ed,i=e.S.findIndex(s=>s.id==sid);if(i<0)return;const s=e.S[i];e.O.filter(o=>o.s==sid).forEach(o=>{const g=edOtwG(o);if(g)o._c=g.c});
+ e.S.splice(i,1,{id:edId(),a:s.a,b:nid,wirt:s.wirt},{id:edId(),a:nid,b:s.b,wirt:s.wirt});edOtwPrzypnij()}
+function edSprzataj(){const e=P2.ed;e.S=e.S.filter(s=>s.a!=s.b&&edWezel(s.a)&&edWezel(s.b));const uz=new Set();e.S.forEach(s=>{uz.add(s.a);uz.add(s.b)});e.W=e.W.filter(w=>uz.has(w.id));edOtwPrzypnij();e._pola=null}
+function edTraf(px,py){const e=P2.ed;let o_=null,dz=9;e.O.forEach(o=>{const g=edOtwG(o);if(!g)return;const[a,b]=p2E(...g.p0),[c,d]=p2E(...g.p1),L=Math.hypot(c-a,d-b)||1,t=Math.max(0,Math.min(1,((px-a)*(c-a)+(py-b)*(d-b))/L/L)),q=Math.hypot(a+t*(c-a)-px,b+t*(d-b)-py);if(q<dz){dz=q;o_=o}});
+ if(o_&&P2.nar!='e_rozetnij')return{typ:'o',id:o_.id};let w_=null,dw=10;e.W.forEach(w=>{const[a,b]=p2E(w.x,w.y),d=Math.hypot(a-px,b-py);if(d<dw){dw=d;w_=w}});if(w_)return{typ:'w',id:w_.id};
  let s_=null,ds=8;e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return;const[a,b]=p2E(A.x,A.y),[c,d]=p2E(B.x,B.y),L=Math.hypot(c-a,d-b)||1,t=Math.max(0,Math.min(1,((px-a)*(c-a)+(py-b)*(d-b))/L/L)),q=Math.hypot(a+t*(c-a)-px,b+t*(d-b)-py);if(q<ds){ds=q;s_=s}});
  if(s_)return{typ:'s',id:s_.id};const[x,y]=p2S(px,py),p=edPola().find(p=>p2WPoly(p.o,x,y));return p?{typ:'p',nr:p.nr}:null}
 // ---- tryb i narzedzia
 function edTryb(){if(!P2.edTryb){if(Math.abs(p2ObNorm(p2ObPlan()-p2ObZapisany()))>0.06){dymek('Najpierw „Zapisz obrót”',1);return}P2.edTryb=true;P2.pomTryb=false;edLaduj();p2Narz('e_wybierz');dymek('Edytor rzutu: przeciągaj narożniki i ściany, rysuj nowe; na koniec „💾 Zapisz rzut”');return}
- if(P2.ed&&P2.ed.zm&&!confirm('Wyjść z edytora bez zapisu zmian?'))return;P2.edTryb=false;P2.ed=null;p2Narz('reka')}
+ if(P2.ed&&P2.ed.zm&&!confirm('Wyjść z edytora bez zapisu zmian?'))return;P2.edTryb=false;P2.ed=null;edPanel();p2Narz('reka')}
 function edPasek(){const e=P2.ed;if(!e)return'';return'<div style="flex-basis:100%"></div>'+ED_NAR.map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+
  '<button class="btn" title="Cofnij (Ctrl+Z)" onclick="edCofnij()"'+(e.hist.length?'':' disabled')+'>↶</button><button class="btn" title="Ponów (Ctrl+Y)" onclick="edPonow()"'+(e.fut.length?'':' disabled')+'>↷</button>'+
- '<button class="btn" title="Wczytaj obrysy pomieszczeń jako ściany do edycji" onclick="edImport()">⇩ Z pomieszczeń</button>'+
+ '<button class="btn" title="Wczytaj obrysy pomieszczeń jako ściany do edycji (razem z oknami i drzwiami z automatu)" onclick="edImport()">⇩ Z pomieszczeń</button>'+
  '<button class="btn" style="background:#16a34a;color:#fff;border-color:#16a34a" onclick="edZapisz()">💾 Zapisz rzut'+(e.zm?' ('+e.zm+')':'')+'</button>'}
 const ED_PODP={e_wybierz:'↖ ciągnij narożnik (łączy się z innym przy upuszczeniu) albo ścianę (przesuw równoległy) · klik – zaznacz · zaznaczona ściana: cyfry + Enter = długość w cm · Delete – usuń · Ctrl+Z / Ctrl+Y',
  e_sciana:'／ klikaj kolejne narożniki – ściany łączą się w łańcuch · prosto do 12°, Ctrl – dowolny kąt · cyfry + Enter – długość w cm · Alt – bez przyciągania · Esc / prawy klik – koniec łańcucha',
  e_podzial:'┆ linia podziału (salon / kuchnia bez ściany) – rysuje się jak ściana, dzieli pomieszczenie, w rysunku przerywana',
+ e_okno:'▭ kliknij ścianę w miejscu okna – potem przeciągnij je wzdłuż ściany i ustaw wymiary w okienku z prawej',e_drzwi:'🚪 kliknij ścianę w miejscu drzwi – zawiasy i stronę otwierania zmienisz w okienku z prawej',
  e_rozetnij:'⌇ kliknij ścianę – wstawi węzeł (potem możesz go przeciągnąć)',e_usun:'🗑 kliknij węzeł albo ścianę',e_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
 async function edKlik(px,py,x,y){const e=P2.ed,n=P2.nar;if(!e)return;
  if(n=='e_sciana'||n=='e_podzial'){let sn=edSnap(x,y);if(e.A){const A=edWezel(e.A);if(A){const q=edOrto([A.x,A.y],sn.p);if(q!==sn.p){const s2=edSnap(q[0],q[1]);sn=s2.w||Math.hypot(s2.p[0]-q[0],s2.p[1]-q[1])<0.02?s2:{p:q}}}}
   edZapamietaj();const id=edWezelW(sn);if(e.A&&e.A!=id&&!e.S.some(s=>(s.a==e.A&&s.b==id)||(s.a==id&&s.b==e.A)))e.S.push({id:edId(),a:e.A,b:id,wirt:n=='e_podzial'});
   if(e.A&&!e.S.some(s=>s.a==e.A||s.b==e.A))edSprzataj();e.A=sn.w&&e.A?null:id;if(!e.A)dymek('Łańcuch zamknięty');e._pola=null;p2Narzedzia();p2Rys();return}
+ if(n=='e_okno'||n=='e_drzwi'){const h=edTraf(px,py);if(!h||h.typ!='s'){dymek('Kliknij ścianę (nie linię podziału)',1);return}const s=e.S.find(q=>q.id==h.id);if(s.wirt){dymek('Na linii podziału nie ma ściany – kliknij ścianę',1);return}
+  const typ=n=='e_okno'?'okno':'drzwi',D=ED_DOM[typ],A=edWezel(s.a),B=edWezel(s.b),L=Math.hypot(B.x-A.x,B.y-A.y);if(L<D.szer*0.6+0.05){dymek('Ściana za krótka',1);return}
+  const sz=Math.min(D.szer,L-0.05),u=((x-A.x)*(B.x-A.x)+(y-A.y)*(B.y-A.y))/L;edZapamietaj();const id=edId();e.O.push({id,s:s.id,t:Math.max(sz/2,Math.min(L-sz/2,u)),szer:sz,wys:D.wys,parapet:D.parapet,typ,kier:'L',str:1});
+  e.sel={typ:'o',id};p2Narz('e_wybierz');P2.ed.sel={typ:'o',id};p2Rys();return}
  if(n=='e_rozetnij'){const h=edTraf(px,py);if(!h||h.typ!='s'){dymek('Kliknij ścianę',1);return}const s=e.S.find(s=>s.id==h.id),A=edWezel(s.a),B=edWezel(s.b),vx=B.x-A.x,vy=B.y-A.y,t=Math.max(0.02,Math.min(0.98,((x-A.x)*vx+(y-A.y)*vy)/(vx*vx+vy*vy||1)));
   edZapamietaj();const id=edId();e.W.push({id,x:A.x+t*vx,y:A.y+t*vy});edRozetnij(s.id,id);e.sel={typ:'w',id};p2Narzedzia();p2Rys();return}
  if(n=='e_usun'){const h=edTraf(px,py);if(!h||h.typ=='p'){dymek('Kliknij węzeł albo ścianę',1);return}edZapamietaj();edUsun(h);p2Narzedzia();p2Rys();return}
  if(n=='e_nazwa'){const p=edPola().find(p=>p2WPoly(p.o,x,y));if(!p){dymek('Kliknij wewnątrz pomieszczenia',1);return}const t=prompt('Nazwa pomieszczenia '+p.nr,p.nazwa||'');if(t==null)return;edZapamietaj();
   e.N=e.N.filter(q=>!p2WPoly(p.o,q.x,q.y));if(t.trim())e.N.push({x:p.c[0],y:p.c[1],nazwa:t.trim().slice(0,60)});e._pola=null;p2Narzedzia();p2Rys();return}
  if(n=='e_wybierz'){e.sel=edTraf(px,py);p2Rys()}}
-function edUsun(h){const e=P2.ed;if(h.typ=='w'){const ile=e.S.filter(s=>s.a==h.id||s.b==h.id);
+function edUstaw(pole,v){const e=P2.ed,sl=e.sel;if(!sl)return;edZapamietaj();
+ if(sl.typ=='o'){const o=e.O.find(q=>q.id==sl.id);if(!o)return;const g=edOtwG(o);
+  if(pole=='typ'){o.typ=v;if(v=='okno'&&!o.parapet)o.parapet=ED_DOM.okno.parapet;if(v!='okno')o.parapet=0}
+  else if(pole=='szer'){const c=o.t;o.szer=Math.max(0.2,Math.min(g?g.L-0.02:9,v/100));o.t=c}
+  else if(pole=='wys')o.wys=Math.max(0.2,v/100);else if(pole=='parapet')o.parapet=Math.max(0,v/100);
+  else if(pole=='odA')o.t=v/100+o.szer/2;else if(pole=='odB'&&g)o.t=g.L-v/100-o.szer/2;
+  else if(pole=='kier')o.kier=o.kier=='L'?'P':'L';else if(pole=='str')o.str=-(o.str||1)}
+ else if(sl.typ=='s'){const s=e.S.find(q=>q.id==sl.id);if(!s)return;if(pole=='wirt'){s.wirt=!!v;if(s.wirt)e.O=e.O.filter(o=>o.s!=s.id)}else if(pole=='dl'){e.hist.pop();edDlugosc(v);return}}
+ else if(sl.typ=='p'){const p=edPola().find(q=>q.nr==sl.nr);if(p&&pole=='nazwa'){e.N=e.N.filter(q=>!p2WPoly(p.o,q.x,q.y));if(String(v).trim())e.N.push({x:p.c[0],y:p.c[1],nazwa:String(v).trim().slice(0,60)})}}
+ e._pola=null;p2Narzedzia();p2Rys()}
+function edPanel(){const el=$('edPanel');if(!el)return;const e=P2.ed;if(!P2.edTryb||!e||!e.sel){el.style.display='none';el._k='';return}
+ const sl=e.sel,inp=(pole,v,opis)=>'<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0">'+opis+'<input type="number" step="1" value="'+v+'" style="width:80px" onchange="edUstaw(\''+pole+'\',parseFloat(this.value))"></label>';
+ let h='',kl='';
+ if(sl.typ=='o'){const o=e.O.find(q=>q.id==sl.id),g=o&&edOtwG(o);if(!o||!g){el.style.display='none';return}const r_=v=>Math.round(v*100);
+  kl=[sl.id,o.typ,o.szer,o.wys,o.parapet,Math.round(g.t*100),o.kier,o.str,r_(g.L)].join('|');
+  h='<b>'+(o.typ=='okno'?'▭ Okno':o.typ=='drzwi'?'🚪 Drzwi':'Otwór')+'</b><div style="margin:6px 0"><select onchange="edUstaw(\'typ\',this.value)">'+['okno','drzwi','otwor'].map(t=>'<option value="'+t+'"'+(o.typ==t?' selected':'')+'>'+(t=='otwor'?'otwór bez skrzydła':t)+'</option>').join('')+'</select></div>'+
+   inp('szer',r_(o.szer),'szerokość [cm]')+inp('wys',r_(o.wys),'wysokość [cm]')+(o.typ=='okno'?inp('parapet',r_(o.parapet),'parapet [cm]'):'')+
+   inp('odA',r_(g.t-o.szer/2),'od narożnika A [cm]')+inp('odB',r_(g.L-g.t-o.szer/2),'od narożnika B [cm]')+
+   (o.typ=='drzwi'?'<div style="display:flex;gap:6px;margin-top:6px"><button class="btn" onclick="edUstaw(\'kier\')">⇄ zawiasy '+(o.kier=='L'?'lewe':'prawe')+'</button><button class="btn" onclick="edUstaw(\'str\')">⇅ strona</button></div>':'')+
+   '<div class="mala" style="margin-top:6px">ściana '+liczba(g.L*100,0)+' cm · przeciągnij otwór wzdłuż ściany</div>'}
+ else if(sl.typ=='s'){const s=e.S.find(q=>q.id==sl.id);if(!s){el.style.display='none';return}const A=edWezel(s.a),B=edWezel(s.b),L=Math.hypot(B.x-A.x,B.y-A.y);kl=[sl.id,Math.round(L*1000),s.wirt].join('|');
+  h='<b>'+(s.wirt?'┆ Linia podziału':'Ściana')+'</b>'+inp('dl',Math.round(L*100),'długość [cm]')+'<label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox"'+(s.wirt?' checked':'')+' onchange="edUstaw(\'wirt\',this.checked)">linia podziału (bez ściany)</label>'+
+   '<div class="mala" style="margin-top:6px">ciągnij – przesuw równoległy · Delete – usuń</div>'}
+ else if(sl.typ=='p'){const p=edPola().find(q=>q.nr==sl.nr);if(!p){el.style.display='none';return}let ob=0;p.o.forEach((q,i)=>{const w=p.o[(i+1)%p.o.length];ob+=Math.hypot(w[0]-q[0],w[1]-q[1])});kl=['p',p.nr,p.nazwa,Math.round(p.A*100)].join('|');
+  h='<b>Pomieszczenie '+p.nr+'</b><label style="display:block;margin:6px 0">nazwa <input value="'+esc(p.nazwa||'')+'" style="width:100%" onchange="edUstaw(\'nazwa\',this.value)"></label><div>'+liczba(p.A)+' m² · obwód '+cm(ob,1)+' cm</div><div class="mala">wysokość i m³ z mapy sufitu – po „Zapisz rzut”</div>'}
+ else if(sl.typ=='w'){const n=e.S.filter(s=>s.a==sl.id||s.b==sl.id).length;kl='w'+sl.id+n;h='<b>Węzeł</b><div class="mala">'+n+' ścian · ciągnij, aby przesunąć; upuść na inny węzeł, aby połączyć</div>'}
+ if(el._k===kl&&el.style.display=='block')return;el._k=kl;el.innerHTML=h+'<div style="text-align:right;margin-top:8px"><button class="btn" onclick="P2.ed.sel=null;p2Rys()">✕</button></div>';el.style.display='block'}
+function edUsun(h){const e=P2.ed;if(h.typ=='o'){e.O=e.O.filter(o=>o.id!=h.id);e.sel=null;return}edOtwZapamietajSrodki();if(h.typ=='w'){const ile=e.S.filter(s=>s.a==h.id||s.b==h.id);
   if(ile.length==2){const[s1,s2]=ile,o1=s1.a==h.id?s1.b:s1.a,o2=s2.a==h.id?s2.b:s2.a;e.S=e.S.filter(s=>s!==s1&&s!==s2);if(o1!=o2&&!e.S.some(s=>(s.a==o1&&s.b==o2)||(s.a==o2&&s.b==o1)))e.S.push({id:edId(),a:o1,b:o2,wirt:s1.wirt&&s2.wirt})}   // wezel w linii: zostaje jedna sciana
   else e.S=e.S.filter(s=>s.a!=h.id&&s.b!=h.id);e.W=e.W.filter(w=>w.id!=h.id)}
- else if(h.typ=='s')e.S=e.S.filter(s=>s.id!=h.id);e.sel=null;edSprzataj()}
+ else if(h.typ=='s'){e.S=e.S.filter(s=>s.id!=h.id);e.O=e.O.filter(o=>o.s!=h.id)}e.sel=null;edSprzataj();e.O.forEach(o=>delete o._c)}
 // ---- ciagniecie (wezel / sciana rownolegle)
 function edStartCiagniecia(px,py){const e=P2.ed,h=edTraf(px,py);if(!h||h.typ=='p')return false;const[x,y]=p2S(px,py);
- e.drag={h,s:[x,y],stan:JSON.stringify({W:e.W,S:e.S,N:e.N}),poz:e.W.map(w=>({id:w.id,x:w.x,y:w.y}))};e.sel=h;return true}
+ e.drag={h,s:[x,y],stan:JSON.stringify({W:e.W,S:e.S,N:e.N,O:e.O}),t0:h.typ=='o'?(e.O.find(o=>o.id==h.id)||{}).t:null,poz:e.W.map(w=>({id:w.id,x:w.x,y:w.y}))};e.sel=h;return true}
 function edCiagnij(px,py){const e=P2.ed,d=e.drag;if(!d)return;const[x,y]=p2S(px,py),P0={};d.poz.forEach(w=>P0[w.id]=w);
+ if(d.h.typ=='o'){const o=e.O.find(q=>q.id==d.h.id),g=o&&edOtwG(o);if(!g)return;let u=(x-g.A.x)*g.d[0]+(y-g.A.y)*g.d[1];if(!P2.alt){const l=Math.round((u-o.szer/2)*100)/100;u=l+o.szer/2}
+  o.t=Math.max(o.szer/2,Math.min(g.L-o.szer/2,u));d.oz=true;p2Rys();return}
  if(d.h.typ=='w'){const w=edWezel(d.h.id);let sn=edSnap(x,y,w.id),p=sn.p;
   if(!sn.w&&!P2.ctrl){const b=p2Kat(),c=Math.cos(-b),s=Math.sin(-b),loc=q=>[q[0]*c-q[1]*s,q[0]*s+q[1]*c],glob=q=>[q[0]*c+q[1]*s,-q[0]*s+q[1]*c];let L=loc(p);
    e.S.filter(s_=>s_.a==w.id||s_.b==w.id).forEach(s_=>{const o=P0[s_.a==w.id?s_.b:s_.a];if(!o)return;const O=loc([o.x,o.y]),dx=L[0]-O[0],dy=L[1]-O[1];
@@ -1270,8 +1321,9 @@ function edCiagnij(px,py){const e=P2.ed,d=e.drag;if(!d)return;const[x,y]=p2S(px,
  else{const s_=e.S.find(q=>q.id==d.h.id),A0=P0[s_.a],B0=P0[s_.b],vx=B0.x-A0.x,vy=B0.y-A0.y,L=Math.hypot(vx,vy)||1,nx=-vy/L,ny=vx/L,o=(x-d.s[0])*nx+(y-d.s[1])*ny,A=edWezel(s_.a),B=edWezel(s_.b);
   A.x=A0.x+nx*o;A.y=A0.y+ny*o;B.x=B0.x+nx*o;B.y=B0.y+ny*o;d.przes=o}
  e._pola=null;p2Rys()}
-function edKoniecCiagniecia(){const e=P2.ed,d=e.drag;if(!d)return;e.drag=null;const zm=d.poz.some(p=>{const w=edWezel(p.id);return w&&(Math.abs(w.x-p.x)>1e-6||Math.abs(w.y-p.y)>1e-6)});if(!zm)return;
- e.hist.push(d.stan);e.fut=[];e.zm++;if(d.h.typ=='w'&&d.cel&&d.cel!=d.h.id){const a=d.h.id,b=d.cel;e.S.forEach(s=>{if(s.a==a)s.a=b;if(s.b==a)s.b=b});e.W=e.W.filter(w=>w.id!=a);
+function edKoniecCiagniecia(){const e=P2.ed,d=e.drag;if(!d)return;e.drag=null;
+ if(d.h.typ=='o'){if(d.oz){e.hist.push(d.stan);e.fut=[];e.zm++;p2Narzedzia()}p2Rys();return}const zm=d.poz.some(p=>{const w=edWezel(p.id);return w&&(Math.abs(w.x-p.x)>1e-6||Math.abs(w.y-p.y)>1e-6)});if(!zm)return;
+ e.hist.push(d.stan);e.fut=[];e.zm++;if(d.h.typ=='w'&&d.cel&&d.cel!=d.h.id){edOtwZapamietajSrodki();const a=d.h.id,b=d.cel;e.S.forEach(s=>{if(s.a==a)s.a=b;if(s.b==a)s.b=b});e.W=e.W.filter(w=>w.id!=a);
   const kl=new Set();e.S=e.S.filter(s=>{const k_=[s.a,s.b].sort().join('|');if(s.a==s.b||kl.has(k_))return false;kl.add(k_);return true});e.sel={typ:'w',id:b};dymek('Węzły połączone')}
  edSprzataj();p2Narzedzia();p2Rys()}
 // dlugosc zaznaczonej sciany z klawiatury: przesuwa koniec z mniejsza liczba polaczen
@@ -1282,17 +1334,28 @@ function edWpisz(cmv){const e=P2.ed;if(e.A&&P2.kur){const A=edWezel(e.A);let k=e
 // ---- zapis: graf + pomieszczenia jako obrysy
 async function edZapisz(){const e=P2.ed,k=p2K();if(!e||!k)return;const pola=edPola();if(!pola.length&&!confirm('Rzut nie ma zamkniętych pomieszczeń. Zapisać mimo to?'))return;
  dymek('Zapisuję rzut i liczę pomieszczenia…');$('dymek').style.background='#374151';
- const ciało={k:k.nr,wezly:e.W,sciany:e.S,pom:pola.map(p=>({obrys:p.o,nazwa:p.nazwa}))};let j;
+ const ciało={k:k.nr,wezly:e.W,sciany:e.S,otwory:e.O.map(o=>({id:o.id,s:o.s,t:+o.t.toFixed(4),szer:o.szer,wys:o.wys,parapet:o.parapet||0,typ:o.typ,kier:o.kier,str:o.str||1})),pom:pola.map(p=>({obrys:p.o,nazwa:p.nazwa}))};let j;
  try{j=await (await fetch('api/l2_edytor?n='+encodeURIComponent(S.n)+'&w='+p2W(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ciało)})).json()}catch(er){dymek('Brak połączenia z serwerem',1);return}
  if(j.blad){dymek(j.blad,1);return}const st={hist:e.hist,fut:e.fut,A:null,sel:e.sel};await p2Wczytaj(1);edLaduj();Object.assign(P2.ed,st);P2.ed.zm=0;p2Narzedzia();p2Rys();dymek('Zapisano: '+pola.length+' pomieszczeń – m², m³, CSV, DXF i TERMOCAD z rzutu')}
 // ---- rysowanie
-function edRys(g,E){const e=P2.ed;if(!e)return;const pola=edPola(),wys=(p2K()||{}).wys||0;
+function edRys(g,E){const e=P2.ed;if(!e){edPanel();return}setTimeout(edPanel,0);const pola=edPola(),wys=(p2K()||{}).wys||0;
  pola.forEach((p,i)=>{g.fillStyle='hsla('+((i*67)%360)+',70%,55%,.14)';g.beginPath();p.o.forEach((q,j)=>{const[x,y]=E(q[0],q[1]);j?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();
   const[x,y]=E(p.c[0],p.c[1]);g.textAlign='center';g.fillStyle='#111827';g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-4);g.font='12px system-ui';g.fillText(liczba(p.A)+' m²'+(wys?' · ~'+liczba(p.A*wys)+' m³':''),x,y+12)});
  const sel=e.sel;e.S.forEach(s=>{const A=edWezel(s.a),B=edWezel(s.b);if(!A||!B)return;const[a,b]=E(A.x,A.y),[c,d]=E(B.x,B.y),zs=sel&&sel.typ=='s'&&sel.id==s.id;
   g.strokeStyle=zs?'#ea580c':s.wirt?'#2563eb':'#111827';g.lineWidth=zs?4:s.wirt?2:3;g.setLineDash(s.wirt?[8,5]:[]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([]);
   if(zs||(e.drag&&e.drag.h.typ=='s'&&e.drag.h.id==s.id)||(e.drag&&e.drag.h.typ=='w'&&(s.a==e.drag.h.id||s.b==e.drag.h.id))){const t=cm(Math.hypot(B.x-A.x,B.y-A.y),1)+' cm';g.font='700 12px system-ui';const w_=g.measureText(t).width+8;
    g.fillStyle='rgba(255,255,255,.92)';g.fillRect((a+c)/2-w_/2,(b+d)/2-22,w_,17);g.fillStyle='#c2410c';g.textAlign='center';g.fillText(t,(a+c)/2,(b+d)/2-9)}});
+ e.O.forEach(o=>{const G=edOtwG(o);if(!G)return;const[a,b]=E(...G.p0),[c,d]=E(...G.p1),zs=sel&&sel.typ=='o'&&sel.id==o.id,dl=Math.hypot(c-a,d-b)||1,ux=(c-a)/dl,uy=(d-b)/dl,nx=-uy*(o.str||1),ny=ux*(o.str||1);
+  g.strokeStyle='#fff';g.lineWidth=6;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();const kol=zs?'#dc2626':o.typ=='okno'?'#0284c7':'#16a34a';g.strokeStyle=kol;g.lineWidth=zs?2:1.5;
+  if(o.typ=='okno'){[-3,0,3].forEach(f=>{g.beginPath();g.moveTo(a+nx*f,b+ny*f);g.lineTo(c+nx*f,d+ny*f);g.stroke()})}
+  else if(o.typ=='drzwi'){const[hx,hy]=o.kier=='L'?[a,b]:[c,d],[fx,fy]=o.kier=='L'?[c,d]:[a,b],lx=hx+nx*dl,ly=hy+ny*dl;g.beginPath();g.moveTo(hx,hy);g.lineTo(lx,ly);g.stroke();
+   const a0=Math.atan2(fy-hy,fx-hx),a1=Math.atan2(ly-hy,lx-hx);let da=a1-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;g.setLineDash([3,3]);g.beginPath();g.arc(hx,hy,dl,a0,a1,da<0);g.stroke();g.setLineDash([])}
+  else{g.setLineDash([4,3]);g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.setLineDash([])}
+  [[a,b],[c,d]].forEach(([x,y])=>{g.beginPath();g.moveTo(x-nx*5,y-ny*5);g.lineTo(x+nx*5,y+ny*5);g.stroke()});
+  if(zs||(e.drag&&e.drag.h.id==o.id)){const[ax,ay]=E(G.A.x,G.A.y),[bx,by]=E(G.B.x,G.B.y);g.font='700 11px system-ui';g.textAlign='center';
+   [[ax,ay,a,b,G.t-o.szer/2],[c,d,bx,by,G.L-G.t-o.szer/2]].forEach(([x1,y1,x2,y2,v])=>{const mx=(x1+x2)/2-nx*16,my=(y1+y2)/2-ny*16,t=cm(v,1);g.strokeStyle='#64748b';g.lineWidth=1;g.beginPath();g.moveTo(x1-nx*16,y1-ny*16);g.lineTo(x2-nx*16,y2-ny*16);g.stroke();
+    const w_=g.measureText(t).width+6;g.fillStyle='rgba(255,255,255,.92)';g.fillRect(mx-w_/2,my-8,w_,14);g.fillStyle='#334155';g.fillText(t,mx,my+3)});
+   const t=cm(o.szer,1)+(o.typ=='okno'?'×'+cm(o.wys,1)+' p.'+cm(o.parapet,1):'×'+cm(o.wys,1));const mx=(a+c)/2+nx*16,my=(b+d)/2+ny*16;const w_=g.measureText(t).width+6;g.fillStyle='rgba(255,255,255,.92)';g.fillRect(mx-w_/2,my-8,w_,14);g.fillStyle=kol;g.fillText(t,mx,my+3)}});
  e.W.forEach(w=>{const[x,y]=E(w.x,w.y),zs=sel&&sel.typ=='w'&&sel.id==w.id;g.fillStyle=zs?'#dc2626':'#fff';g.strokeStyle=zs?'#dc2626':'#111827';g.lineWidth=1.5;g.fillRect(x-3.5,y-3.5,7,7);g.strokeRect(x-3.5,y-3.5,7,7)});
  if(e.drag&&e.drag.h.typ=='s'&&e.drag.przes!=null){const[x,y]=E(P2.kur?P2.kur[0]:0,P2.kur?P2.kur[1]:0);g.font='700 12px system-ui';g.fillStyle='#2563eb';g.textAlign='left';g.fillText('przesunięcie '+cm(Math.abs(e.drag.przes),1)+' cm',x+14,y-12)}
  if(P2.kur&&(P2.nar=='e_sciana'||P2.nar=='e_podzial')){let sn=edSnap(P2.kur[0],P2.kur[1]),p=sn.p;const A=e.A&&edWezel(e.A);if(A){const q=edOrto([A.x,A.y],p);if(q!==p){const s2=edSnap(q[0],q[1]);p=s2.w?s2.p:q;sn=s2.w?s2:{p:q}}

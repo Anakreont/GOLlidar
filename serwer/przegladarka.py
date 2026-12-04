@@ -1728,13 +1728,16 @@ class H(BaseHTTPRequestHandler):
                 d = json.loads(self.rfile.read(min(dl, 5000000)) or b'{}'); kn = int(d['k'])
                 wez = [{'id': str(v['id'])[:20], 'x': round(float(v['x']), 4), 'y': round(float(v['y']), 4)} for v in d.get('wezly', [])[:20000]]
                 sc_ = [{'id': str(v['id'])[:20], 'a': str(v['a'])[:20], 'b': str(v['b'])[:20], 'wirt': bool(v.get('wirt'))} for v in d.get('sciany', [])[:20000]]
+                ot_ = [{'id': str(v['id'])[:20], 's': str(v['s'])[:20], 't': round(float(v['t']), 4), 'szer': round(float(v['szer']), 3), 'wys': round(float(v['wys']), 3),
+                        'parapet': round(float(v.get('parapet') or 0), 3), 'typ': v['typ'] if v.get('typ') in ('okno', 'drzwi', 'otwor') else 'drzwi',
+                        'kier': 'P' if v.get('kier') == 'P' else 'L', 'str': -1 if v.get('str') == -1 else 1} for v in d.get('otwory', [])[:5000]]
                 pom = [{'obrys': [[round(float(x), 4), round(float(y), 4)] for x, y in p_['obrys']][:2000], 'nazwa': str(p_.get('nazwa') or '')[:60]}
                        for p_ in d.get('pom', [])[:2000]]
             except (ValueError, TypeError, KeyError, IndexError):
                 return self._json({'blad': 'zle dane edytora'}, 400)
             pe_ = os.path.join(wy, 'rzut_edytor.json')
             ed = json.load(open(pe_, encoding='utf-8')) if os.path.isfile(pe_) else {}
-            ed[str(kn)] = {'wezly': wez, 'sciany': sc_, 'czas': time.strftime('%Y-%m-%d %H:%M')}
+            ed[str(kn)] = {'wezly': wez, 'sciany': sc_, 'otwory': ot_, 'czas': time.strftime('%Y-%m-%d %H:%M')}
             json.dump(ed, open(pe_, 'w', encoding='utf-8'), ensure_ascii=False)
             json.dump({'pom': pom}, open(os.path.join(wy, 'edytor_pom.json'), 'w', encoding='utf-8'), ensure_ascii=False)
             with BLOK:

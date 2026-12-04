@@ -33,16 +33,48 @@ def z_poprawkami(j, katalog):
     automatyczne pomieszczenia w plan.json - eksport TERMOCAD i rysunek dostaja poprawione obrysy, m2, m3, nazwy."""
     pp = os.path.join(katalog, 'pomieszczenia_poprawione.json')
     if not os.path.exists(pp):
-        return j
+        return otwory_z_edytora(j, katalog)
     try:
         POP = json.load(open(pp, encoding='utf-8'))
     except Exception:
-        return j
+        return otwory_z_edytora(j, katalog)
     por = {k['nr']: [p for p in k.get('pomieszczenia', []) if len(p.get('obrys') or []) >= 3] for k in POP.get('kondygnacje', [])}
     for k in j.get('kondygnacje', []):
         if por.get(k['nr']):
             k['pomieszczenia'] = por[k['nr']]
     j['pomieszczenia_poprawione'] = True
+    return otwory_z_edytora(j, katalog)
+
+
+def otwory_z_edytora(j, katalog):
+    """4.12.2026: okna i drzwi wstawione w edytorze rzutu (rzut_edytor.json) zastepuja wykryte automatycznie (plan.json 'otwory')
+    na kondygnacjach, ktore maja zapisany rzut z edytora."""
+    pe = os.path.join(katalog, 'rzut_edytor.json')
+    if not os.path.exists(pe):
+        return j
+    try:
+        ED = json.load(open(pe, encoding='utf-8'))
+    except Exception:
+        return j
+    for k in j.get('kondygnacje', []):
+        z = ED.get(str(k['nr']))
+        if not z or 'otwory' not in z:
+            continue
+        W = {w['id']: (w['x'], w['y']) for w in z.get('wezly', [])}; S = {s['id']: s for s in z.get('sciany', [])}
+        nowe = []
+        for o in z['otwory']:
+            s = S.get(o['s'])
+            if not s or s['a'] not in W or s['b'] not in W or o.get('typ') == 'otwor':
+                continue
+            A, B = np.array(W[s['a']], float), np.array(W[s['b']], float); L = float(np.hypot(*(B - A)))
+            if L < 1e-6:
+                continue
+            d = (B - A) / L; c = A + d * float(o['t']); h = float(o['szer']) / 2
+            p0, p1 = c - d * h, c + d * h; n = np.array([-d[1], d[0]]) * (o.get('str') or 1)
+            nowe.append({'typ': o['typ'], 'x0': round(float(p0[0]), 3), 'y0': round(float(p0[1]), 3), 'x1': round(float(p1[0]), 3), 'y1': round(float(p1[1]), 3),
+                         'nx': round(float(n[0]), 3), 'ny': round(float(n[1]), 3), 'szer': float(o['szer']), 'wys': float(o['wys']),
+                         'parapet': float(o.get('parapet') or 0), 'zrodlo': 'edytor'})
+        k['otwory'] = nowe
     return j
 
 
