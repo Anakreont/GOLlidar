@@ -171,12 +171,27 @@ def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, 
         for a in sorted(bl, key=lambda a: np.linalg.norm(pK[a] - pK[b]))[:kand]:
             gdzie.setdefault(b, []).append(len(zad)); zad.append((K[a], K[b], PT.odwr(pozK[a]) @ pozK[b], a))
     _D['chm'] = chm; _D.pop('_norm', None)
-    wyn = _rownolegle(_z_icp, [z[:3] for z in zad])
+    # 4.12.2026: dopasowania liczone porcjami "na zadanie" - tylko dla klatek, ktore przy wyborze po kolei nie zostana
+    # pominiete przez odstep co_m od ostatniej przyjetej petli (wczesniej liczono wszystkie i wiekszosc wyrzucano).
+    # Wynik identyczny jak przy liczeniu wszystkich: porcja liczy nadzbior tego, co wybor po kolei faktycznie ogladnie.
+    wyn = {}; kol = sorted(gdzie); por = max(4, _rdzenie())
+    def policz(od, ost_):
+        bb = []
+        for b in kol[od:]:
+            if trasa[K[b]] - ost_ >= co_m and any(i not in wyn for i in gdzie[b]):
+                bb.append(b)
+            if len(bb) >= por:
+                break
+        ii = [i for b in bb for i in gdzie[b] if i not in wyn]
+        if ii:
+            wyn.update(zip(ii, _rownolegle(_z_icp, [zad[i][:3] for i in ii])))
     petle, st = [], {'kandydatow': 0, 'dopasowan': len(zad), 'dopasowanie': 0, 'degeneracja': 0, 'poprawka': 0}
     ost = -1e9
-    for b in sorted(gdzie):
+    for nb, b in enumerate(kol):
         if trasa[K[b]] - ost < co_m:
             continue
+        if any(i not in wyn for i in gdzie[b]):
+            policz(nb, ost)
         st['kandydatow'] += 1; najl = None
         for i in gdzie[b]:
             T, fit, rmse, ev = wyn[i]
@@ -194,7 +209,8 @@ def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, 
         petle.append((a, b, T, dict(fit=round(fit, 2), rmse_mm=round(rmse * 1000, 1), poprawka_cm=round(pt * 100, 1), poprawka_st=round(pa, 2),
                                     dz_m=round(float(pK[b, 2] - pK[a, 2]), 2), trasa_m=round(float(trasa[K[b]] - trasa[K[a]]), 1))))
         ost = trasa[K[b]]
-    log(f"petle: kandydatow {st['kandydatow']} ({len(zad)} dopasowan), przyjetych {len(petle)}, odrzuconych dopasowanie {st['dopasowanie']} / degeneracja {st['degeneracja']} / poprawka {st['poprawka']}")
+    st['policzonych'] = len(wyn)
+    log(f"petle: kandydatow {st['kandydatow']} ({len(wyn)} z {len(zad)} dopasowan policzonych), przyjetych {len(petle)}, odrzuconych dopasowanie {st['dopasowanie']} / degeneracja {st['degeneracja']} / poprawka {st['poprawka']}")
     return petle, st
 
 
