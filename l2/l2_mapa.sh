@@ -3,16 +3,23 @@
 set -eo pipefail
 WS="$1"; WE="$(realpath "$2")"; TU="$(cd "$(dirname "$0")" && pwd)"
 BAG_TYMCZ=0
+# 4.12.2026: czasy etapow w przebieg.log ("[czas] ...") - do przyspieszania liczenia
+TL=$SECONDS
+czas() { echo "[czas] $1: $((SECONDS - TL)) s (od startu $SECONDS s)"; TL=$SECONDS; }
+# twarze (kamera_anon.bin, _anon/) w tle, rownolegle z dekodowaniem i SLAM - nic dalej ich nie potrzebuje
+TW=""
+twarze_w_tle() { /usr/bin/python3 "$TU/twarze.py" "$WE" > "$WY/twarze.log" 2>&1 || echo "UWAGA: zamazywanie twarzy nie wyszlo - $WY/twarze.log" >> "$WY/twarze.log" & TW=$!; }
 # czujnik: Livox Mid-360S (livox.bin z rejestratora) albo Unitree L2 (l2.bin) - ta sama dalsza droga (rosbag -> SLAM -> rzut)
 CZUJNIK=l2
 if [ -d "$WE" ] && [ -s "$WE/livox.bin" ] && [ "$(stat -c %s "$WE/livox.bin")" -gt "$(stat -c %s "$WE/l2.bin" 2>/dev/null || echo 0)" ]; then
   CZUJNIK=livox
 fi
 if [ "$CZUJNIK" = livox ]; then           # sesja z Livox Mid-360S -> rosbag (/livox/cloud, /livox/imu)
-  /usr/bin/python3 "$TU/twarze.py" "$WE" || echo "UWAGA: zamazywanie twarzy nie wyszlo (pip install --user opencv-python-headless)"
   WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
+  twarze_w_tle
   BAG="$WY/l2.bag"; BAG_TYMCZ=1
   python "$TU/livox_bag.py" "$WE" "$BAG"
+  czas "livox.bin -> rosbag"
   # polozenie lidaru w ukladzie IMU (do gestej chmury w l2_petle.py) - instrukcja Mid-360S
   export L2_EXT_T="-0.011,-0.02329,0.04412"
 elif [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesja z gotowym rosbagiem (np. przyklad Unitree) - bez dekodowania
@@ -25,8 +32,8 @@ elif [ -d "$WE" ] && [ ! -s "$WE/l2.bin" ] && [ -s "$WE/l2.bag" ]; then   # sesj
 elif [ -d "$WE" ]; then                   # katalog sesji skanera z l2.bin -> najpierw rosbag
   [ -f "$WE/l2.bin" ] || { echo "brak $WE/l2.bin"; exit 1; }
   # twarze w klatkach kamery i zdjeciach - zamazane na stale (kamera_anon.bin, _anon/), systemowy python z OpenCV
-  /usr/bin/python3 "$TU/twarze.py" "$WE" || echo "UWAGA: zamazywanie twarzy nie wyszlo (pip install --user opencv-python-headless)"
   WY="$(realpath -m "${3:-$WE/_wynik/l2}")"; mkdir -p "$WY"
+  twarze_w_tle
   BAG="$WY/l2.bag"; BAG_TYMCZ=1
   python "$TU/l2_bag.py" "$WE" "$BAG"
 else
@@ -81,12 +88,14 @@ print(n(sys.argv[1], lambda c: c.msgtype.endswith('PointCloud2')), n(sys.argv[2]
 PY
 }
 slam "${L2_TEMPO:-2}"
+czas "SLAM (tempo x$TEMPO)"
 if [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   read NCH NPOZ <<< "$(ile_skanow)"
   echo "== chmur w nagraniu $NCH, pozycji ze SLAM $NPOZ (tempo x$TEMPO)"
   if [ "${NCH:-0}" -gt 0 ] && [ $((NPOZ * 100)) -lt $((NCH * 97)) ]; then
     echo "== SLAM nie nadazyl przy tempie x$TEMPO - powtarzam w tempie x1"
     rm -f "$WY/pointlio_wynik.bag"; slam 1
+    czas "SLAM powtorka x1"
   fi
 fi
 [ -f "$PCD" ] || { echo "brak $PCD - zobacz $WY/pointlio.log"; exit 1; }
@@ -104,7 +113,8 @@ rzut_bez() {
   # kontrola jakosci przed strojeniem (czas, osie, montaz): kontrola_l2.txt/json - blad nie przerywa
   if [ -n "$TR" ]; then python "$TU/l2_kontrola.py" "$WY/chmura.pcd" "$WY/trasa.csv" "$WY" --log "$WY/pointlio.log" || echo "kontrola L2 nieudana"; fi
 }
-if [ "$BEZ" = 1 ]; then rzut_bez; else
+czas "trasa"
+if [ "$BEZ" = 1 ]; then rzut_bez; czas "rzut bez petli"; else
   # stare wyniki wersji bez petli z poprzedniego liczenia nie pasowalyby do nowej mapy
   rm -f "$WY"/plan.json "$WY"/rzut.png "$WY"/rzut.dxf "$WY"/podglad3d.bin "$WY"/podglad3d_gesty.bin "$WY"/chmura_gesta.pcd "$WY"/kontrola_l2.txt "$WY"/kontrola_l2.json "$WY"/otwory.json "$WY"/otwory.csv "$WY"/pomieszczenia.json "$WY"/pomieszczenia.csv "$WY"/skosy.json
 fi
@@ -115,10 +125,11 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   # gesta chmura z surowych skanow l2.bag (Point-LIO zapisuje tylko przerzedzone) - dla obu wersji mapy
   # 3.12.2026: rzut mapy z petlami liczony z GESTEJ chmury (wszystkie pomiary + promienie.npz -> otwory); L2_RZUT_GESTA=0 = jak dawniej
   GB=""; [ "$BEZ" = 1 ] && GB="--gesta-bez $WY/chmura_gesta.pcd"
-  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" $GB && \
+  if python "$TU/l2_petle.py" "$WY/pointlio_wynik.bag" "$WY/petle" --surowe "$BAG" $GB && czas "petle + gesta chmura" && \
      TRP="$TR" && { [ -s "$WY/petle/trasa.csv" ] && TRP="--trasa $WY/petle/trasa.csv" || true; } && \
      { RZP="$WY/petle/chmura.pcd"; [ "${L2_RZUT_GESTA:-1}" = 1 ] && [ -s "$WY/petle/chmura_gesta.pcd" ] && RZP="$WY/petle/chmura_gesta.pcd"; true; } && \
      python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN; then
+    czas "rzut z petlami"
     echo "== wynik z petlami: $WY/petle"
     python "$TU/l2_kontrola.py" "$WY/petle/chmura.pcd" "${TRP#--trasa }" "$WY/petle" || echo "kontrola L2 (petle) nieudana"
   else
@@ -139,4 +150,6 @@ for D in "$WY" "$WY/petle"; do
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max 6000000 || echo "gesty podglad 3D nieudany ($D)"
 done
+czas "kontrola + podglad 3D"
+if [ -n "$TW" ]; then wait $TW || true; czas "czekanie na twarze (w tle)"; fi
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"
