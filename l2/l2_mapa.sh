@@ -87,17 +87,22 @@ def n(p, f):
 print(n(sys.argv[1], lambda c: c.msgtype.endswith('PointCloud2')), n(sys.argv[2], lambda c: c.msgtype.endswith('Odometry')))
 PY
 }
-slam "${L2_TEMPO:-2}"
+# 4.12.2026: Livox przy x2 przerobil 1650/1654 chmur (100 s na 167 s nagrania) - domyslnie x4, zapas x2, potem x1
+T0="${L2_TEMPO:-$([ "$CZUJNIK" = livox ] && echo 4 || echo 2)}"
+slam "$T0"
 czas "SLAM (tempo x$TEMPO)"
-if [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
+while [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; do
   read NCH NPOZ <<< "$(ile_skanow)"
   echo "== chmur w nagraniu $NCH, pozycji ze SLAM $NPOZ (tempo x$TEMPO)"
   if [ "${NCH:-0}" -gt 0 ] && [ $((NPOZ * 100)) -lt $((NCH * 97)) ]; then
-    echo "== SLAM nie nadazyl przy tempie x$TEMPO - powtarzam w tempie x1"
-    rm -f "$WY/pointlio_wynik.bag"; slam 1
-    czas "SLAM powtorka x1"
+    NT=$([ "$TEMPO" -gt 2 ] && echo 2 || echo 1)
+    echo "== SLAM nie nadazyl przy tempie x$TEMPO - powtarzam w tempie x$NT"
+    rm -f "$WY/pointlio_wynik.bag"; slam "$NT"
+    czas "SLAM powtorka x$NT"
+  else
+    break
   fi
-fi
+done
 [ -f "$PCD" ] || { echo "brak $PCD - zobacz $WY/pointlio.log"; exit 1; }
 cp "$PCD" "$WY/chmura.pcd"
 # trasa (wysokosc glowicy) -> podzial jednego nagrania na kondygnacje (parter + pietro + poddasze bez zatrzymywania)

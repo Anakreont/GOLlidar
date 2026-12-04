@@ -930,8 +930,13 @@ def main():
         if a.gesta_bez:
             zest['bez'] = list(Z['bez'])
         print(zapisz_geste(a.surowe, zest, Z['czasy'], a.wyjscie, a.gesta_bez)); return
+    import time as _t
+    _t0 = [_t.time()]
+    def czas(op):                                  # 4.12.2026: czasy etapow do przyspieszania
+        print(f'[czas]   {op}: {_t.time() - _t0[0]:.0f} s', flush=True); _t0[0] = _t.time()
     poz, skany, czasy, temat = czytaj_bag(a.bag)
     print(f'z {os.path.basename(a.bag)}: {len(poz)} skanow ({temat})')
+    czas('czytanie wyniku SLAM')
     if len(poz) < 20:
         raise SystemExit('za malo skanow w nagraniu wyniku Point-LIO')
     # 3.12.2026: WSPOLNE WYROWNANIE (l2_wyrownanie.py) - petle 6 stopni swobody takze przez schody, pion z akcelerometru,
@@ -942,7 +947,9 @@ def main():
         try:
             import l2_wyrownanie as WY
             imu = WY.czytaj_akcel(a.surowe) if (a.surowe and os.path.isfile(a.surowe)) else None
+            czas('czytanie IMU z surowego nagrania')
             nowe, raport = WY.wyrownaj(poz, skany, czasy, imu=imu)
+            czas('wspolne wyrownanie')
             raport['metoda'] = 'wspolne wyrownanie 6 st. swobody'
             wyrownane = True
         except Exception as e:
@@ -982,6 +989,7 @@ def main():
     rysuj_trase(os.path.join(a.wyjscie, 'trasa.png'), poz, nowe, raport)
     # pozycje skanow po poprawkach - gesta chmure i promienie mozna odtworzyc bez ponownego SLAM (--tylko-gesta)
     np.savez_compressed(os.path.join(a.wyjscie, 'pozy.npz'), czasy=czasy, petle=np.array(nowe), bez=np.array(poz))
+    czas('trasa, rysunek trasy')
     mapa = None
     if a.surowe and os.path.isfile(a.surowe) and os.environ.get('L2_GESTA', '1') != '0':
         try:
@@ -991,9 +999,11 @@ def main():
             raport.update(zapisz_geste(a.surowe, zest, czasy, a.wyjscie, a.gesta_bez))
         except Exception as e:
             print(f'gesta chmura nieudana ({e}) - zostaja skany Point-LIO')
+        czas('gesta chmura')
     if mapa is None:
         mapa = woksel(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]), 0.02)
     zapisz_pcd(os.path.join(a.wyjscie, 'chmura.pcd'), mapa)
+    czas('chmura.pcd')
     with open(os.path.join(a.wyjscie, 'petle.json'), 'w', encoding='utf-8') as f:
         json.dump({k: v for k, v in raport.items() if not k.startswith('_')}, f, ensure_ascii=False, indent=1)
     print(f"zapisano chmura.pcd ({len(mapa)} pkt), petle.json, trasa.png")
