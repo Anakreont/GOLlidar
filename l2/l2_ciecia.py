@@ -324,7 +324,12 @@ def pionowy(wy, a, b, kond=None, nazwa=None, grub=0.10):
     # podglad PNG
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(min(24, 3 + dl / 1.5), min(14, 2 + (zmax - zmin) / 1.5)))
-    ax.scatter(S[::2, 0], S[::2, 1], s=0.4, c='0.55', lw=0)
+    try:                                       # 4.12 (Piotr): kolorowe jak w 3D
+        from l2_pdf import kolory_wys
+        kol_ = kolory_wys(S[::2, 1])[0]
+    except Exception:
+        kol_ = '0.55'
+    ax.scatter(S[::2, 0], S[::2, 1], s=0.6, c=kol_, lw=0)
     for pl in pl_:
         ax.plot(pl[:, 0], pl[:, 1], '-', color='k', lw=0.9)
     for kk in KD:

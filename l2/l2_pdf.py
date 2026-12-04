@@ -20,6 +20,31 @@ SKALE = (20, 25, 50, 100, 200, 250, 500, 1000)
 MM = 1 / 25.4
 
 
+PALETA = np.array([[.19, .07, .46], [.11, .47, .93], [.1, .8, .75], [.55, .9, .25], [.98, .75, .15], [.9, .2, .1]])   # jak w widoku 3D (l3Paleta)
+
+
+def kolory_wys(z, z0=None, z1=None):
+    """Kolor wg wysokosci - ta sama paleta co w widoku 3D; zakres 1-99 percentyl."""
+    z = np.asarray(z, float)
+    if not len(z):
+        return np.zeros((0, 3)), 0.0, 1.0
+    z0 = np.percentile(z, 1) if z0 is None else z0; z1 = np.percentile(z, 99) if z1 is None else z1
+    t = np.clip((z - z0) / max(1e-6, z1 - z0), 0, 1) * (len(PALETA) - 1)
+    i = np.minimum(len(PALETA) - 2, np.floor(t).astype(int)); f = (t - i)[:, None]
+    return PALETA[i] * (1 - f) + PALETA[i + 1] * f, z0, z1
+
+
+def legenda(fig, ax, z0, z1, x_mm=None):
+    """Pasek kolorow wysokosci obok rysunku."""
+    import matplotlib as mpl
+    from matplotlib.colors import LinearSegmentedColormap
+    cm = LinearSegmentedColormap.from_list('l3', PALETA)
+    b = ax.get_position()
+    cax = fig.add_axes([min(0.97, b.x1 + 0.01), b.y0, 0.008, b.height])
+    cb = fig.colorbar(mpl.cm.ScalarMappable(norm=mpl.colors.Normalize(z0, z1), cmap=cm), cax=cax)
+    cb.ax.tick_params(labelsize=6); cb.set_label('wysokość [m] (±0,00 = podłoga)', fontsize=6)
+
+
 def skala_dla(szer_m, wys_m, pole=(A3[0] - 2 * MARG, A3[1] - 2 * MARG - TAB)):
     for s in SKALE:
         if szer_m * 1000 / s <= pole[0] and wys_m * 1000 / s <= pole[1]:
@@ -127,7 +152,9 @@ def zrob(wy, tytul='', grub=0.10, plik=None):
             fig = arkusz(plt, f"PRZEKRÓJ {q['nazwa']}-{q['nazwa']}" + (' (automatyczny przez środek budynku)' if q.get('auto') else ''),
                          tytul + f" · długość {dl:.2f} m · plaster {g * 100:.0f} cm · {len(S)} pkt · ±0,00 = podłoga kondygnacji {k['nr']}".replace('.', ','), s, nr, ile)
             ax = osie(fig, -1.5, dl + 1.5, zmin, zmax, s)
-            ax.scatter(S[:, 0], S[:, 1], s=0.15, c='0.1', lw=0, rasterized=True)
+            kol, kz0, kz1 = kolory_wys(S[:, 1])                       # 4.12 (Piotr): kolorowe jak w 3D
+            ax.scatter(S[:, 0], S[:, 1], s=max(0.3, (0.025 * 1000 / s * 72 / 25.4) ** 2), c=kol, lw=0, rasterized=True)   # punkt ok. 2,5 cm w skali
+            legenda(fig, ax, kz0, kz1)
             for kk in KD:
                 for zz, op in ((kk['podl'] - z0, f"podłoga k{kk['nr']}"), (kk['suf'] - z0, f"sufit k{kk['nr']}")):
                     ax.plot([-0.6, dl + 0.6], [zz, zz], '--', color='#16a34a', lw=0.5)
