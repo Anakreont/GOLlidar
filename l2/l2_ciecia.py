@@ -347,6 +347,10 @@ def rzut_z_przekrojami(wy, PL, L):
     """rzut.dxf + linie przekrojow z oznaczeniami (A-A, strzalki kierunku patrzenia) -> rzut_przekroje.dxf;
     to samo dla ciecie_*.dxf, jesli sa."""
     import ezdxf, glob
+    try:
+        import rzut_dxf; rzut_dxf.zapewnij(wy)                  # rzut.dxf powstaje na zadanie (4.12.2026)
+    except Exception as e:
+        print('rzut.dxf z danych nieudany:', e)
     for src in [os.path.join(wy, 'rzut.dxf')] + sorted(glob.glob(os.path.join(wy, 'ciecie_[0-9][0-9][0-9].dxf'))):
         if not os.path.exists(src):
             continue

@@ -474,6 +474,11 @@ def zapisz_wyniki(wy, PL, POP):
     # rzut z poprawionymi pomieszczeniami: rzut (z przekrojami, jesli sa) bez automatycznych konturow i opisow + poprawione
     import ezdxf
     from ezdxf.enums import TextEntityAlignment as TA
+    if not os.path.exists(os.path.join(wy, 'rzut_przekroje.dxf')):
+        try:
+            import rzut_dxf; rzut_dxf.zapewnij(wy)              # rzut.dxf powstaje na zadanie (4.12.2026)
+        except Exception as e:
+            print('rzut.dxf z danych nieudany:', e)
     src = os.path.join(wy, 'rzut_przekroje.dxf') if os.path.exists(os.path.join(wy, 'rzut_przekroje.dxf')) else os.path.join(wy, 'rzut.dxf')
     if not os.path.exists(src):
         return

@@ -133,7 +133,7 @@ rzut_bez() {
 czas "trasa"
 if [ "$BEZ" = 1 ]; then rzut_bez; czas "rzut bez petli"; else
   # stare wyniki wersji bez petli z poprzedniego liczenia nie pasowalyby do nowej mapy
-  rm -f "$WY"/plan.json "$WY"/rzut.png "$WY"/rzut.dxf "$WY"/podglad3d.bin "$WY"/podglad3d_gesty.bin "$WY"/chmura_gesta.pcd "$WY"/kontrola_l2.txt "$WY"/kontrola_l2.json "$WY"/otwory.json "$WY"/otwory.csv "$WY"/pomieszczenia.json "$WY"/pomieszczenia.csv "$WY"/skosy.json
+  rm -f "$WY"/plan.json "$WY"/rzut.png "$WY"/rzut.dxf "$WY"/rzut_dxf.pkl "$WY"/podglad3d.bin "$WY"/podglad3d_gesty.bin "$WY"/chmura_gesta.pcd "$WY"/kontrola_l2.txt "$WY"/kontrola_l2.json "$WY"/otwory.json "$WY"/otwory.csv "$WY"/pomieszczenia.json "$WY"/pomieszczenia.csv "$WY"/skosy.json
 fi
 # druga wersja mapy: z zamknieciem petli (mapa bez petli zostaje w $WY, z petlami w $WY/petle) - blad nie psuje wyniku
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then

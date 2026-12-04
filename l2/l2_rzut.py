@@ -1242,59 +1242,19 @@ def main():
     ax.set_aspect('equal'); ax.grid(alpha=.3); ax.legend(loc='upper right', markerscale=10)
     ax.set_title(f'{os.path.basename(a.pcd)}: {len(wyniki)} kondygnacji')
     fig.tight_layout(); fig.savefig(os.path.join(a.wyjscie, 'rzut.png'), dpi=110); plt.close(fig)
-    # DXF
-    import ezdxf
-    from dxf_wspolne import podzialka, warstwy
-    d = ezdxf.new('R2010', setup=True); d.units = ezdxf.units.M
-    warstwy(d, (('SCIANY', 7), ('SCIANY_PUNKTY', 8), ('CIECIE_1M', 1), ('OKNA', 4), ('DRZWI', 3), ('PRZEJSCIA', 6), ('OTWORY_OPIS', 2), ('OPIS', 3), ('SKALA', 7),
-                ('SKOS_1_40', 30), ('SKOS_2_20', 200)))
-    msp = d.modelspace()
-    if any(r.get('pom') for r in wyniki):
-        import pomieszczenia as PM
-        PM.warstwy_arch(d)
-        for r, dx in zip(wyniki, dxs):
-            if r.get('pom'):
-                PM.rysuj_arch(msp, r['pom'], dx, None)
-    nr_ot = 0
-    for r, dx in zip(wyniki, dxs):
-        for pl in r['sciany']:
-            msp.add_lwpolyline([(float(x_ + dx), float(y)) for x_, y in pl], dxfattribs={'layer': 'SCIANY'})
-        for x_, y in r['Wp'][::2]:
-            msp.add_point((float(x_ + dx), float(y)), dxfattribs={'layer': 'SCIANY_PUNKTY'})
+    # DXF: dane rysunku do rzut_dxf.pkl, sam rzut.dxf przy pierwszej potrzebie (rzut_dxf.py; 4.12.2026 - zapis 100 tys.
+    # punktow trwal 10-13 s przy kazdym rzucie); L2_DXF_OD_RAZU=1 - od razu jak dawniej
+    import rzut_dxf as RD
+    kond = []
+    for r in wyniki:
         Gb, ob = raster(r['B'], a.siatka, 2); ib, jb = np.nonzero(Gb)
-        for x_, y in (np.stack([ib, jb], 1) * a.siatka + ob)[::2]:
-            msp.add_point((float(x_ + dx), float(y)), dxfattribs={'layer': 'CIECIE_1M'})
-        for o in r['otwory']:
-            nr_ot += 1; i = nr_ot
-            p0, p1 = np.array([o['x0'] + dx, o['y0']]), np.array([o['x1'] + dx, o['y1']]); nn = np.array([o['nx'], o['ny']])
-            war = 'OKNA' if o['typ'] == 'okno' else 'DRZWI'
-            for off in (-0.06, 0.06):                                      # dwie linie w grubosci sciany + zamkniecia
-                msp.add_line(tuple(p0 + nn * off), tuple(p1 + nn * off), dxfattribs={'layer': war})
-            msp.add_line(tuple(p0 - nn * 0.06), tuple(p0 + nn * 0.06), dxfattribs={'layer': war})
-            msp.add_line(tuple(p1 - nn * 0.06), tuple(p1 + nn * 0.06), dxfattribs={'layer': war})
-            if o['typ'] == 'drzwi':                                        # luk skrzydla (kierunek otwierania nieznany - do pokoju)
-                rr = float(np.hypot(*(p1 - p0))); kat0 = np.degrees(np.arctan2(*(p1 - p0)[::-1])); kn = np.degrees(np.arctan2(nn[1], nn[0]))
-                msp.add_line(tuple(p0), tuple(p0 + nn * rr), dxfattribs={'layer': war})
-                a0, a1 = sorted((kat0, kn)); a1 = a1 if a1 - a0 <= 180 else a1 - 360
-                msp.add_arc(tuple(p0), rr, min(a0, a1), max(a0, a1), dxfattribs={'layer': war})
-            txt = (f"O{i} {o['szer'] * 100:.0f}x{o['wys'] * 100:.0f} p.{o['parapet'] * 100:.0f}" if o['typ'] == 'okno' else f"D{i} {o['szer'] * 100:.0f}x{o['wys'] * 100:.0f}")
-            c_ = (p0 + p1) / 2 + nn * 0.35
-            msp.add_text(txt, height=0.12, dxfattribs={'layer': 'OTWORY_OPIS'}).set_placement((float(c_[0]), float(c_[1])))
-        for o in r.get('przejscia', []):                                 # otwarte przejscie (bez nadproza): linia przerywana
-            msp.add_line((o['x0'] + dx, o['y0']), (o['x1'] + dx, o['y1']), dxfattribs={'layer': 'PRZEJSCIA', 'linetype': 'DASHED'})
-        if r['sk']:
-            for prog, war in ((1.4, 'SKOS_1_40'), (2.2, 'SKOS_2_20')):
-                for c in r['sk']['kontury'][prog]:
-                    msp.add_lwpolyline([(float(x_ + dx), float(y)) for x_, y in c[::2]], dxfattribs={'layer': war, 'linetype': 'DASHED'})
-        m0 = r['P'][:, :2].min(0)
-        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys'] * 100:.0f} cm"
-        if r['sk']:
-            s_ = r['sk']
-            opis += (f"; pod skosami: >=220 cm {s_['pow_100']:.2f} m2, 140-220 cm {s_['pow_50']:.2f} m2 (50 %), <140 cm {s_['pow_pominieta']:.2f} m2; "
-                     f"pow. wg PN-ISO 9836 {s_['pow_uzytkowa_pn_iso_9836']:.2f} m2, kubatura {s_['kubatura_m3']:.1f} m3")
-        msp.add_text(opis.replace('.', ','), height=0.3, dxfattribs={'layer': 'OPIS'}).set_placement((float(m0[0] + dx), float(r['P'][:, 1].max() + 0.8)))
-        podzialka(msp, float(m0[0] + dx), float(m0[1]) - 1.5)
-    d.saveas(os.path.join(a.wyjscie, 'rzut.dxf'))
+        kond.append({'pom': r.get('pom'), 'sciany': [np.asarray(pl) for pl in r['sciany']], 'Wp2': np.asarray(r['Wp'])[::2],
+                     'Bp2': (np.stack([ib, jb], 1) * a.siatka + ob)[::2], 'otwory': r['otwory'], 'przejscia': r.get('przejscia', []),
+                     'sk': r['sk'], 'nazwa': r.get('nazwa'), 'nr': r['nr'], 'wys': r['wys'],
+                     'm0': r['P'][:, :2].min(0), 'ymax': float(r['P'][:, 1].max())})
+    RD.zapisz_dane(a.wyjscie, {'kond': kond, 'dxs': list(dxs)})
+    if os.environ.get('L2_DXF_OD_RAZU', '0') == '1':
+        RD.zapewnij(a.wyjscie)
     print('zapisano rzut.png, rzut.dxf, wysokosci.txt, otwory.json, otwory.csv' + (', pomieszczenia.json/csv' if any(r.get('pom') for r in wyniki) else '') + (', skosy.json' if any(r['sk'] for r in wyniki) else ''))
 
 

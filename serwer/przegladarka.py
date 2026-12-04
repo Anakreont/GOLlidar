@@ -1141,6 +1141,8 @@ def stan_l2(n, k):
                    if p in ('rzut.png', 'rzut.dxf', 'wysokosci.txt', 'chmura.pcd', 'chmura_gesta.pcd', 'przebieg.log', 'blad.txt', 'pointlio.log', 'otwory.csv',
                             'kontrola_l2.txt', 'skosy.json', 'trasa.csv', 'pomieszczenia.csv', 'pomieszczenia.png')
                    or re.fullmatch(L2_WYNIKI_NARZ, p)) if os.path.isdir(wy) else []
+    if os.path.isfile(os.path.join(wy, 'rzut_dxf.pkl')) and '_wynik/l2/rzut.dxf' not in pliki:     # rzut.dxf na zadanie
+        pliki = sorted(pliki + ['_wynik/l2/rzut.dxf'])
     if not st:
         st = 'błąd' if jest('blad.txt') else 'gotowe' if (jest('rzut.png') or jest('rzut.dxf') or jest('petle/rzut.dxf') or jest('petle/plan.json')) else 'zatrzymane' if jest('zatrzymane.txt') else 'brak'
     wys = {}
@@ -1168,6 +1170,8 @@ def stan_l2(n, k):
         petle = {'pliki': sorted('_wynik/l2/petle/' + p for p in os.listdir(wp)
                                  if p in ('rzut.png', 'rzut.dxf', 'trasa.png', 'otwory.csv', 'chmura.pcd', 'blad.txt') or re.fullmatch(L2_WYNIKI_NARZ, p)),
                  'raport': None, 'wysokosci': {}, 'otwory': []}
+        if jp('rzut_dxf.pkl') and '_wynik/l2/petle/rzut.dxf' not in petle['pliki']:          # rzut.dxf na zadanie
+            petle['pliki'] = sorted(petle['pliki'] + ['_wynik/l2/petle/rzut.dxf'])
         try:
             petle['raport'] = json.load(open(os.path.join(wp, 'petle.json'), encoding='utf-8')) if jp('petle.json') else None
             petle['otwory'] = json.load(open(os.path.join(wp, 'otwory.json'), encoding='utf-8')) if jp('otwory.json') else []
@@ -1510,6 +1514,13 @@ class H(BaseHTTPRequestHandler):
                 p = pa
             elif os.path.basename(f) == 'kamera.bin':
                 p = os.path.join(k, 'kamera_anon.bin')
+            elif os.path.basename(f) == 'rzut.dxf' and os.path.isfile(os.path.join(os.path.dirname(p), 'rzut_dxf.pkl')):
+                try:                                            # rzut.dxf na zadanie (4.12.2026) - przy pierwszym pobraniu
+                    sys.path.insert(0, os.path.join(REPO, 'l2')); sys.path.insert(0, os.path.join(REPO, 'mapa'))
+                    import rzut_dxf
+                    rzut_dxf.zapewnij(os.path.dirname(p))
+                except Exception as e:
+                    return self._wyslij(500, 'text/plain; charset=utf-8', f'Nie udalo sie zrobic rzut.dxf: {e}'.encode())
             if not os.path.isfile(p):
                 return self.send_error(404)
             typ = {'jpg': 'image/jpeg', 'png': 'image/png', 'json': 'application/json', 'txt': 'text/plain; charset=utf-8',
