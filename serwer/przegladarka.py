@@ -8,7 +8,7 @@ Mapy licza sie same w tle po zakonczeniu sesji (mapa/przetworz.py), mozna tez wy
 Uruchomienie:  python3 przegladarka.py [--port 8150] [--katalog ~/skany-lidar]
 Odpowiada tylko klientom z adresow prywatnych (siec domowa, localhost).
 """
-import array, argparse, hashlib, hmac, ipaddress, json, os, queue, re, shutil, subprocess, sys, threading, time, types
+import array, argparse, hashlib, hmac, ipaddress, json, os, queue, re, shutil, struct, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -110,6 +110,50 @@ def usun_wynik_2d(k):
             continue
         q = os.path.join(wy, p)
         shutil.rmtree(q, ignore_errors=True) if os.path.isdir(q) else os.remove(q)
+
+
+# ----------------------------------------------------------------------------- klatki kamery (kamera_anon.bin)
+_KLATKI = {}                  # sciezka -> (rozmiar, mtime, lista (poz, t_ns, dlugosc))
+
+
+def klatki_kamery(k):
+    """Spis klatek z kamera_anon.bin (twarze zamazane przez l2/twarze.py przy liczeniu mapy). Oryginalu kamera.bin
+    przegladarka nie pokazuje. Rekord: [czas_ns u64][dlugosc u32][ekspozycja_us u32][ostrosc u16][JPEG]."""
+    p = os.path.join(k, 'kamera_anon.bin')
+    if not os.path.isfile(p):
+        return p, []
+    st = os.stat(p)
+    c = _KLATKI.get(p)
+    if c and c[0] == st.st_size and c[1] == st.st_mtime:
+        return p, c[2]
+    lista = []
+    with open(p, 'rb') as f:
+        while True:
+            poz = f.tell()
+            h = f.read(18)
+            if len(h) < 18:
+                break
+            t, n, _e, _o = struct.unpack('<QIIH', h)
+            if poz + 18 + n > st.st_size:
+                break
+            lista.append((poz, t, n))
+            f.seek(n, 1)
+    _KLATKI[p] = (st.st_size, st.st_mtime, lista)
+    return p, lista
+
+
+def miniatura_jpg(dane, szer=360):
+    try:
+        import cv2, numpy as np_
+        img = cv2.imdecode(np_.frombuffer(dane, np_.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return dane
+        h, w = img.shape[:2]
+        if w > szer:
+            img = cv2.resize(img, (szer, round(h * szer / w)), interpolation=cv2.INTER_AREA)
+        return cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 75])[1].tobytes()
+    except Exception:
+        return dane
 
 
 def czujniki(k):
@@ -870,7 +914,7 @@ def postep_l2(n, k):
                 'eta_s': round(max(0.0, dl + 15 - el) + 120)}
     if 'IMU' in tekst and 'pakietow' in tekst:
         return {'proc': 7, 'etap': 'zapis l2.bag', 'eta_s': round(dl + 150)}
-    return {'proc': 2, 'etap': 'przygotowanie (zamazywanie twarzy, dekodowanie L2)', 'eta_s': round(dl + 180)}
+    return {'proc': 2, 'etap': 'przygotowanie (zamazywanie twarzy, dekodowanie danych)', 'eta_s': round(dl + 180)}
 
 
 SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D (duze); D500 lidar.bin zostaje
@@ -1170,7 +1214,7 @@ class H(BaseHTTPRequestHandler):
             # plaster poziomy chmury L2 na wysokosci h nad podloga wybranej kondygnacji - warstwa "Ciecie" na planie
             wy = l2_wy(k, 'petle' if q.get('w') == 'petle' else 'bez')
             if not os.path.isfile(os.path.join(wy, 'chmura.pcd')) or not os.path.isfile(os.path.join(wy, 'plan.json')):
-                return self._json({'blad': 'brak chmury albo planu - policz mape L2'}, 409)
+                return self._json({'blad': 'brak chmury albo planu - policz mape'}, 409)
             try:
                 h = min(5.0, max(0.05, float(q.get('h', '1').replace(',', '.'))))
                 grub = min(0.5, max(0.02, float(q.get('grub', '0.10').replace(',', '.'))))
@@ -1218,7 +1262,7 @@ class H(BaseHTTPRequestHandler):
             if os.path.isfile(os.path.join(wy, 'chmura_pelna.pcd')):     # przy postojach: podglad bez odchudzania (l2_postoje.py)
                 pcd = os.path.join(wy, 'chmura_pelna.pcd')
             if not os.path.isfile(pcd):
-                return self._json({'blad': 'brak chmury - policz mape L2'}, 404)
+                return self._json({'blad': 'brak chmury - policz mape'}, 404)
             with PODGLAD3D:
                 if not os.path.isfile(pod) or os.path.getmtime(pod) < os.path.getmtime(pcd):
                     r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), pcd, pod]
@@ -1245,6 +1289,28 @@ class H(BaseHTTPRequestHandler):
             for i in range(0, len(dane), 1 << 20):              # po 1 MB - strona pokazuje chmure zanim dojdzie calosc
                 self.wfile.write(dane[i:i + (1 << 20)])
             return
+        if u.path == '/api/klatki':
+            p, L = klatki_kamery(k)
+            t0 = L[0][1] if L else 0
+            return self._json({'jest_oryginal': os.path.isfile(os.path.join(k, 'kamera.bin')), 'jest_anon': os.path.isfile(p),
+                               'klatki': [{'poz': poz, 't': round((t - t0) / 1e9, 1)} for poz, t, _n in L]})
+        if u.path == '/klatka':
+            if not k:
+                return self.send_error(404)
+            p, L = klatki_kamery(k)
+            try:
+                poz = int(q.get('poz', '-1'))
+            except ValueError:
+                poz = -1
+            r = next((x for x in L if x[0] == poz), None)
+            if not r:
+                return self.send_error(404)
+            with open(p, 'rb') as f:
+                f.seek(poz + 18)
+                dane = f.read(r[2])
+            if q.get('m') == '1':
+                dane = miniatura_jpg(dane)
+            return self._wyslij(200, 'image/jpeg', dane, [('Cache-Control', 'max-age=86400')])
         if u.path == '/plik':
             f = q.get('f', '')
             if not k or not PLIK_RE.match(f):
@@ -1408,7 +1474,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'blad': 'Brak programu l2_mapa - uruchom na Dellu: bash ~/GOLlidar/l2/instaluj_l2.sh'}, 409)
             with BLOK:
                 if q['n'] in W_L2:
-                    return self._json({'blad': 'mapa L2 tej sesji juz jest w kolejce'}, 409)
+                    return self._json({'blad': 'mapa tej sesji juz jest w kolejce'}, 409)
                 W_L2[q['n']] = 'czeka'
             KOLEJKA_L2.put(q['n'])
             return self._json({'ok': True})
@@ -1458,7 +1524,7 @@ class H(BaseHTTPRequestHandler):
                 if os.path.isfile(os.path.join(wy_, 'chmura.pcd')):
                     wys_.append(wy_)
             if not wys_:
-                return self._json({'blad': 'brak chmury - policz mape L2'}, 409)
+                return self._json({'blad': 'brak chmury - policz mape'}, 409)
             co = q.get('co', 'kond')                # kond (dalmierz) | obrot (calego rzutu, st.) | nazwa (kondygnacji)
             try:
                 kn = str(int(q.get('k', '0')))
@@ -1501,7 +1567,7 @@ class H(BaseHTTPRequestHandler):
         if u.path in ('/api/l2_przekroj', '/api/l2_przekroj_usun', '/api/l2_poziomy', '/api/l2_model3d', '/api/l2_rzut'):
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isfile(os.path.join(wy, 'chmura.pcd')):
-                return self._json({'blad': 'brak chmury - policz mape L2'}, 409)
+                return self._json({'blad': 'brak chmury - policz mape'}, 409)
             narz = os.path.join(REPO, 'l2', 'l2_ciecia.py')
             if u.path == '/api/l2_rzut':                  # ponowny rzut z gotowej chmury (bez Point-LIO), w tle
                 with BLOK:
@@ -1553,7 +1619,7 @@ class H(BaseHTTPRequestHandler):
             # ustawienia budynku z Planu: polnoc (roza wiatrow), temperatura domyslna i temperatury pomieszczen
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isdir(wy):
-                return self._json({'blad': 'brak mapy L2'}, 409)
+                return self._json({'blad': 'brak mapy'}, 409)
             dl = int(self.headers.get('Content-Length') or 0)
             try:
                 d = json.loads(self.rfile.read(min(dl, 200000)) or b'{}')
@@ -1572,7 +1638,7 @@ class H(BaseHTTPRequestHandler):
             # plik gbXML do importu w ArCADia-TERMOCAD z planu tej wersji mapy (l2/l2_gbxml.py; budowa jak SP162_TERMOCAD.xml)
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isfile(os.path.join(wy, 'plan.json')):
-                return self._json({'blad': 'brak planu - policz mape L2 albo przelicz rzut z chmury'}, 409)
+                return self._json({'blad': 'brak planu - policz mape albo przelicz rzut z chmury'}, 409)
             try:
                 us_ = ustawienia(wy)                        # polnoc i temperatury z Planu; parametry z adresu tylko gdy ich tam nie ma
                 polnoc = float(us_['polnoc'] if us_.get('polnoc') is not None else q.get('polnoc', '0').replace(',', '.')) % 360.0
@@ -1605,7 +1671,7 @@ class H(BaseHTTPRequestHandler):
             # rysunek rzutu: sciany jako figury o jednej grubosci, otwory, wymiary, opisy (l2/l2_rysunek.py) z planu tej wersji mapy
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isfile(os.path.join(wy, 'plan.json')):
-                return self._json({'blad': 'brak planu - policz mape L2 albo przelicz rzut z chmury'}, 409)
+                return self._json({'blad': 'brak planu - policz mape albo przelicz rzut z chmury'}, 409)
             try:
                 gr = min(1.5, max(0.05, float(q.get('gr', '0.40').replace(',', '.'))))
             except ValueError:

@@ -151,7 +151,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
  <span class="spacer"></span>
  <div class="menu" id="mPorz"><button class="btn ciemny" onclick="this.parentNode.classList.toggle('otw')">Porządki ▾</button>
   <div class="lista">
-   <button onclick="przelD500()" id="bD500">Pokaż narzędzia D500 (2D)</button>
+   <button onclick="przelD500()" id="bD500" style="display:none">Pokaż narzędzia D500 (2D)</button>
    <button onclick="usunPuste()">🧹 Usuń puste nagrania (bez danych)</button>
    <button onclick="zatrzymajWszystko()">⏹ Zatrzymaj wszystkie liczenia i wyczyść kolejkę</button>
    <button onclick="usunWszystkieMapy()">🔄 Przelicz wszystkie mapy od nowa</button>
@@ -166,7 +166,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
 <main>
  <div class="nag" id="nag"><div class="tyt"><b>Wybierz nagranie z listy</b><div>budynek → dzień → nagranie</div></div></div>
  <div class="zakl" id="zakl">
-  <button data-w="wpl2" data-l2="1" class="akt">Plan</button><button data-w="wl3" data-l2="1">3D</button><button data-w="wl2" data-l2="1">Mapa L2 – szczegóły</button>
+  <button data-w="wpl2" data-l2="1" class="akt">Plan</button><button data-w="wl3" data-l2="1">3D</button><button data-w="wl2" data-l2="1">Mapa 3D – szczegóły</button>
   <button data-w="w2d" data-d5="1" style="display:none">Rzut D500</button><button data-w="w3d" data-d5="1" style="display:none">Model 3D D500</button><button data-w="wprz" data-d5="1" style="display:none">Przekroje D500</button>
   <button data-w="wfoto">Zdjęcia</button><button data-w="wzn">Znaczniki i notatki</button><button data-w="winw">Inwentaryzacja</button><button data-w="wpl">Pliki</button>
   <button data-w="zaaw" id="zaawB" style="display:none" title="Narzędzia D500 i porównania z rysunkiem CAD – zwykle niepotrzebne">Zaawansowane ▸</button>
@@ -195,7 +195,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
   <section class="widok akt" id="wpl2">
    <div class="plotno" id="pp2"><canvas id="cp2"></canvas><div class="warstwy" id="p2war"></div><div class="p2nar" id="p2nar"></div>
     <div class="podp" id="p2podp">przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość</div></div>
-   <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie z L2.</div></div>
+   <div class="panel" id="p2pan"><div class="mala">Wybierz nagranie.</div></div>
   </section>
   <section class="widok" id="wl3"><div class="plotno" id="pl3">
    <div class="l3pas"><select class="btn" id="l3wer" onchange="l3Wczytaj()"><option value="bez">mapa bez pętli</option><option value="petle">mapa z pętlami i poziomem</option></select>
@@ -203,11 +203,11 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
-    <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – L2 patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
+    <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
-   <div class="podp" id="l3info">Wybierz nagranie z L2.</div></div></section>
+   <div class="podp" id="l3info">Wybierz nagranie.</div></div></section>
  </div>
 </main>
 <div id="p2img" onclick="this.style.display='none'"></div>
@@ -228,7 +228,7 @@ function ustawJedn(j){JEDN=j;try{localStorage.setItem('lidar_jedn',j)}catch(e){}
 // komunikat po kazdym kliknieciu przycisku, ktory cos zleca serwerowi: dymek u dolu ekranu (zielony = przyjeto, czerwony = blad)
 const POST_OPIS={kawalki_reczne:'Poprawki zapisane – nowy DXF „⬇ złożone” będzie gotowy za chwilę',nazwy:'Zapisano',kontrola:'Zapisano pomiary kontrolne',przelicz:'Przyjęto – mapa się liczy',pomieszczenia:'Przyjęto – liczę pomieszczenia',
  kawalki:'Przyjęto – liczę kawałki',zloz_kawalki:'Przyjęto – składam kawałki',uloz_kawalki:'Przyjęto – układam kawałki na rzucie',porownaj:'Przyjęto – porównanie SLAM się liczy',nakladka:'Przyjęto – liczę nakładkę',dopasuj:'Przyjęto – dopasowuję do rzutu CAD',
- cad_ustaw:'Zapisano ustawienia rzutu CAD',cad_wgraj:'Rzut CAD wgrany',l2_licz:'Przyjęto – liczę L2',l2_rzut:'Przeliczam rzut z chmury (ok. 1 min)',l2_wybor:'Zapisano',zatrzymaj:'Zatrzymano liczenie',zatrzymaj_wszystko:'Zatrzymano wszystkie obliczenia',usun_mape:'Mapa usunięta',usun_sesje:'Nagranie przeniesione do kosza',usun_surowe:'Surowe nagrania usunięte',
+ cad_ustaw:'Zapisano ustawienia rzutu CAD',cad_wgraj:'Rzut CAD wgrany',l2_licz:'Przyjęto – liczę mapę',l2_rzut:'Przeliczam rzut z chmury (ok. 1 min)',l2_wybor:'Zapisano',zatrzymaj:'Zatrzymano liczenie',zatrzymaj_wszystko:'Zatrzymano wszystkie obliczenia',usun_mape:'Mapa usunięta',usun_sesje:'Nagranie przeniesione do kosza',usun_surowe:'Surowe nagrania usunięte',
  usun_budynek:'Budynek przeniesiony do kosza',usun_puste:'Puste nagrania usunięte',usun_wszystkie_mapy:'Mapy usunięte',oproznij_kosz:'Kosz opróżniony',przywroc_kosz:'Przywrócono z kosza'};
 function dymek(t,zle){let d=$('dymek');if(!d){d=document.createElement('div');d.id='dymek';d.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;padding:11px 18px;border-radius:10px;color:#fff;font:600 14px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:80vw;transition:opacity .4s';document.body.appendChild(d)}
  d.textContent=(zle?'✕ ':'✓ ')+t;d.style.background=zle?'#b91c1c':'#15803d';d.style.opacity=1;clearTimeout(dymek.t);dymek.t=setTimeout(()=>d.style.opacity=0,zle?7000:3500)}
@@ -266,9 +266,9 @@ function ustGrup(g){GRUP=g;try{localStorage.setItem('lidar_grup',g)}catch(e){}ry
 function zwinWsz(){L.forEach(s=>{rozwin[s.budynek]=false});rysujListe()}
 const q_=t=>esc(t).replace(/'/g,"\\'");
 function minTxt(sek){return sek?(sek<3600?Math.round(sek/60)+' min':Math.floor(sek/3600)+' h '+Math.round(sek%3600/60)+' min'):'–'}
-function pasekL2(p,szer){if(!p)return'';if(p.poz!=null||p.etap=='w kolejce')return'<div class="pl2" title="mapa L2 w kolejce"><small>L2: w kolejce'+(p.poz?' (pozycja '+p.poz+')':'')+'</small></div>';
- return'<div class="pl2" style="max-width:'+(szer||'100%')+'" title="mapa L2: '+esc(p.etap)+'"><div class="pl2b"><i style="width:'+p.proc+'%"></i></div><small>L2 '+p.proc+' % · '+esc(p.etap)+(p.eta_s!=null?' · zostało ok. '+minTxt(p.eta_s):'')+'</small></div>'}
-function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='gotowe'?' ok':'')+'" title="Unitree L2 – mapa 3D: '+esc(s.l2_stan||'')+'">L2'+(s.l2_stan=='gotowe'?' ✓':'')+'</span>':'',d5=s.d500&&(d500Wl()||!s.l2)?'<span class="tag" title="D500 – mapa 2D">D500</span>':'';
+function pasekL2(p,szer){if(!p)return'';if(p.poz!=null||p.etap=='w kolejce')return'<div class="pl2" title="mapa w kolejce"><small>mapa: w kolejce'+(p.poz?' (pozycja '+p.poz+')':'')+'</small></div>';
+ return'<div class="pl2" style="max-width:'+(szer||'100%')+'" title="mapa: '+esc(p.etap)+'"><div class="pl2b"><i style="width:'+p.proc+'%"></i></div><small>mapa '+p.proc+' % · '+esc(p.etap)+(p.eta_s!=null?' · zostało ok. '+minTxt(p.eta_s):'')+'</small></div>'}
+function wierszSes(s,zData){const l2=s.l2?'<span class="tag l2'+(s.l2_stan=='gotowe'?' ok':'')+'" title="mapa 3D: '+esc(s.l2_stan||'')+'">3D'+(s.l2_stan=='gotowe'?' ✓':'')+'</span>':'',d5=s.d500&&(d500Wl()||!s.l2)?'<span class="tag" title="D500 – mapa 2D">D500</span>':'';
  const inny=s.l2&&s.l2_stan&&s.l2_stan!='gotowe'?s.l2_stan:(['tylko L2','gotowe'].includes(s.stan)?'':s.stan);   // stan widac tylko, gdy cos sie dzieje / jest nie tak
  return '<div class="ses'+(S&&S.n==s.n?' akt':'')+'" title="'+esc(s.kondygnacja)+' · '+minTxt(s.czas_s)+' · '+s.foto+' zdj. · '+s.mb+' MB" onclick="otworz(\''+s.n+'\')"><input type="checkbox" class="wyb" title="Zaznacz do przeliczenia" '+(ZAZN.has(s.n)?'checked ':'')+'onclick="event.stopPropagation();wybierz(\''+s.n+'\',this.checked)">'+
   '<b>'+esc(zData?s.start.slice(8,10)+'.'+s.start.slice(5,7)+' '+s.godz:s.godz)+'</b><span class="nz">'+(zData?'':esc(s.kondygnacja))+'</span>'+d5+l2+
@@ -389,14 +389,14 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
    b("l2Termocad()",'⬇ Plik do importu (gbXML)','Plik → Import pliku gbXML',!jest);
   pob+='<h5>Tabele</h5>'+(ma2('pomieszczenia_poprawione.csv')?a(plik(pre+'pomieszczenia_poprawione.csv'),'⬇ Pomieszczenia CSV','po Twoich poprawkach'):a(plik(pre+'pomieszczenia.csv'),'⬇ Pomieszczenia CSV','powierzchnie, wysokości, kubatury',!ma2('pomieszczenia.csv')))+a(plik(pre+'otwory.csv'),'⬇ Okna i drzwi CSV','',!ma2('otwory.csv'));
   const zaj=L2.stan=='czeka'||L2.stan=='liczy';
-  lic+='<h5>Unitree L2</h5>'+b('l2Licz()',(L2.stan=='gotowe'?'↻ Policz mapę L2 od nowa':'▶ Policz mapę L2'),'Point-LIO, trwa ≈ czas nagrania',zaj||!L2.dostepne)+
+  lic+='<h5>Mapa 3D</h5>'+b('l2Licz()',(L2.stan=='gotowe'?'↻ Policz mapę od nowa':'▶ Policz mapę'),'Point-LIO, trwa ≈ czas nagrania',zaj||!L2.dostepne)+
    b('l2Rzut()','↻ Przelicz rzut z gotowej chmury','ściany, otwory, pomieszczenia; ok. 1 min',!(L2.chmura3d||{})[w])+b("l2Gen('model3d',{})",'↻ Model 3D od nowa','',!(L2.chmura3d||{})[w]);}
  if(cz.d500){pob+='<h5>D500 (zapas)</h5>'+a(plik('_wynik/rzut.dxf'),'⬇ Rzut D500 DXF','',!ma)+a(plik('_wynik/przekroje.dxf'),'⬇ Przekroje D500 DXF','',!S.wyniki.includes('_wynik/przekroje.dxf'))+
    a(plik('_wynik/model3d.dxf'),'⬇ Model 3D D500 DXF','',!S.wyniki.includes('_wynik/model3d.dxf'))+a(plik('_wynik/model3d.obj'),'⬇ Model 3D D500 OBJ','',!S.wyniki.includes('_wynik/model3d.obj'));
   lic+='<h5>D500</h5>'+b('przelicz()','🔄 Przelicz mapę D500','');zaaw=pomTxt()+kawTxt()}
  if(zajeta())lic+='<h5>Teraz</h5>'+b('zatrzymaj()','⏹ Zatrzymaj liczenie tej sesji','');
  const menu=(ik,t,h,kl)=>'<div class="menu lewo'+(kl||'')+'"><button class="btn'+(kl?'':' gl')+'" onclick="this.parentNode.classList.toggle(\'otw\')">'+ik+' '+t+' ▾</button><div class="lista">'+h+'</div></div>';
- $('nag').innerHTML='<div class="tyt"><b>'+esc(i.budynek||'?')+' › '+esc(i.kondygnacja||'?')+'</b><div>'+esc((i.start||'').replace('T',' ').slice(0,16))+' · '+esc(S.n)+' · '+(cz.d500?'D500 <span class="pill '+esc(S.stan)+'">'+stanTxt(S.stan,S.postep)+'</span>':'bez D500')+(cz.l2?' · L2 <span class="pill '+esc(L2.stan)+'">'+esc(L2.stan)+'</span>':'')+'</div></div>'+
+ $('nag').innerHTML='<div class="tyt"><b>'+esc(i.budynek||'?')+' › '+esc(i.kondygnacja||'?')+'</b><div>'+esc((i.start||'').replace('T',' ').slice(0,16))+' · '+esc(S.n)+' · '+(cz.d500?'D500 <span class="pill '+esc(S.stan)+'">'+stanTxt(S.stan,S.postep)+'</span> · ':'')+(cz.l2?esc(L2.czujnik||'LiDAR 3D')+' <span class="pill '+esc(L2.stan)+'">'+esc(L2.stan)+'</span>':'')+'</div></div>'+
  '<div class="grupy">'+menu('⬇','Pobierz',pob)+menu('⚙','Przelicz',lic,' ')+(zaaw?menu('🧰','Zaawansowane D500',zaaw,' '):'')+
  (zajeta()?'<button class="btn" style="color:var(--czerw)" onclick="zatrzymaj()">⏹ Zatrzymaj</button>':'')+
  '<div class="menu"><button class="btn" onclick="this.parentNode.classList.toggle(\'otw\')">⋯</button><div class="lista">'+
@@ -435,7 +435,7 @@ function usunSesje(){if(confirm('Przenieść całą sesję do kosza? Trwające l
 // ---------------------------------------------------------------- panel i warstwy
 function obr(){const k=M&&M.kondygnacje[seg];return k?((NZ[k.nr]||{}).obrot||0):0}
 function panel(){if(!M){const cz=S.czujniki||{d500:true};$('panel').innerHTML='<h3>Mapa 2D (D500)</h3><p class="mala">Stan: '+esc(S.stan)+'</p>'+(cz.d500?'<button class="btn gl" onclick="przelicz()">Policz teraz</button>':'<p class="mala">W tej sesji D500 nie nagrywał.</p>')+
-  (cz.l2?'<h3>Unitree L2</h3><button class="btn gl" onclick="pokazWidok(\'wl2\')">🧊 Zakładka L2</button>':'');return}
+  (cz.l2?'<h3>Mapa 3D</h3><button class="btn gl" onclick="pokazWidok(\'wl2\')">🧊 Zakładka 3D</button>':'');return}
  const k=M.kondygnacje[seg],z=NZ[k.nr]||{},zn=k.znaczniki.filter(r=>r.rodzaj!='system');
  $('panel').innerHTML='<h3>Kondygnacja</h3><select id="seg" onchange="seg=+this.value;wyb=null;panel();dopasuj();rys()">'+M.kondygnacje.map((q,i)=>'<option value="'+i+'"'+(i==seg?' selected':'')+'>'+esc((NZ[q.nr]||{}).nazwa||('Odcinek '+q.nr))+' · '+q.od.toFixed(0)+'–'+q.do.toFixed(0)+' s'+((NZ[q.nr]||{}).ukryj?' (pominięty)':'')+'</option>').join('')+'</select>'+
  '<div class="rzad"><input type="text" id="nz" placeholder="nazwa, np. PARTER" value="'+esc(z.nazwa||'')+'"></div>'+
@@ -476,7 +476,7 @@ function dopasuj(){if(!M||!M.kondygnacje[seg])return;const k=M.kondygnacje[seg],
  const C=[R(0,0),R(k.szer,0),R(0,k.wys),R(k.szer,k.wys)],xs=C.map(p=>p[0]),ys=C.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  wid.s=Math.min(r.width/(x1-x0+1.5),(r.height-60)/(y1-y0+1.5));wid.x=r.width/2-(x0+x1)/2*wid.s;wid.y=r.height/2+(y0+y1)/2*wid.s+10}
 function rys(){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;c.width=r.width*d;c.height=r.height*d;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.width,r.height);
- if(!M||!M.kondygnacje[seg]){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?(S.stan=='tylko L2'?'Nagranie tylko z L2 – mapa w zakładce „Unitree L2 (3D)”':'Mapa: '+S.stan):'Wybierz nagranie z listy',r.width/2,r.height/2);g.textAlign='left';return}
+ if(!M||!M.kondygnacje[seg]){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?(S.stan=='tylko L2'?'Mapa w zakładce „3D”':'Mapa: '+S.stan):'Wybierz nagranie z listy',r.width/2,r.height/2);g.textAlign='left';return}
  const k=M.kondygnacje[seg];
  const m=wid.s>=80?.5:wid.s>=25?1:2;g.strokeStyle='#f1f3f5';g.lineWidth=1;
  for(let x=-2;x<=k.szer+2;x+=m){const[a,b]=P(x,-2),[a2,b2]=P(x,k.wys+2);g.beginPath();g.moveTo(a,b);g.lineTo(a2,b2);g.stroke()}
@@ -633,7 +633,12 @@ function naMapie(x,y){zamknij();pokazWidok('w2d');const r=c.getBoundingClientRec
 function znPoTyp(f){if(!M)return null;for(const k of M.kondygnacje)for(const z of k.znaczniki)if(f(z))return z;return null}
 // ---------------------------------------------------------------- galerie i tabele
 function galeria(){const F=S.pliki.filter(p=>p.startsWith('foto_'));const zt={};S.znaczniki.forEach(z=>{if(z.opis.startsWith('FOTO '))zt[z.opis.slice(5)]=z});
- $('gal').innerHTML=F.map(f=>'<figure onclick="pokazFoto(\''+f+'\')"><img loading="lazy" src="'+plik(f)+'"><figcaption><b>'+f.replace('foto_','').replace('.jpg','')+'</b>'+(zt[f]?zt[f].godz+' · '+zt[f].t+' s':'')+'</figcaption></figure>').join('')||'<div class="pusto">Brak zdjęć w tej sesji</div>'}
+ $('gal').innerHTML=F.map(f=>'<figure onclick="pokazFoto(\''+f+'\')"><img loading="lazy" src="'+plik(f)+'"><figcaption><b>'+f.replace('foto_','').replace('.jpg','')+'</b>'+(zt[f]?zt[f].godz+' · '+zt[f].t+' s':'')+'</figcaption></figure>').join('')||'<div class="pusto">Brak zdjęć z przycisku w tej sesji</div>';klatkiKam()}
+async function klatkiKam(){const n=S.n;let j;try{j=await (await fetch('api/klatki?n='+encodeURIComponent(n))).json()}catch(e){return}if(!S||S.n!=n)return;
+ const K=j.klatki||[];let h='<h3 style="grid-column:1/-1;margin:8px 0 0">Klatki kamery plecaka ('+K.length+')</h3>';
+ if(!K.length)h+='<div class="pusto" style="grid-column:1/-1">'+(j.jest_oryginal&&!j.jest_anon?'Klatki są w nagraniu – pokażą się po policzeniu mapy (najpierw zamazanie twarzy).':'Brak klatek kamery w tej sesji.')+'</div>';
+ else h+=K.map(k=>'<figure onclick="window.open(\'klatka?n='+encodeURIComponent(n)+'&poz='+k.poz+'\',\'_blank\')"><img loading="lazy" src="klatka?n='+encodeURIComponent(n)+'&poz='+k.poz+'&m=1"><figcaption><b>'+k.t.toFixed(0)+' s</b> od startu</figcaption></figure>').join('');
+ $('gal').insertAdjacentHTML('beforeend',h)}
 function pokazFoto(f){pokaz(znPoTyp(z=>z.plik==f)||{rodzaj:'foto',plik:f,opis:f})}
 function przekroje(){const P_=S.przekroje||[];
  $('galp').innerHTML=P_.map(p=>'<figure class="prz" onclick="pokazPrz(\''+p.nr+'\')"><img loading="lazy" src="'+plik('_wynik/przekroj_'+String(p.nr).padStart(2,'0')+'.jpg')+'"><figcaption><b>Przekrój '+p.nr+': '+cm(p.wysokosc)+' cm'+(p.szerokosc?' × '+cm(p.szerokosc)+' cm':'')+'</b>'+p.t.toFixed(0)+' s od startu</figcaption></figure>').join('')||'<div class="pusto">Brak przekrojów pionowych (albo mapa jeszcze się liczy)</div>'}
@@ -725,22 +730,22 @@ function porLicz(m){post('api/porownaj?n='+S.n+'&metody='+m,()=>fetch('api/sesja
 // ---------------------------------------------------------------- Unitree L2 (l2/l2_mapa.sh: l2.bin -> rosbag -> Point-LIO -> rzut)
 let l2T=null;
 function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeout(l2T);const zaj=X.stan=='czeka'||X.stan=='liczy',ma=f=>X.pliki.includes('_wynik/l2/'+f);
- let h='<h3>Mapa 3D z '+esc(X.czujnik||'Unitree L2')+'</h3>';if(X.surowe_usuniete&&X.surowe_usuniete.length)h+='<p class="mala">🗄 Surowe nagranie usunięte ('+esc(X.surowe_usuniete.join(', '))+') – mapa i chmura zostają, rzut można przeliczać z chmury, trasy już nie.</p>';
+ let h='<h3>Mapa 3D z '+esc(X.czujnik||'LiDAR 3D')+'</h3>';if(X.surowe_usuniete&&X.surowe_usuniete.length)h+='<p class="mala">🗄 Surowe nagranie usunięte ('+esc(X.surowe_usuniete.join(', '))+') – mapa i chmura zostają, rzut można przeliczać z chmury, trasy już nie.</p>';
  if(!cz.l2){$('tl2').innerHTML=h+'<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';return}
- h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane L2: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 100–120 cm nad podłogą, wysokość w świetle.</p>';
+ h+='<p class="mala">Point-LIO odtwarza nagranie w czasie rzeczywistym – liczenie trwa mniej więcej tyle, co nagranie'+(X.nagranie_s?' (tu ok. '+minTxt(X.nagranie_s)+')':'')+'. Dane: '+X.mb+' MB. Rzut: ściany z pasa pod sufitem, przekrój 100–120 cm nad podłogą, wysokość w świetle.</p>';
  if(!X.dostepne)h+='<p class="mala" style="color:var(--czerw)">Brak programu na Dellu – uruchom: <code>bash ~/GOLlidar/l2/instaluj_l2.sh</code></p>';
- h+='<p><button class="btn gl" '+(zaj||!X.dostepne?'disabled ':'')+'onclick="l2Licz()">▶ '+(X.stan=='gotowe'?'Policz mapę L2 od nowa':'Policz mapę L2')+'</button> '+(zaj?'<button class="btn cz" onclick="zatrzymaj()">⏹ Zatrzymaj</button> ':'')+
+ h+='<p><button class="btn gl" '+(zaj||!X.dostepne?'disabled ':'')+'onclick="l2Licz()">▶ '+(X.stan=='gotowe'?'Policz mapę od nowa':'Policz mapę')+'</button> '+(zaj?'<button class="btn cz" onclick="zatrzymaj()">⏹ Zatrzymaj</button> ':'')+
   'Stan: <span class="pill '+esc(X.stan)+'">'+esc(X.stan)+(X.liczy_s!=null?' · '+minTxt(X.liczy_s)+(X.nagranie_s?' z ok. '+minTxt(X.nagranie_s+60):''):'')+'</span>'+(zaj?' <span class="mala">(odświeża się samo)</span>':'')+'</p>'+pasekL2(X.postep,'520px');
  const w=X.wysokosci||{};if(w.wysokosc_w_swietle_m)h+='<div class="stat" style="max-width:520px"><div><b>'+cm(w.wysokosc_w_swietle_m)+' cm</b>wysokość w świetle</div><div><b>'+(+w.punktow||0).toLocaleString('pl')+'</b>punktów chmury</div></div>';
  if(X.zrodlo=='bag')h+='<p class="mala">Źródło: gotowy rosbag <code>l2.bag</code> (przykład / nagranie spoza rejestratora) – bez dekodowania l2.bin.</p>';if(X.zrodlo=='chmura')h+='<p class="mala">Źródło: zaimportowana gotowa chmura (cudze nagranie) – bez Point-LIO; rzut i pomieszczenia liczą się z chmury („Przelicz rzut z gotowej chmury”).</p>';
  h+='<p>'+(ma('chmura.pcd')?'<button class="btn gl" onclick="pokazWidok(\'wl3\')">☁ Chmura 3D w przeglądarce</button> ':'')+(ma('przebieg.log')?'<a class="btn" href="'+plik('_wynik/l2/przebieg.log')+'" target="_blank">dziennik</a> ':'')+(ma('blad.txt')?'<a class="btn cz" href="'+plik('_wynik/l2/blad.txt')+'" target="_blank">błąd</a> ':'')+'</p>';
- const K=X.kontrola;if(K){const u=K.uwagi||[];h+='<h3>Kontrola jakości mapy L2 '+(u.length?'<span class="pill błąd">uwagi: '+u.length+'</span>':'<span class="pill gotowe">OK</span>')+'</h3><p class="mala">Przed strojeniem: zamknięcie trasy (gdy wracasz na start), postoje, płaskość podłogi, ostrość ścian, log Point-LIO. Progi wstępne.</p><table><tr><th>kondygnacja</th><th>podłoga: grubość</th><th>falowanie</th><th>ściany: mediana</th><th>p90</th></tr>'+
+ const K=X.kontrola;if(K){const u=K.uwagi||[];h+='<h3>Kontrola jakości mapy '+(u.length?'<span class="pill błąd">uwagi: '+u.length+'</span>':'<span class="pill gotowe">OK</span>')+'</h3><p class="mala">Przed strojeniem: zamknięcie trasy (gdy wracasz na start), postoje, płaskość podłogi, ostrość ścian, log Point-LIO. Progi wstępne.</p><table><tr><th>kondygnacja</th><th>podłoga: grubość</th><th>falowanie</th><th>ściany: mediana</th><th>p90</th></tr>'+
   (K.kondygnacje||[]).map(k=>'<tr><td>'+k.nr+'</td><td>'+(k.podloga?liczba(k.podloga.grubosc_mad_cm,1)+' cm':'–')+'</td><td>'+(k.podloga&&k.podloga.falowanie_cm!=null?liczba(k.podloga.falowanie_cm,1)+' cm':'–')+'</td><td>'+(k.sciany?liczba(k.sciany.grubosc_p50_cm,1)+' cm':'–')+'</td><td>'+(k.sciany?liczba(k.sciany.grubosc_p90_cm,1)+' cm':'–')+'</td></tr>').join('')+'</table>'+
   '<p class="mala">Trasa '+liczba(K.dlugosc_trasy_m,1)+' m; koniec–start: XY '+liczba(K.zamkniecie.xy_cm,1)+' cm, Z '+liczba(K.zamkniecie.z_cm,1)+' cm; postoje: '+(K.postoje||[]).length+'</p>'+(u.length?'<ul class="mala">'+u.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')}
  const O=X.otwory||[];if(O.length){let no=0,nd=0;h+='<h3>Okna i drzwi wykryte w ścianach ('+O.filter(o=>o.typ=='okno').length+' okien, '+O.filter(o=>o.typ=='drzwi').length+' drzwi)</h3><p class="mala">Na rzucie DXF warstwy OKNA, DRZWI i OTWORY_OPIS – można je wyłączyć. Ściana bez punktów i bez przeszkody przed nią = otwór; zasłonięte meblami nie są liczone. Wymiary w świetle muru z chmury punktów – sprawdzić na miejscu.</p><table><tr><th>nr</th><th>typ</th><th>szer. cm</th><th>wys. cm</th><th>parapet cm</th><th>nadproże cm</th></tr>'+
   O.map((o,i)=>'<tr><td>'+(o.typ=='okno'?'O':'D')+(i+1)+'</td><td>'+o.typ+'</td><td>'+cm(o.szer)+'</td><td>'+cm(o.wys)+'</td><td>'+(o.typ=='okno'?cm(o.parapet):'–')+'</td><td>'+cm(o.nadproze)+'</td></tr>').join('')+'</table>'}
  const Pm=X.pomieszczenia||[];if(Pm.length){const sum=Pm.reduce((q,p)=>q+(+p.pow_m2||0),0),kub=Pm.reduce((q,p)=>q+(+p.kub_m3||0),0),wk=new Set(Pm.map(p=>p.kond)).size>1;
-  h+='<h3>Pomieszczenia z chmury L2 ('+Pm.length+', razem '+liczba(sum)+' m², '+liczba(kub,1)+' m³)</h3><p class="mala">Powierzchnia do lica ścian, bez wnęk drzwiowych; wysokość z mapy sufitu. Nazwy ze znaczników „Jestem tu”. Ocena „niepewne” = obrys w dużej części niezmierzony – sprawdzić na rzucie. </p><table><tr>'+(wk?'<th>kond.</th>':'')+'<th>nr</th><th>nazwa</th><th>m²</th><th>dł. × szer. cm</th><th>wys. cm</th><th>m³</th><th>ocena</th></tr>'+
+  h+='<h3>Pomieszczenia z chmury ('+Pm.length+', razem '+liczba(sum)+' m², '+liczba(kub,1)+' m³)</h3><p class="mala">Powierzchnia do lica ścian, bez wnęk drzwiowych; wysokość z mapy sufitu. Nazwy ze znaczników „Jestem tu”. Ocena „niepewne” = obrys w dużej części niezmierzony – sprawdzić na rzucie. </p><table><tr>'+(wk?'<th>kond.</th>':'')+'<th>nr</th><th>nazwa</th><th>m²</th><th>dł. × szer. cm</th><th>wys. cm</th><th>m³</th><th>ocena</th></tr>'+
   Pm.map(p=>'<tr>'+(wk?'<td>'+p.kond+'</td>':'')+'<td>'+p.nr+'</td><td>'+esc(p.nazwa||'')+'</td><td><b>'+liczba(p.pow_m2)+'</b>'+(p.pow_pn_iso_9836!=null?' <span class="mala">(PN-ISO '+liczba(p.pow_pn_iso_9836)+')</span>':'')+'</td><td>'+cm(p.dl_m)+' × '+cm(p.szer_m)+'</td><td>'+cm(p.wys_m)+'</td><td>'+liczba(p.kub_m3,1)+'</td><td>'+esc(p.ocena||'')+'</td></tr>').join('')+'</table>'}
  if(ma('rzut.png'))h+='<a href="'+plik('_wynik/l2/rzut.png')+'" target="_blank"><img src="'+plik('_wynik/l2/rzut.png')+'&v='+Date.now()+'" style="max-width:100%;border:1px solid var(--linia);border-radius:8px;background:#fff"></a>';
  const Pt=X.petle;
@@ -770,7 +775,7 @@ async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  let r,j;try{r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);j=await r.json()}catch(e){pan.innerHTML='Brak połączenia z serwerem';return}
  if(!S||S.n+'|'+p2W()!=kl)return;
  if(!r.ok){P2.d=null;P2.klucz=null;p2Rys();clearTimeout(P2.t);
-  pan.innerHTML='<h3>Plan L2</h3>'+(j.liczy?'<p>⏳ Liczę rzut z chmury… (odświeżę sam)</p>':j.przelicz?'<p class="mala">Ta mapa L2 jest z wcześniejszej wersji programu – nie ma danych do interaktywnego planu.</p><p><button class="btn gl" onclick="l2Rzut()">↻ Przelicz rzut z gotowej chmury (ok. 1 min)</button></p>':'<p class="mala">Najpierw policz mapę L2: menu ⚙ Przelicz → Policz mapę L2.</p>');
+  pan.innerHTML='<h3>Plan</h3>'+(j.liczy?'<p>⏳ Liczę rzut z chmury… (odświeżę sam)</p>':j.przelicz?'<p class="mala">Ta mapa jest z wcześniejszej wersji programu – nie ma danych do interaktywnego planu.</p><p><button class="btn gl" onclick="l2Rzut()">↻ Przelicz rzut z gotowej chmury (ok. 1 min)</button></p>':'<p class="mala">Najpierw policz mapę: menu ⚙ Przelicz → Policz mapę.</p>');
   if(j.liczy)P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000);return}
  const nowy=P2.klucz!=kl;if(nowy&&P2.obCel!=null)P2.obCel=null;P2.d=j;P2.klucz=kl;if(P2.k>=j.kondygnacje.length)P2.k=0;const obKoniec=p2ObPoWczytaniu(j,nowy);
  if(j.liczy){clearTimeout(P2.t);P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000)}
@@ -879,7 +884,7 @@ const p2S=(px,py)=>{const[x,y]=p2S0(px,py);return p2Obr(x,y,-(P2.pob||0))};
 const p2ER=(x,y)=>{[x,y]=p2Obr(x,y,(P2.pob||0)+p2ObPlan()-p2ObZapisany());return p2E0(x,y)};
 function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))return;const r=c.getBoundingClientRect(),dp=devicePixelRatio||1;
  c.width=r.width*dp;c.height=r.height*dp;const g=c.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,r.width,r.height);
- const k=p2K();if(!k){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?'Plan L2: patrz panel obok':'Wybierz nagranie z listy',r.width/2,r.height/2);return}
+ const k=p2K();if(!k){g.fillStyle='#9ca3af';g.font='16px system-ui';g.textAlign='center';g.fillText(S?'Plan: patrz panel obok':'Wybierz nagranie z listy',r.width/2,r.height/2);return}
  const E=p2E,V=P2.war,s=P2.w.s;
  if(V.siatka&&s>8){g.strokeStyle='#eef2f7';g.lineWidth=1;const[a0,b0]=p2S0(0,r.height),[a1,b1]=p2S0(r.width,0);g.beginPath();
   for(let x=Math.floor(a0);x<=a1;x++){const p=p2E0(x,0)[0];g.moveTo(p,0);g.lineTo(p,r.height)}for(let y=Math.floor(b0);y<=b1;y++){const p=p2E0(0,y)[1];g.moveTo(0,p);g.lineTo(r.width,p)}g.stroke()}
@@ -994,7 +999,7 @@ function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle
   '<button class="btn" onclick="p2Ob(-90)">⟲90°</button><button class="btn" onclick="p2Ob(-1)">⟲1°</button><button class="btn" onclick="p2Ob(1)">⟳1°</button><button class="btn" onclick="p2Ob(90)">⟳90°</button>'+
   '<input id="p2ob" type="number" step="0.1" value="'+p2ObNorm(OB+(P2.pob||0)).toFixed(1)+'" style="width:64px" onchange="p2ObPole()">° <button class="btn" title="ściany równolegle do osi rysunku – od razu widać na planie i w 3D" onclick="p2ObAuto()">Wyrównaj do osi</button><button class="btn gl" title="utrwala obrót na serwerze (przelicza rzut, ok. 1 min)" onclick="p2KZap(\'obrot\')">Zapisz obrót</button> <span id="p2obinf" class="mala"></span></div>';
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">korekta z dalmierza'+(KR.l2_wys||KR.h?' <b>(włączona)</b>':'')+':</span>'+
-  (zt!=null?' L2 nad podłogą <input id="p2kl2" type="number" step="1" min="30" max="300" placeholder="'+cm(zt-k.podl)+'" value="'+(KR.l2_wys?Math.round(KR.l2_wys*1000)/10:'')+'" style="width:64px"> cm':'')+
+  (zt!=null?' czujnik nad podłogą <input id="p2kl2" type="number" step="1" min="30" max="300" placeholder="'+cm(zt-k.podl)+'" value="'+(KR.l2_wys?Math.round(KR.l2_wys*1000)/10:'')+'" style="width:64px"> cm':'')+
   ' wys. pomieszczenia <input id="p2kh" type="number" step="1" min="100" max="800" placeholder="'+cm(k.wys)+'" value="'+(KR.h?Math.round(KR.h*1000)/10:'')+'" style="width:64px"> cm'+
   ' <button class="btn" onclick="p2Kond()">Zastosuj i przelicz</button>'+(KR.l2_wys||KR.h?'<button class="btn" onclick="p2Kond(1)">Usuń korektę</button>':'')+'</div>';
  const c_=p2Cie(),cH=c_?c_.h:1;
@@ -1006,7 +1011,7 @@ function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle
  if(Pz.length)h+='<h3>Pomiary ('+Pz.length+')</h3>'+Pz.map((m,i)=>'<div class="p2it"><span class="sp">'+(m.typ=='linia'?'📏 '+cm(m.dl,1)+' cm':'⬠ '+liczba(m.pole)+' m² · obw. '+cm(m.obw,1)+' cm')+(m.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[m.k]||{}).nr+')</span>':'')+'</span><button class="btn cz" onclick="P2.pomiary.splice('+i+',1);p2Panel();p2Rys()">×</button></div>').join('')+
   '<div class="p2it"><button class="btn" onclick="p2PomCSV()">⬇ Pomiary CSV</button><button class="btn" onclick="P2.pomiary=[];p2Panel();p2Rys()">Wyczyść</button></div>';
  const Z=(d.znaczniki||[]).filter(z=>z.rodzaj!='sala');
- h+='<h3>Zdjęcia i notatki ('+Z.length+')</h3>'+(Z.length?Z.map((z,i)=>'<div class="p2it"><span class="sp" onclick="p2Idz('+(d.znaczniki.indexOf(z))+')">'+(z.rodzaj=='foto'?'📷':'✎')+' '+esc(z.opis||z.plik||'')+(z.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[z.k]||{}).nr+')</span>':'')+'</span></div>').join(''):'<div class="mala">Zdjęcia z telefonu i notatki zrobione w czasie nagrania L2 pojawią się tu i na planie (w miejscu, gdzie byłeś).</div>');
+ h+='<h3>Zdjęcia i notatki ('+Z.length+')</h3>'+(Z.length?Z.map((z,i)=>'<div class="p2it"><span class="sp" onclick="p2Idz('+(d.znaczniki.indexOf(z))+')">'+(z.rodzaj=='foto'?'📷':'✎')+' '+esc(z.opis||z.plik||'')+(z.k!=P2.k?' <span class="mala">(kond. '+(d.kondygnacje[z.k]||{}).nr+')</span>':'')+'</span></div>').join(''):'<div class="mala">Zdjęcia z telefonu i notatki zrobione w czasie nagrania pojawią się tu i na planie (w miejscu, gdzie byłeś).</div>');
  const Pm=k.pomieszczenia||[];
  if(p2PomK())h+=p2PomPanel();else{if(Pm.length||P2.d)h+='<p><button class="btn gl" onclick="p2PomTryb()">🏠 Popraw pomieszczenia</button></p>';
  if(Pm.length)h+='<h3>Pomieszczenia ('+Pm.length+', '+liczba(Pm.reduce((a,p)=>a+(p.pow_m2||0),0))+' m²)</h3>'+p2TempNagl()+'<table><tr><th>nr</th><th>nazwa</th><th>m²</th><th>wys. cm</th><th>°C</th></tr>'+Pm.map((p,i)=>'<tr><td>'+esc(p.nr)+'</td><td>'+esc(p.nazwa||'')+'</td><td>'+liczba(p.pow_m2)+'</td><td>'+cm(p.wys_m)+'</td><td>'+p2TempPole(p,i,0)+'</td></tr>').join('')+'</table><div class="mala">Podział automatyczny – do sprawdzenia.</div>'}
@@ -1077,7 +1082,7 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
 async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;L3.sc.updateMatrixWorld(true);const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
  const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value=p2W();L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
- if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – zakładka „Unitree L2 (3D)” → Policz mapę L2.';l3Czysc();return}
+ if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – menu ⚙ Przelicz → Policz mapę.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();l3Pom();return}
  if(L3.klucz!=klucz){l3Czysc();L3.ren&&L3.ren.render(L3.sc,L3.cam)}   // inne nagranie: stara chmura znika od razu
  inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi podgląd – do minuty)';
