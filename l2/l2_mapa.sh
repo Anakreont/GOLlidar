@@ -88,14 +88,14 @@ print(n(sys.argv[1], lambda c: c.msgtype.endswith('PointCloud2')), n(sys.argv[2]
 PY
 }
 # 4.12.2026: Livox przy x2 przerobil 1650/1654 chmur (100 s na 167 s nagrania) - domyslnie x4, zapas x2, potem x1
-T0="${L2_TEMPO:-$([ "$CZUJNIK" = livox ] && echo 4 || echo 2)}"
+T0="${L2_TEMPO:-$([ "$CZUJNIK" = livox ] && echo 8 || echo 2)}"   # 4.12: x4 tez 1650/1654 (59 s)
 slam "$T0"
 czas "SLAM (tempo x$TEMPO)"
 while [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; do
   read NCH NPOZ <<< "$(ile_skanow)"
   echo "== chmur w nagraniu $NCH, pozycji ze SLAM $NPOZ (tempo x$TEMPO)"
   if [ "${NCH:-0}" -gt 0 ] && [ $((NPOZ * 100)) -lt $((NCH * 97)) ]; then
-    NT=$([ "$TEMPO" -gt 2 ] && echo 2 || echo 1)
+    NT=$([ "$TEMPO" -gt 4 ] && echo 4 || { [ "$TEMPO" -gt 2 ] && echo 2 || echo 1; })
     echo "== SLAM nie nadazyl przy tempie x$TEMPO - powtarzam w tempie x$NT"
     rm -f "$WY/pointlio_wynik.bag"; slam "$NT"
     czas "SLAM powtorka x$NT"
