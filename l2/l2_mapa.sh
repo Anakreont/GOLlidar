@@ -151,7 +151,7 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
     # 4.12.2026: automatyczne przyciecie chmury do obrysu budynku (odbicia, widok przez okna, pod podloga) + reczne
     # obszary z "Wytnij" (l2_wytnij.py); gdy cos ubylo - rzut jeszcze raz z czystej chmury
     WYC=$(python "$TU/l2_wytnij.py" "$WY/petle" zastosuj 2>&1 | tail -1) || WYC="blad wycinania: $WYC"; echo "wycinanie: $WYC"
-    # 4.12: drugi rzut tylko gdy z chmury rzutu ubylo co najmniej L2_PRZYTNIJ_PROG % (domyslnie 1 %) - drobne przyciecie
+    # 4.12: drugi rzut tylko gdy z chmury rzutu ubylo co najmniej L2_PRZYTNIJ_PROG % (domyslnie 0 = kazde przyciecie) - drobne przyciecie
     # (pojedyncze odbicia) nie zmienia scian, a rzut to 20-85 s; reczne obszary "Wytnij" zawsze licza rzut od nowa
     PROC=$(python -c 'import json,sys
 try: d=json.loads(sys.argv[1])
@@ -159,7 +159,8 @@ except Exception: print(0); raise SystemExit
 w=d.get("wyciete_punkty",{}); r=sys.argv[2]
 print(100 if d.get("obszarow") else w.get(r+" %",w.get("chmura.pcd %",0)))' "$WYC" "$(basename "$RZP")" 2>/dev/null || echo 0)
     echo "wyciete z chmury rzutu: $PROC %"
-    if python -c 'import sys;sys.exit(0 if float(sys.argv[1])>=float(sys.argv[2]) else 1)' "$PROC" "${L2_PRZYTNIJ_PROG:-1}"; then
+    # 4.12 22:50: domyslnie jak dawniej - drugi rzut przy KAZDYM przycieciu (Piotr: przy progu 1 % linie scian gorsze)
+    if python -c 'import sys;p,g=float(sys.argv[1]),float(sys.argv[2]);sys.exit(0 if p>0 and p>=g else 1)' "$PROC" "${L2_PRZYTNIJ_PROG:-0}"; then
       python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN > "$WY/petle/rzut2.log" 2>&1 || echo "rzut po przycieciu nieudany - $WY/petle/rzut2.log"
       czas "przyciecie do budynku + rzut"
     fi
