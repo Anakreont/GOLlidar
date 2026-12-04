@@ -91,11 +91,14 @@ BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 276.0
 # 4.12.2026 (Piotr): puszka powiekszona w gore (te same 4 otwory montazowe) - w gornej czesci po obu stronach masztu
 # modul odciecia XH-M609 (lewo) i step-down 12 V XL4016 dla Livoxa (prawo); maszt przechodzi pod puszka kanalem w dnie
 BY1_STARA = 200.0
-KANAL = (98.0, 152.0, 13.0)    # kanal na maszt w dnie: x0, x1, wysokosc nad plyta (maszt 5 + nakretka M5 + koniec sruby)
-XHM = (68.5, 233.0, 57.0, 42.0, 50.6, 35.6, 19.0)    # XH-M609: srodek x, y, dl, szer, rozstaw otworow, wysokosc
-XHM_OKNO = (22.6, 14.0)                               # okno wyswietlacza w pokrywie (nad srodkiem modulu - sprawdzic)
-XL = (177.0, 238.0, 48.0, 65.0, 26.5, 57.5, 24.0)     # XL4016 obrocony: dl. wzdluz y
-SC, DNO, WEW, POKR = 3.0, 2.5, 28.0, 2.5
+KANAL = (99.0, 151.0, 13.0)   # 4.12: zwezony (maszt 50 + 2 x 1 mm luzu)    # kanal na maszt w dnie: x0, x1, wysokosc nad plyta (maszt 5 + nakretka M5 + koniec sruby)
+# 4.12 (Piotr): XH-M609 po prawej, blisko wejscia kabla baterii (obrocony 90 st., wyswietlacz czyta sie z boku),
+# XL4016 po lewej; wymiary: srodek x, y, wymiar x, wymiar y, rozstaw otworow x, y, wysokosc
+XHM = (182.5, 230.0, 42.0, 57.0, 35.6, 50.6, 19.0)
+XHM_OKNO = (14.0, 22.6)                               # okno wyswietlacza w pokrywie (nad srodkiem modulu - sprawdzic)
+XL = (70.5, 235.5, 48.0, 65.0, 26.5, 57.5, 24.0)      # XL4016 obrocony: dl. wzdluz y
+SLUPEK_MOD = 6.0                                      # slupki modulow: wkret M3 x 8 do plastiku wchodzi ok. 7 mm
+SC, DNO, WEW, POKR = 3.0, 2.5, 34.0, 2.5      # 4.12: WEW 28 -> 34 (wyzsze slupki modulow 6 mm, XL4016 24 mm)
 # mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
 # na nakretke M4 wsuwana z boku (od srodka puszki); sruba M4 x 16 stozkowa od plecow przez plyte; z zewnatrz nic nie widac
 LAPY = [(41.5, 114.5), (181.5, 114.5), (208.5, 161.5), (118.0, 192.5)]
@@ -403,7 +406,7 @@ KAM = (90.0, 122.0)                                # os obiektywu kamery (pokryw
 KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
 SRUBY_POKR = LAPY + [(41.5, BY1 - 6.5), (208.5, BY1 - 6.5)]   # 2 dodatkowe w gornych rogach powiekszonej puszki
-WYL = (60.0, 18.0, 6.1)                            # wylacznik O12 w gornej sciance: x, z, r (od 4.12 z lewej, nad XH-M609)
+WYL = (112.0, 23.0, 6.1)                           # wylacznik O12 w gornej sciance nad kanalem masztu: x, z, r
 Z0 = GR                                            # puszka stoi na plycie
 
 
@@ -451,7 +454,8 @@ def puszka():
     for xa, xb in ((k0 - 2, k0), (k1, k1 + 2)):
         b += kost(xa, BY1_STARA + 1.0, Z0, xb, BY1 - SC, Z0 + kh + DNO)
     # XH-M609 na 4 slupkach 3 mm (wkret M3 x 6 do plastiku), XL4016 na 4 slupkach 2 mm
-    for (cx, cy, _a, _b, rx, ry, _h), hs in ((XHM, 3.0), (XL, 2.0)):
+    b += kost(k0 - 2, BY1_STARA + 1.0, Z0, k1 + 2, BY1_STARA + 3.0, Z0 + kh + DNO)   # czolo kanalu zamkniete (bez dziury pod dno)
+    for (cx, cy, _a, _b, rx, ry, _h), hs in ((XHM, SLUPEK_MOD), (XL, SLUPEK_MOD)):
         for sx in (-1, 1):
             for sy in (-1, 1):
                 x, y = cx + sx * rx / 2, cy + sy * ry / 2
@@ -467,8 +471,8 @@ def puszka():
     # wylacznik O12 w gornej sciance
     b -= walec_os('y', WYL[0], Z0 + WYL[1], 0, BY1 - SC - 1, BY1 + 1, WYL[2])
     # przewiew: gorna scianka nad malina, dolna pod malina
-    for x in np.arange(52.0, 122.0, 8.0):
-        b -= kost(x, BY1 - SC - 1, zd + 8, x + 3, BY1 + 1, zd + 23)
+    for x in np.arange(48.0, 96.0, 8.0):                                          # nad XL4016 (od 4.12)
+        b -= kost(x, BY1 - SC - 1, zd + 14, x + 3, BY1 + 1, zd + 29)
     for x in np.arange(56.0, 76.0, 8.0):
         b -= kost(x, BY0 - 1, zd + 8, x + 3, BY0 + SC + 1, zd + 23)
     return b
@@ -695,7 +699,7 @@ def rysunek_puszki(plik):
     ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] + 14, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('przewiew', (112, BY1), (100, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('przewiew', (70, BY1), (44, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     # 4.12.2026: gorna czesc - kanal masztu, XH-M609, XL4016, bezpiecznik
     k0, k1, kh = KANAL
     ax.add_patch(Rectangle((k0 - 2, BY1_STARA + 1), k1 - k0 + 4, BY1 - SC - BY1_STARA - 1, fc='#eef', ec='#557', lw=0.8, ls='--'))
