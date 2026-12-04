@@ -126,6 +126,7 @@ fi
 # druga wersja mapy: z zamknieciem petli (mapa bez petli zostaje w $WY, z petlami w $WY/petle) - blad nie psuje wyniku
 if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
   echo "== zamykanie petli"
+  rm -f "$WY/petle/"*.oryg.pcd                # oryginaly do wycinania sa z poprzedniego liczenia - nowe chmury je zastapia
   # petle/trasa.csv = trasa po petlach i korekcie Z (dryf w pionie) - kondygnacje liczone z niej
   # gesta chmura z surowych skanow l2.bag (Point-LIO zapisuje tylko przerzedzone) - dla obu wersji mapy
   # 3.12.2026: rzut mapy z petlami liczony z GESTEJ chmury (wszystkie pomiary + promienie.npz -> otwory); L2_RZUT_GESTA=0 = jak dawniej
@@ -135,6 +136,13 @@ if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
      { RZP="$WY/petle/chmura.pcd"; [ "${L2_RZUT_GESTA:-1}" = 1 ] && [ -s "$WY/petle/chmura_gesta.pcd" ] && RZP="$WY/petle/chmura_gesta.pcd"; true; } && \
      python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN; then
     czas "rzut z petlami"
+    # 4.12.2026: automatyczne przyciecie chmury do obrysu budynku (odbicia, widok przez okna, pod podloga) + reczne
+    # obszary z "Wytnij" (l2_wytnij.py); gdy cos ubylo - rzut jeszcze raz z czystej chmury
+    WYC=$(python "$TU/l2_wytnij.py" "$WY/petle" zastosuj 2>&1 | tail -1); echo "wycinanie: $WYC"
+    if echo "$WYC" | grep -q 'poza budynkiem": [1-9]\|"chmura[a-z_]*.pcd": [1-9]'; then
+      python "$TU/l2_rzut.py" "$RZP" "$WY/petle" $TRP $ZN > "$WY/petle/rzut2.log" 2>&1 || echo "rzut po przycieciu nieudany - $WY/petle/rzut2.log"
+      czas "przyciecie do budynku + rzut"
+    fi
     echo "== wynik z petlami: $WY/petle"
     python "$TU/l2_kontrola.py" "$WY/petle/chmura.pcd" "${TRP#--trasa }" "$WY/petle" || echo "kontrola L2 (petle) nieudana"
   else

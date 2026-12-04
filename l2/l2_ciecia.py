@@ -160,17 +160,24 @@ def przytnij_do_budynku(P, PL, log=print):
     """Punkty chmury (uklad planu) lezace w obrysie budynku i miedzy podloga najnizszej a dachem najwyzszej kondygnacji.
     Odrzuca punkty, ktore uciekly przez okna, lustra i pod podloge - programy scan-to-BIM licza (i wyceniaja) pudelko
     wokol calej chmury. Zwraca P bez zmian, gdy obrysu nie da sie wyznaczyc."""
+    w = maska_budynku(P, PL, log)
+    return P if w is None else P[w]
+
+
+def maska_budynku(P, PL, log=print):
+    """Jak przytnij_do_budynku, ale zwraca maske punktow w budynku (albo None). 4.12.2026: uzywane tez przy liczeniu
+    mapy (l2_wytnij.py) - obrys obejmuje pas wokol trasy, wiec obejscie budynku z zewnatrz zostawia elewacje."""
     ob = obrys_budynku(PL)
     KD = PL.get('kondygnacje', [])
     if ob is None or not KD:
-        log('przyciecie do budynku: brak pomieszczen i trasy w plan.json - chmura bez przyciecia'); return P
+        log('przyciecie do budynku: brak pomieszczen i trasy w plan.json - chmura bez przyciecia'); return None
     M, o, kom = ob
     q = np.floor((P[:, :2] - o) / kom).astype(np.int64)
     w = ((q >= 0) & (q < np.array(M.shape))).all(1)
     w[w] = M[q[w, 0], q[w, 1]]
     z = P[w, 2]
     if not len(z):
-        return P
+        return None
     podl = min(k['podl'] for k in KD); suf = max(k['suf'] for k in KD)
     # pion: geste warstwy (podloga, polacie dachu) zostaja, rzadkie punkty ponizej/powyzej odpadaja; zakres trzymany
     # w rozsadnych granicach wzgledem podlogi i sufitu z plan.json (garaz nizej o stopien, kalenica nad plaskim sufitem)
@@ -184,7 +191,7 @@ def przytnij_do_budynku(P, PL, log=print):
         d0, d1 = P.max(0) - P.min(0), Q.max(0) - Q.min(0)
         log(f'przyciecie do budynku: {len(Q)} z {len(P)} pkt; pudelko {d1[0]:.1f} x {d1[1]:.1f} x {d1[2]:.1f} m = {np.prod(d1):.0f} m3 '
             f'(cala chmura {d0[0]:.1f} x {d0[1]:.1f} x {d0[2]:.1f} m = {np.prod(d0):.0f} m3)')
-    return Q
+    return w
 
 
 def plan(wy):

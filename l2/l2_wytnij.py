@@ -12,6 +12,11 @@ Oryginaly chmur zostaja obok (<nazwa>.oryg.pcd) - wyciecie zawsze liczone od ory
     python l2_wytnij.py <wynik> cofnij                               # usun wszystkie obszary, przywroc chmury
     python l2_wytnij.py <wynik> zastosuj                             # przelicz chmury z oryginalow wg wyciete.json
     python l2_wytnij.py <wynik> plan                                  # obszary w ukladzie planu (JSON) - dla przegladarki
+    python l2_wytnij.py <wynik> przytnij --wl 1|0                      # automatyczne przyciecie do obrysu budynku wl./wyl.
+
+Automatyczne przyciecie (4.12.2026, domyslnie wlaczone; L2_PRZYTNIJ=0 albo przytnij --wl 0 wylacza): punkty poza
+obrysem budynku (pomieszczenia + pas wokol trasy + sciany, l2_ciecia.obrys_budynku) i pod podloga / nad dachem -
+odbicia i widok przez okna. Obejscie budynku z zewnatrz zostawia elewacje (trasa jest w obrysie).
 Po zmianie przegladarka przelicza rzut (l2_rzut.py) i podglad 3D.
 """
 import argparse, json, os, shutil, sys
@@ -124,8 +129,20 @@ def obszary(wy):
         return []
 
 
+def przyciecie_wl(wy):
+    try:
+        return bool(json.load(open(os.path.join(wy, 'przyciecie.json'))).get('wl', True))
+    except (OSError, ValueError):
+        return os.environ.get('L2_PRZYTNIJ', '1') != '0'
+
+
 def zastosuj(wy):
     O = obszary(wy); wynik = {}
+    PL = None
+    if przyciecie_wl(wy) and os.path.exists(os.path.join(wy, 'plan.json')):
+        PL = plan(wy)
+    if PL is not None:
+        O = O + [{'_budynek': True}]
     for nazwa in PLIKI:
         p = os.path.join(wy, nazwa); po = p[:-4] + '.oryg.pcd'
         if not os.path.exists(po):
@@ -140,6 +157,13 @@ def zastosuj(wy):
         x, y, z = (A[c].astype(float) for c in 'xyz')
         out = np.zeros(len(A), bool)
         for o in O:
+            if o.get('_budynek'):
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                from l2_ciecia import uklad_planu, maska_budynku
+                w = maska_budynku(uklad_planu(np.c_[x, y, z], PL), PL, log=lambda *_: None)
+                if w is not None and w.mean() > 0.5:            # zabezpieczenie: obrys nie moze zabrac wiekszosci chmury
+                    wynik[nazwa + ' poza budynkiem'] = int((~w & ~out).sum()); out |= ~w
+                continue
             W = np.asarray(o['pts'], float); mn, mx = W.min(0), W.max(0)
             b = (x >= mn[0]) & (x <= mx[0]) & (y >= mn[1]) & (y <= mx[1]) & (z > o['z0']) & (z < o['z1'])
             if b.any():
@@ -155,7 +179,8 @@ def zastosuj(wy):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('dodaj', 'cofnij', 'zastosuj', 'plan'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('dodaj', 'cofnij', 'zastosuj', 'plan', 'przytnij'))
+    ap.add_argument('--wl', type=int, default=1)
     ap.add_argument('--k', type=int, help='numer kondygnacji (nr z plan.json)'); ap.add_argument('--pts')
     ap.add_argument('--obs', help='kilka obszarow: NR:x,y;x,y;x,y|NR:...')
     a = ap.parse_args(); wy = a.wynik
@@ -183,6 +208,8 @@ def main():
             z0, z1 = zakres_z(PL, i)
             O.append({'k': kk, 'pts': np.round(do_surowej(PL, i, pts), 4).tolist(), 'z0': z0, 'z1': z1})
         json.dump(O, open(os.path.join(wy, 'wyciete.json'), 'w', encoding='utf-8'))
+    elif a.op == 'przytnij':
+        json.dump({'wl': bool(a.wl)}, open(os.path.join(wy, 'przyciecie.json'), 'w'))
     elif a.op == 'cofnij':
         try:
             os.remove(os.path.join(wy, 'wyciete.json'))

@@ -1309,6 +1309,10 @@ class H(BaseHTTPRequestHandler):
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
             pl['klatki'] = klatki_na_trasie(k, pl.get('trasa') or [])
             pl['wyciete'] = []
+            try:
+                pl['przyciecie'] = bool(json.load(open(os.path.join(wy, 'przyciecie.json'))).get('wl', True))
+            except (OSError, ValueError):
+                pl['przyciecie'] = os.environ.get('L2_PRZYTNIJ', '1') != '0'
             if os.path.isfile(os.path.join(wy, 'wyciete.json')):
                 try:
                     r_ = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_wytnij.py'), wy, 'plan'], capture_output=True, text=True, timeout=30)
@@ -1648,6 +1652,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/l2_wytnij':                # reczne wyciecie punktow (l2_wytnij.py) + rzut + podglad 3D, w tle
                 if q.get('cofnij') == '1':
                     arg = ['cofnij']
+                elif q.get('przytnij') in ('0', '1'):
+                    arg = ['przytnij', '--wl', q['przytnij']]
                 elif re.fullmatch(r'-?\d{1,2}', q.get('k', '')) and re.fullmatch(r'(-?\d+(\.\d+)?,-?\d+(\.\d+)?;){2,200}-?\d+(\.\d+)?,-?\d+(\.\d+)?', q.get('pts', '')):
                     arg = ['dodaj', '--k', q['k'], '--pts', q['pts']]
                 elif re.fullmatch(r'(-?\d{1,2}:(-?\d+(\.\d+)?,-?\d+(\.\d+)?;){2,200}-?\d+(\.\d+)?,-?\d+(\.\d+)?\|?){1,50}', q.get('obs', '')):
