@@ -1562,7 +1562,7 @@ class H(BaseHTTPRequestHandler):
             # reczne poprawianie pomieszczen: wskazanie, sciana/domkniecie, podzial, laczenie, usuwanie, nazwa
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             op = q.get('op', '')
-            if op not in ('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane'):
+            if op not in ('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane', 'rozetnij_sciane'):
                 return self._json({'blad': 'zla operacja'}, 400)
             if not os.path.isfile(os.path.join(wy, 'plan.json')):
                 return self._json({'blad': 'brak plan.json - przelicz rzut z chmury'}, 409)

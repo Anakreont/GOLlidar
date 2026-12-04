@@ -523,7 +523,7 @@ def przelicz(wy, PL, ED, tylko=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane'))
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('start', 'dodaj', 'obrys', 'sciana', 'podziel', 'polacz', 'usun', 'usun_sciane', 'nazwa', 'drzwi', 'reset', 'cofnij', 'przesun_sciane', 'rozetnij_sciane'))
     ap.add_argument('--pts', help='obrys: x,y;x,y;... (narozniki klikniete na planie)'); ap.add_argument('--luzno', action='store_true', help='obrys bez prostowania do katow prostych')
     ap.add_argument('--k', type=int); ap.add_argument('--x', type=float); ap.add_argument('--y', type=float)
     ap.add_argument('--x2', type=float); ap.add_argument('--y2', type=float)
@@ -647,6 +647,14 @@ def main():
         if np.hypot(a.x2 - a.x, a.y2 - a.y) < 0.1:
             raise SystemExit('za krótka kreska')
         E['sciany'][a.id] = [round(a.x, 3), round(a.y, 3), round(a.x2, 3), round(a.y2, 3)]
+    elif a.op == 'rozetnij_sciane':                        # 4.12.2026 19:14: dorysowana sciana -> dwie w punkcie klikniecia
+        if not (0 <= a.id < len(E['sciany'])):
+            raise SystemExit('nie ma takiej ściany')
+        w = E['sciany'][a.id]; p0, p1 = np.array(w[:2], float), np.array(w[2:], float); v = p1 - p0
+        t = float(np.clip(np.dot(np.array([a.x, a.y]) - p0, v) / max(np.dot(v, v), 1e-9), 0, 1)); c = p0 + t * v
+        if min(t, 1 - t) * np.hypot(*v) < 0.1:
+            raise SystemExit('za blisko końca ściany – kliknij dalej od końca')
+        E['sciany'][a.id:a.id + 1] = [[w[0], w[1], round(float(c[0]), 3), round(float(c[1]), 3)], [round(float(c[0]), 3), round(float(c[1]), 3), w[2], w[3]]]
     elif a.op == 'usun_sciane':
         if 0 <= a.id < len(E['sciany']):
             E['sciany'].pop(a.id)
