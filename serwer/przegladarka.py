@@ -865,8 +865,9 @@ def l2_przelicz_rzut(n, k, w, wytnij=None):
                     G3 = next((os.path.join(wy, x) for x in ('chmura_pelna.pcd', 'chmura_gesta.pcd', 'chmura.pcd') if os.path.isfile(os.path.join(wy, x))))
                     pg = os.path.join(REPO, 'l2', 'l2_podglad3d.py')
                     uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d.bin')], stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
-                    uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d_gesty.bin'), '--voxel', '0.02', '--max', '6000000'],
+                    uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d_gesty.bin'), '--voxel', '0.02', '--max', str(PODGLAD_MAX)],
                             stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+                    open(os.path.join(wy, 'podglad3d_gesty.max'), 'w').write(str(PODGLAD_MAX))
         if r.returncode != 0:
             try:
                 blad = f'rzut zakonczony bledem ({r.returncode}): ' + open(log, errors='replace').read()[-400:].strip()
@@ -978,6 +979,7 @@ def postep_l2(n, k):
     return {'proc': 2, 'etap': 'przygotowanie (dekodowanie danych)', 'eta_s': round(slam_s + reszta + 5)}
 
 
+PODGLAD_MAX = int(os.environ.get('L2_PODGLAD_MAX', '12000000'))   # gesty podglad 3D na komputer (punkty)
 SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D (duze); D500 lidar.bin zostaje
 PLIK_USUNIETE = 'usuniete_surowe.json'          # spis usunietych surowych plikow (nazwa -> rozmiar); czyta go tez lidar_upload.py
 
@@ -1333,12 +1335,17 @@ class H(BaseHTTPRequestHandler):
             if not os.path.isfile(pcd):
                 return self._json({'blad': 'brak chmury - policz mape'}, 404)
             with PODGLAD3D:
-                if not os.path.isfile(pod) or os.path.getmtime(pod) < os.path.getmtime(pcd):
+                # 4.12.2026: limit gestego podgladu 12 mln pkt (L2_PODGLAD_MAX); plik .max obok = z jakim limitem zrobiony
+                pmax = os.path.join(wy, 'podglad3d_gesty.max')
+                inny_max = gesty and (open(pmax).read().strip() if os.path.isfile(pmax) else '') != str(PODGLAD_MAX)
+                if not os.path.isfile(pod) or os.path.getmtime(pod) < os.path.getmtime(pcd) or inny_max:
                     r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), pcd, pod]
-                                       + (['--voxel', '0.02', '--max', '6000000'] if gesty else []),
+                                       + (['--voxel', '0.02', '--max', str(PODGLAD_MAX)] if gesty else []),
                                        capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
                     if r.returncode != 0 or not os.path.isfile(pod):
                         return self._json({'blad': 'podglad 3D nieudany: ' + (r.stderr or r.stdout)[-400:]}, 500)
+                    if gesty:
+                        open(pmax, 'w').write(str(PODGLAD_MAX))
             # przegladarka trzyma plik w pamieci podrecznej: ponowne otwarcie tego samego nagrania = 304 bez przesylania (ETag)
             st = os.stat(pod); etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size)
             if self.headers.get('If-None-Match') == etag:

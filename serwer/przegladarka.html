@@ -1107,7 +1107,7 @@ async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/1
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();l3Pom();return}
  if(L3.klucz!=klucz){l3Czysc();L3.ren&&L3.ren.render(L3.sc,L3.cam)}   // inne nagranie: stara chmura znika od razu
  inf.textContent='Wczytuję chmurę… (przy pierwszym otwarciu serwer robi podgląd – do minuty)';
- const gesty=matchMedia('(min-width:900px)').matches;   // komputer: gesty podglad (2 cm, do 6 mln pkt; suwak 'punkty' domyslnie 50 %), telefon: lekki
+ const gesty=matchMedia('(min-width:900px)').matches;   // komputer: gesty podglad (2 cm, do 12 mln pkt; suwak 'punkty' domyslnie 50 %), telefon: lekki
  // wczytywanie strumieniowe: punkty sa w losowej kolejnosci, wiec kazdy poczatek pliku to rownomierna probka calej chmury -
  // po ~150 tys. pkt chmura juz sie pokazuje i da sie ja obracac, reszta dochodzi w tle az do 100 %
  const ok=()=>S&&S.n+'|'+$('l3wer').value==klucz;
