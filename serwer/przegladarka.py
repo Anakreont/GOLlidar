@@ -944,20 +944,24 @@ def postep_l2(n, k):
         except (KeyError, ValueError):
             dl = 120.0
     bag = os.path.join(wy, 'l2.bag')
+    # 4.12.2026: SLAM odtwarza nagranie przyspieszone (Livox x8, L2 x2); po SLAM reszta ok. 0,65 czasu nagrania (Livox, 167 s -> 110 s)
+    mt = re.findall(r'tempo x(\d+)', tekst)
+    tempo = int(mt[-1]) if mt else (8 if os.path.exists(os.path.join(k, 'livox.bin')) else 2)
+    slam_s = dl / tempo + 15; reszta = 0.65 * dl + 20
     if 'podglad 3D' in tekst or '== wynik:' in tekst:
         return {'proc': 97, 'etap': 'podgląd 3D', 'eta_s': 15}
     if '== zamykanie petli' in tekst:
-        return {'proc': 90, 'etap': 'zamykanie pętli i rzut z pętlami', 'eta_s': 60}
+        return {'proc': 90, 'etap': 'zamykanie pętli i rzut z pętlami', 'eta_s': round(0.5 * dl + 20)}
     if 'chmura:' in tekst and 'punktow' in tekst:
         return {'proc': 82, 'etap': 'rzut 2D, pomieszczenia, otwory', 'eta_s': 90}
     if '== odtwarzam' in tekst:
         tp = os.path.getmtime(bag) if os.path.exists(bag) else (t0 or teraz)
-        el = max(0.0, teraz - tp); f = min(1.0, el / max(dl + 15, 1))
-        return {'proc': round(10 + 70 * f), 'etap': f'Point-LIO: {round(el)} z ok. {round(dl + 15)} s',
-                'eta_s': round(max(0.0, dl + 15 - el) + 120)}
+        el = max(0.0, teraz - tp); f = min(1.0, el / max(slam_s, 1))
+        return {'proc': round(10 + 40 * f), 'etap': f'SLAM x{tempo}: {round(el)} z ok. {round(slam_s)} s',
+                'eta_s': round(max(0.0, slam_s - el) + reszta)}
     if 'IMU' in tekst and 'pakietow' in tekst:
-        return {'proc': 7, 'etap': 'zapis l2.bag', 'eta_s': round(dl + 150)}
-    return {'proc': 2, 'etap': 'przygotowanie (zamazywanie twarzy, dekodowanie danych)', 'eta_s': round(dl + 180)}
+        return {'proc': 7, 'etap': 'zapis l2.bag', 'eta_s': round(slam_s + reszta)}
+    return {'proc': 2, 'etap': 'przygotowanie (dekodowanie danych)', 'eta_s': round(slam_s + reszta + 5)}
 
 
 SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D (duze); D500 lidar.bin zostaje
