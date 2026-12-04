@@ -188,6 +188,18 @@ def przejscie(L, a, b, prz, wolne=None):
     return wyn
 
 
+def domkniecie_kolem(A, r_k):
+    """= ndimage.binary_closing(A, kolo xx^2 + yy^2 <= r_k^2) dla A z pustym brzegiem >= r_k + 2 komorek, ale przez
+    transformate odleglosci: czas nie zalezy od promienia (4.12.2026: obejscie budynku z zewnatrz - 5 promieni do 2,5 m
+    = 30 s na kondygnacje). Odleglosci do kwadratu sa calkowite, wiec porownanie jest dokladne."""
+    if not A.any():
+        return A.copy()
+    d2 = np.rint(ndimage.distance_transform_edt(~A) ** 2)            # do najblizszej komorki A
+    D = d2 <= r_k * r_k                                               # dylatacja kolem
+    e2 = np.rint(ndimage.distance_transform_edt(D) ** 2)             # do najblizszej komorki spoza D
+    return e2 > r_k * r_k                                             # erozja kolem
+
+
 # ---------------------------------------------------------------- glowne liczenie
 def podziel(k, log=print):
     """k = kondygnacja z mapa.json. Zwraca slownik z pomieszczeniami i drzwiami (wspolrzedne mapy, metry)."""
@@ -243,9 +255,8 @@ def podziel(k, log=print):
     budynek, r_uzyty = None, None
     for r_m in OBRYS_R:
         r_k = int(r_m / KOM)
-        yy, xx = np.mgrid[-r_k:r_k + 1, -r_k:r_k + 1]; kolo = xx ** 2 + yy ** 2 <= r_k ** 2
         pad = r_k + 2
-        P = ndimage.binary_closing(np.pad(baza, pad), kolo)[pad:-pad, pad:-pad]
+        P = domkniecie_kolem(np.pad(baza, pad), r_k)[pad:-pad, pad:-pad]
         B = ndimage.binary_fill_holes(P)
         if B[pk_tr[:, 0], pk_tr[:, 1]].mean() >= 0.9:
             budynek, r_uzyty = B, r_m
