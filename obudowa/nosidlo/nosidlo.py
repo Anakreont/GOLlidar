@@ -413,6 +413,7 @@ KAM = (90.0, 122.0)                                # os obiektywu kamery (pokryw
 KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
 SRUBY_POKR = LAPY + [(41.5, BY1 - 6.5), (208.5, BY1 - 6.5)]   # 2 dodatkowe w gornych rogach powiekszonej puszki
+KAB_LIV = (134.5, 28.0, 16.0, 20.0)                # otwor kabla Livoxa w gornej sciance: x, z srodka nad plyta, szer., wys.
 WYL = (112.0, DNO + 38.0, 6.1)                     # wylacznik dzwigienkowy M12 x 0,75: otwor O12,2 z wpustem 1,9 x 0,9 (u gory), gorna scianka nad kanalem: x, z, r
 Z0 = GR                                            # puszka stoi na plycie
 
@@ -483,10 +484,14 @@ def puszka():
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
     # wejscie kabla Livoxa z profilu: wyciecie w gornej sciance pod prawa polowa profilu, otwarte od pokrywy (kabel sie wklada)
-    b -= kost(127.0, BY1 - SC - 1, zd + 6, 142.0, BY1 + 1, zg + 1)
-    for y0, y1 in ((169.0, 176.0),):
-        b -= kost(BX1 - SC - 1, y0, zd + 12, BX1 + 1, y1, zg + 1)
-        b -= walec_os('x', (y0 + y1) / 2, zd + 12, 0, BX1 - SC - 1, BX1 + 1, (y1 - y0) / 2)
+    # 4.12 18:21 (Piotr): zamiast wyciec otwartych od gory - otwory
+    # kabel Livoxa: otwor fasolka 16 x 20 (przechodzi wtyk RJ45 z oslona), srodek 30 mm nad plyta
+    lx, lz, lsz, lwy = KAB_LIV
+    b -= kost(lx - lsz / 2, BY1 - SC - 1, Z0 + lz - lwy / 2 + lsz / 2, lx + lsz / 2, BY1 + 1, Z0 + lz + lwy / 2 - lsz / 2)
+    for dz in (-1, 1):
+        b -= walec_os('y', lx, Z0 + lz + dz * (lwy / 2 - lsz / 2), 0, BY1 - SC - 1, BY1 + 1, lsz / 2)
+    # kabel baterii: otwor O8 w prawej sciance
+    b -= walec_os('x', 172.5, zd + 12, 0, BX1 - SC - 1, BX1 + 1, 4.0)
     # wylacznik O12 w gornej sciance
     b -= walec_os('y', WYL[0], Z0 + WYL[1], 0, BY1 - SC - 1, BY1 + 1, WYL[2])
     b -= kost(WYL[0] - 0.95, BY1 - SC - 1, Z0 + WYL[1] + WYL[2] - 0.5, WYL[0] + 0.95, BY1 + 1, Z0 + WYL[1] + WYL[2] + 0.9)   # wpust 1,9 x 0,9
@@ -795,7 +800,7 @@ def main():
     bz = lambda p0, k1, k2, p3, n=40: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3
                                        for u in np.linspace(0, 1, n)]
     D = np.array([xg, 470.0, zk + 45]); dd = np.array([0, -1.0, -0.6]); dd /= np.linalg.norm(dd)
-    E2 = np.array([xg, 350.0, zk]); F = np.array([xd, BY1 + 4.0, 20.0]); G = np.array([xd, BY1 - 12.0, 20.0])   # od 4.12 wejscie w gorna scianke powiekszonej puszki   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
+    E2 = np.array([xg, 350.0, zk]); F = np.array([xd, BY1 + 4.0, Z0 + KAB_LIV[1]]); G = np.array([xd, BY1 - 12.0, Z0 + KAB_LIV[1]])   # od 4.12 wejscie w gorna scianke powiekszonej puszki   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
     P = [c0] + bz(c1, c1 + 60 * kz * tv, D - 30 * dd, D)[:-1] + bz(D, D + 30 * dd, E2 + [0, 90, 0], E2)[:-1] \
         + bz(E2, E2 - [0, 20, 0], F + [0, 20, 0], F, 30)[:-1] + bz(F, F - [0, 30, 0], G + [0, 30, 0], G, 20)
     wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))
