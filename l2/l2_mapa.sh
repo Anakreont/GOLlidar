@@ -146,14 +146,14 @@ fi
 # rosbag zrobiony z l2.bin jest tak duzy jak nagranie i da sie go odtworzyc w kazdej chwili - kasujemy (miejsce na dysku)
 if [ "$BAG_TYMCZ" = 1 ] && [ "${L2_ZOSTAW_BAG:-0}" != 1 ]; then rm -f "$BAG"; fi
 # lekki podglad chmury do strony (zakladka L2 -> Chmura 3D); przegladarka zrobi go sama, gdy go nie ma
-# + gesty podglad na komputer (2 cm, do 12 mln pkt, ok. 70 MB; strona pokazuje domyslnie polowe - suwak 'punkty')
+# + gesty podglad na komputer (2 cm, do 6 mln pkt, ok. 36 MB; strona pokazuje domyslnie polowe - suwak 'punkty')
 for D in "$WY" "$WY/petle"; do
   [ -f "$D/chmura.pcd" ] || continue
   [ "$D" = "$WY" ] && [ "$BEZ" != 1 ] && [ -f "$WY/petle/plan.json" ] && continue      # wersja bez petli nieliczona
   G3="$D/chmura.pcd"; [ -s "$D/chmura_gesta.pcd" ] && G3="$D/chmura_gesta.pcd"   # gesta (wszystkie punkty) tylko do podgladu
   [ -s "$D/chmura_pelna.pcd" ] && G3="$D/chmura_pelna.pcd"                        # z postojami: podglad bez odchudzania
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d.bin" || echo "podglad 3D nieudany ($D)"
-  PMAX="${L2_PODGLAD_MAX:-12000000}"           # 4.12.2026: 12 mln (bylo 6)
+  PMAX="${L2_PODGLAD_MAX:-6000000}"            # 4.12.2026: 12 mln za ciezkie w przegladarce - zostaje 6
   python "$TU/l2_podglad3d.py" "$G3" "$D/podglad3d_gesty.bin" --voxel 0.02 --max "$PMAX" && echo "$PMAX" > "$D/podglad3d_gesty.max" || echo "gesty podglad 3D nieudany ($D)"
 done
 czas "kontrola + podglad 3D"

@@ -979,7 +979,7 @@ def postep_l2(n, k):
     return {'proc': 2, 'etap': 'przygotowanie (dekodowanie danych)', 'eta_s': round(slam_s + reszta + 5)}
 
 
-PODGLAD_MAX = int(os.environ.get('L2_PODGLAD_MAX', '12000000'))   # gesty podglad 3D na komputer (punkty)
+PODGLAD_MAX = int(os.environ.get('L2_PODGLAD_MAX', '6000000'))   # gesty podglad 3D na komputer (punkty)
 SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D (duze); D500 lidar.bin zostaje
 PLIK_USUNIETE = 'usuniete_surowe.json'          # spis usunietych surowych plikow (nazwa -> rozmiar); czyta go tez lidar_upload.py
 
