@@ -14,4 +14,4 @@ for i,(V,T,c) in enumerate(ob):
     a=180 if i>=len(ob)-3 else 255
     m.visual=trimesh.visual.ColorVisuals(m, face_colors=np.tile([int(c[0]*255),int(c[1]*255),int(c[2]*255),a],(len(T),1)))
     sc.add_geometry(m, node_name=nazwy[i] if i<len(nazwy) else f'czesc{i}', geom_name=nazwy[i] if i<len(nazwy) else f'czesc{i}')
-sc.export('os.path.dirname(os.path.abspath(__file__))idlo.glb'); import os; print('glb', 'zapisano', len(ob))
+sc.export(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nosidlo.glb')); print('glb zapisano', len(ob))

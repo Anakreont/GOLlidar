@@ -72,7 +72,7 @@ PAS_Y0 = H + (CEL_OPT - WYS_PLYTY) - OPT_NAD_PAS      # dol pasa (wspolrzedne pl
 # maszt: plaskownik Al wyciety na CNC (bez profilu i nitonakretek) - otwory gwintowane M5 w plaskowniku
 MASZT_W, MASZT_GR = 50.0, 5.0  # 50 x 5 (wybor Piotra 23:12): ugiecie ok. 2 mm, drgania ok. 10 Hz; 6 mm: 1,3 mm / 14 Hz (8 mm: 0,5 mm / 21 Hz) - IMU jest w Livoxie, male drgania nie szkodza mapie
 RURA = MASZT_GR                # grubosc masztu (pas Livoxa lezy na tylnej stronie masztu)
-RURA_Y0 = 203.0                # dol masztu, nad puszka (gora puszki 200)
+RURA_Y0 = 203.0                # dol masztu (od 4.12 pod puszka, w kanale dna)
 RURA_Y1 = PAS_Y0 - 50.0 + PAS_PROSTY - 10.0   # gora masztu: 10 mm pod gieciem przy najnizszym polozeniu pasa
 RURA_NIT_PAS = (PAS_Y0 + PAS_M[PAS_K], PAS_Y0 + PAS_M[PAS_K + 4])   # 2 otwory gwintowane M5 pod pas (rozstaw 40)
 ZIP = [(W / 2 + dx, y) for y in (232.0, 268.0, 300.0) for dx in (4.0, 17.0)]   # pary O5,5 na trytytki (kabel Livoxa miedzy otworami), dolna czesc masztu ponizej napisu
@@ -87,7 +87,14 @@ UCHW_X = (107.5, 142.5)
 BAT = (115.0, 75.0, 65.0)      # bateria: dlugosc (wsuwanie) x szerokosc x wysokosc nad uchwytem
 
 # puszka (druk): obrys zewnetrzny na plycie
-BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 200.0
+BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 276.0
+# 4.12.2026 (Piotr): puszka powiekszona w gore (te same 4 otwory montazowe) - w gornej czesci po obu stronach masztu
+# modul odciecia XH-M609 (lewo) i step-down 12 V XL4016 dla Livoxa (prawo); maszt przechodzi pod puszka kanalem w dnie
+BY1_STARA = 200.0
+KANAL = (98.0, 152.0, 13.0)    # kanal na maszt w dnie: x0, x1, wysokosc nad plyta (maszt 5 + nakretka M5 + koniec sruby)
+XHM = (68.5, 233.0, 57.0, 42.0, 50.6, 35.6, 19.0)    # XH-M609: srodek x, y, dl, szer, rozstaw otworow, wysokosc
+XHM_OKNO = (22.6, 14.0)                               # okno wyswietlacza w pokrywie (nad srodkiem modulu - sprawdzic)
+XL = (177.0, 238.0, 48.0, 65.0, 26.5, 57.5, 24.0)     # XL4016 obrocony: dl. wzdluz y
 SC, DNO, WEW, POKR = 3.0, 2.5, 28.0, 2.5
 # mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
 # na nakretke M4 wsuwana z boku (od srodka puszki); sruba M4 x 16 stozkowa od plecow przez plyte; z zewnatrz nic nie widac
@@ -395,8 +402,8 @@ PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 26.5, PRZ[1] + PRZ[3] / 2) for s in (-1, 1
 KAM = (90.0, 122.0)                                # os obiektywu kamery (pokrywa)
 KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
-SRUBY_POKR = LAPY
-WYL = (205.0, 18.0, 6.1)                           # wylacznik O12 w gornej sciance: x, z, r
+SRUBY_POKR = LAPY + [(41.5, BY1 - 6.5), (208.5, BY1 - 6.5)]   # 2 dodatkowe w gornych rogach powiekszonej puszki
+WYL = (60.0, 18.0, 6.1)                            # wylacznik O12 w gornej sciance: x, z, r (od 4.12 z lewej, nad XH-M609)
 Z0 = GR                                            # puszka stoi na plycie
 
 
@@ -437,6 +444,18 @@ def puszka():
         kat = np.degrees(np.arctan2(d[1], d[0]))
         b -= m3.Manifold.cylinder(hn, sw / np.sqrt(3), sw / np.sqrt(3), 6).rotate([0, 0, kat + 60]).translate([x, y, zn])
         b -= m3.Manifold.cube([12.0, sw, hn]).translate([0, -sw / 2, 0]).rotate([0, 0, kat]).translate([x, y, zn])
+    # kanal na maszt pod dnem gornej czesci + podniesione dno nad nim (scianki kanalu az do gornej scianki)
+    k0, k1, kh = KANAL
+    b -= kost(k0, BY1_STARA + 1.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)
+    b += kost(k0 - 2, BY1_STARA + 1.0, Z0 + kh, k1 + 2, BY1 - SC, Z0 + kh + DNO)
+    for xa, xb in ((k0 - 2, k0), (k1, k1 + 2)):
+        b += kost(xa, BY1_STARA + 1.0, Z0, xb, BY1 - SC, Z0 + kh + DNO)
+    # XH-M609 na 4 slupkach 3 mm (wkret M3 x 6 do plastiku), XL4016 na 4 slupkach 2 mm
+    for (cx, cy, _a, _b, rx, ry, _h), hs in ((XHM, 3.0), (XL, 2.0)):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x, y = cx + sx * rx / 2, cy + sy * ry / 2
+                b += walec(x, y, zd, zd + hs, 3.2) - walec(x, y, zd - 1.5, zd + hs + 1, 1.25)
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + 1.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -474,6 +493,8 @@ def pokrywa():
     for x, y in KAM_OTW:
         p += walec(x, y, zg - 9, zg, 2.3) - walec(x, y, zg - 10, zg - 1, 0.8, 24)
     p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, 6.5)
+    # okno wyswietlacza XH-M609 (napiecie baterii widac bez otwierania)
+    p -= kost(XHM[0] - XHM_OKNO[0] / 2, XHM[1] - XHM_OKNO[1] / 2, zg - 1, XHM[0] + XHM_OKNO[0] / 2, XHM[1] + XHM_OKNO[1] / 2, zg + POKR + 1)
     # napis GOLlidar wglebiony 0,8 mm w wierzch wieczka (przy druku od strony stolu, bez podpor)
     n = napis_pokrywy()
     for q in getattr(n, 'geoms', [n]):
@@ -674,7 +695,18 @@ def rysunek_puszki(plik):
     ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] + 14, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('przewiew', (86, BY1), (70, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('przewiew', (112, BY1), (100, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    # 4.12.2026: gorna czesc - kanal masztu, XH-M609, XL4016, bezpiecznik
+    k0, k1, kh = KANAL
+    ax.add_patch(Rectangle((k0 - 2, BY1_STARA + 1), k1 - k0 + 4, BY1 - SC - BY1_STARA - 1, fc='#eef', ec='#557', lw=0.8, ls='--'))
+    ax.text((k0 + k1) / 2, (BY1_STARA + BY1) / 2, f'pod dnem kanał\nna maszt 50×5\n(dno {kh:g} mm\nnad płytą)\n\nkable: Livox\n→ malina / 12 V', ha='center', va='center', fontsize=6.5, color='#335')
+    for (cx, cy, a_, b_, rx, ry, h_), kol, t in ((XHM, '#ffc9a0', 'XH-M609\nodcięcie 16 V\n(wyświetlacz\nw okienku pokrywy)'), (XL, '#ffe39a', 'XL4016\nstep-down 12 V\n→ Livox')):
+        ax.add_patch(Rectangle((cx - a_ / 2, cy - b_ / 2), a_, b_, fc=kol, ec='#a60', lw=1)); ax.text(cx, cy, t, ha='center', va='center', fontsize=6.5)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                ax.add_patch(Circle((cx + sx * rx / 2, cy + sy * ry / 2), 3.2, fc='none', ec='#a60', lw=0.7))
+    ax.add_patch(Rectangle((XHM[0] - XHM_OKNO[0] / 2, XHM[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
+    ax.text(48, BY1_STARA + 6, 'bezpiecznik 3 A (gniazdo z przewodem) – luzem, na opasce', fontsize=6, color='#a00')
     ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
     ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(BY0 - 16, BY1 + 28)
     fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
@@ -729,7 +761,7 @@ def main():
     bz = lambda p0, k1, k2, p3, n=40: [(1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * k1 + 3 * (1 - u) * u * u * k2 + u ** 3 * p3
                                        for u in np.linspace(0, 1, n)]
     D = np.array([xg, 470.0, zk + 45]); dd = np.array([0, -1.0, -0.6]); dd /= np.linalg.norm(dd)
-    E2 = np.array([xg, 340.0, zk]); F = np.array([xd, 290.0, zk]); G = np.array([xd, 196.0, zk])   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
+    E2 = np.array([xg, 350.0, zk]); F = np.array([xd, BY1 + 4.0, 20.0]); G = np.array([xd, BY1 - 12.0, 20.0])   # od 4.12 wejscie w gorna scianke powiekszonej puszki   # kabel przy prawej krawedzi masztu, na dole do wyciecia puszki
     P = [c0] + bz(c1, c1 + 60 * kz * tv, D - 30 * dd, D)[:-1] + bz(D, D + 30 * dd, E2 + [0, 90, 0], E2)[:-1] \
         + bz(E2, E2 - [0, 20, 0], F + [0, 20, 0], F, 30)[:-1] + bz(F, F - [0, 30, 0], G + [0, 30, 0], G, 20)
     wt = m3.Manifold.hull(m3.Manifold.sphere(9, 24).translate(list(c0 + kz * 6 * tv)) + m3.Manifold.sphere(9, 24).translate(list(c1 - kz * 4 * tv)))

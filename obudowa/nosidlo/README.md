@@ -8,7 +8,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 | `plyta_plecy.dxf` | płyta 250 × 300, Al 3 mm – do CNC. Warstwy: KONTUR, SZCZELINY (pasy szelek), OTWORY (montażowe), AZUR (odciążenie), OPIS |
 | `pas_livox.dxf` | rozwinięcie pasa 80 × 4 pod Livoxa, warstwa GIECIE = oś gięcia |
 | `nosidlo_plyty.dxf` | obie blachy na jednym arkuszu |
-| `puszka.stl`, `puszka_pokrywa.stl` | puszka 180 × 92 × 33 na malinę, przetwornicę, kamerę, GPS i czujnik temperatury (druk PETG/ASA, bez podpór) |
+| `puszka.stl`, `puszka_pokrywa.stl` | puszka **180 × 168 × 33** (od 4.12.2026 powiększona w górę) na malinę, przetwornicę 5 V, kamerę, GPS, czujnik temperatury oraz **moduł odcięcia XH-M609 i step-down 12 V XL4016 dla Livoxa** (druk PETG/ASA, bez podpór) |
 | `nosidlo_rysunek.png`, `puszka_uklad.png`, `nosidlo_3d.png`, `nosidlo_bok.png` | rysunki |
 
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
@@ -36,3 +36,12 @@ Wnętrze 174 × 86 × 28. Malina 3B+ na 4 słupkach 5 mm (wkręty M2,5 wkręcane
 Livox zasilany prosto z baterii (9–27 V), przetwornica tylko dla maliny.
 
 **Trytytki (pary otworów):** maszt – 3 pary Ø5,5 (y 232/268/300 mm na płycie, rozstaw 13 mm), kabel Livoxa idzie między otworami; wyżej, gdzie pas zachodzi na maszt, trytytka dookoła masztu i pasa bez otworów. Płyta – 3 pary Ø4,5 (rozstaw 14 mm) pod kabel baterii: z prawej ścianki puszki w dół wzdłuż prawej krawędzi płyty (x 221, y 80) i w lewo do uchwytu baterii (y 32, x 196 i 212).
+
+## Puszka powiększona w górę (4.12.2026, prośba Piotra)
+- Te same 4 otwory montażowe w płycie (M4 × 16 stożkowe + nakrętki w słupkach) – **płyta z CNC bez zmian**. Puszka 180 × 168 × 33 (było 180 × 92), y 108–276 na płycie.
+- Maszt 50 × 5 przechodzi **pod** górną częścią puszki kanałem w dnie (x 98–152, 13 mm nad płytą – maszt + nakrętka M5).
+- Lewo u góry: **XH-M609** (57 × 42, 4 słupki 3 mm pod M3, rozstaw 50,6 × 35,6), w pokrywie okienko 22,6 × 14 nad środkiem modułu na wyświetlacz – sprawdzić położenie wyświetlacza na module. Odcięcie ustawić 16,0 V.
+- Prawo u góry: **XL4016** 12 V dla Livoxa (48 × 65, obrócony, słupki 2 mm, rozstaw 26,5 × 57,5 – przyłożyć moduł i sprawdzić).
+- Wyłącznik Ø12 przeniesiony na lewą stronę górnej ścianki (x 60). Kabel Livoxa wchodzi w górną ściankę nad kanałem. Pokrywa: 6 wkrętów M3 (2 nowe w górnych rogach).
+- Tor zasilania: bateria → bezpiecznik 3 A → wyłącznik → XH-M609 → 12 V (XL4016) do Livoxa i 5 V (YJ-240505X) do maliny.
+- Druk ok. 146 + 76 cm³. Jeśli stara puszka jest już w druku w Riwolab – zmienić zamówienie albo wydrukować nową.
