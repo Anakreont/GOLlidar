@@ -696,7 +696,7 @@ def rysunek_puszki(plik):
     for x, y in PRZ_OTW: ax.add_patch(Circle((x, y), 3.5, fc='none', ec='darkorange', lw=0.8)); ax.text(x, y - 6, 'M3', fontsize=5, ha='center')
     ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('zasilanie z baterii', (BX1, 172.5), (BX1 + 12, 172.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] + 14, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('wyłącznik Ø12', (WYL[0], BY1), (WYL[0] - 22, BY1 + 18), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('przewiew', (70, BY1), (44, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
@@ -710,7 +710,7 @@ def rysunek_puszki(plik):
             for sy in (-1, 1):
                 ax.add_patch(Circle((cx + sx * rx / 2, cy + sy * ry / 2), 3.2, fc='none', ec='#a60', lw=0.7))
     ax.add_patch(Rectangle((XHM[0] - XHM_OKNO[0] / 2, XHM[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
-    ax.text(48, BY1_STARA + 6, 'bezpiecznik 3 A (gniazdo z przewodem) – luzem, na opasce', fontsize=6, color='#a00')
+    ax.text((KANAL[0] + KANAL[1]) / 2, BY1_STARA + 8, 'bezpiecznik 3 A\n(gniazdo z przewodem)\nluzem, na opasce', fontsize=6, color='#a00', ha='center')
     ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
     ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(BY0 - 16, BY1 + 28)
     fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
