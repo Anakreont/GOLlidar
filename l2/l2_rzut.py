@@ -666,11 +666,24 @@ def _liniowe(R, promien=0.25, stosunek=12.0):
     from scipy.spatial import cKDTree
     if len(R) < 20:
         return np.zeros(len(R), bool)
+    # 4.12.2026: wektorowo (dawniej np.cov + eigvalsh w petli po punktach - 10 s na kondygnacje); wynik ten sam:
+    # kowariancja 2x2 z sum po sasiadach (wzgledem punktu srodkowego), wartosci wlasne wzorem
     kd = cKDTree(R); ok = np.zeros(len(R), bool)
-    for i, nb in enumerate(kd.query_ball_point(R, promien)):
-        if len(nb) >= 8:
-            ev = np.linalg.eigvalsh(np.cov((R[nb] - R[nb].mean(0)).T))
-            ok[i] = ev[1] > stosunek * max(ev[0], 1e-8)
+    nb = kd.query_ball_point(R, promien)
+    ln = np.fromiter((len(x) for x in nb), np.int64, len(nb))
+    m = ln >= 8
+    if not m.any():
+        return ok
+    ii = np.flatnonzero(m); lm = ln[m]
+    fl = np.fromiter((j for i in ii for j in nb[i]), np.int64, int(lm.sum()))
+    D = R[fl, :2] - np.repeat(R[ii, :2], lm, axis=0)
+    st = np.concatenate([[0], np.cumsum(lm)[:-1]])
+    sx, sy = np.add.reduceat(D[:, 0], st), np.add.reduceat(D[:, 1], st)
+    sxx, syy, sxy = np.add.reduceat(D[:, 0] ** 2, st), np.add.reduceat(D[:, 1] ** 2, st), np.add.reduceat(D[:, 0] * D[:, 1], st)
+    n = lm.astype(float)
+    a_ = (sxx - sx * sx / n) / (n - 1); c_ = (syy - sy * sy / n) / (n - 1); b_ = (sxy - sx * sy / n) / (n - 1)
+    sr = (a_ + c_) / 2; r_ = np.sqrt(np.maximum(((a_ - c_) / 2) ** 2 + b_ ** 2, 0))
+    ok[ii] = (sr + r_) > stosunek * np.maximum(sr - r_, 1e-8)
     return ok
 
 

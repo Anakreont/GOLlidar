@@ -73,8 +73,15 @@ def otwory_z_promieni(pr, sciany, podl, suf, kom=0.05, tol=0.08, za=0.20, min_pr
     Zwraca liste slownikow w formacie l2_rzut.otwory (+ 'przejsc': liczba promieni, 'zrodlo': 'promienie')."""
     if pr is None or len(pr[0]) < 1000:
         return []
-    O, E = pr[0].astype(np.float64), pr[1].astype(np.float64)
+    O0, E0 = pr[0].astype(np.float64), pr[1].astype(np.float64)
+    kol_ = np.argsort(np.minimum(O0[:, 0], E0[:, 0]), kind='stable'); O0, E0 = O0[kol_], E0[kol_]   # po min x - wycinek przez searchsorted
     H = suf - podl; nz = max(1, int(np.ceil(H / kom)))
+    # 4.12.2026: wstepny wybor promieni po prostokacie otaczajacym (dawniej kazdy odcinek sciany liczyl na wszystkich
+    # promieniach - 24 s na 3 kondygnacje). Promien, ktorego prostokat nie dotyka odcinka poszerzonego o 0,85 m, nie spelnia
+    # zadnego warunku nizej (trafienie +-tol, przejscie przez odcinek, punkt przed sciana do 0,8 m) - wynik bez zmian.
+    bx0, bx1 = np.minimum(O0[:, 0], E0[:, 0]), np.maximum(O0[:, 0], E0[:, 0])
+    by0, by1 = np.minimum(O0[:, 1], E0[:, 1]), np.maximum(O0[:, 1], E0[:, 1])
+    PAS = max(tol, 0.8) + 0.05
     wyn = []
     for pl in sciany:
         pl = np.asarray(pl, float)
@@ -82,6 +89,12 @@ def otwory_z_promieni(pr, sciany, podl, suf, kom=0.05, tol=0.08, za=0.20, min_pr
             L = float(np.hypot(*(b - a)))
             if L < 0.5:
                 continue
+            hi = int(np.searchsorted(bx0, max(a[0], b[0]) + PAS, 'right'))
+            w_ = np.flatnonzero((bx1[:hi] >= min(a[0], b[0]) - PAS) &
+                                (by1[:hi] >= min(a[1], b[1]) - PAS) & (by0[:hi] <= max(a[1], b[1]) + PAS))
+            if len(w_) < 20:
+                continue
+            O, E = O0[w_], E0[w_]
             t = (b - a) / L; n = np.array([-t[1], t[0]])
             do = (O[:, :2] - a) @ n; de = (E[:, :2] - a) @ n
             # trafienia w sciane
