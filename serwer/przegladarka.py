@@ -833,12 +833,15 @@ def obroc_zapisane(wy, delta):
             pass
 
 
-def l2_przelicz_rzut(n, k, w):
-    """l2_rzut.py na gotowej chmurze (np. starsze wyniki bez plan.json albo po zmianie algorytmu rzutu)."""
+def l2_przelicz_rzut(n, k, w, wytnij=None):
+    """l2_rzut.py na gotowej chmurze (np. starsze wyniki bez plan.json albo po zmianie algorytmu rzutu).
+    wytnij = argumenty l2_wytnij.py (reczne usuwanie punktow) - najpierw wyciecie, po rzucie nowy podglad 3D."""
     wy = l2_wy(k, w); tr = os.path.join(k, '_wynik', 'l2', 'trasa.csv'); zn = os.path.join(k, 'znaczniki.txt')
     if w == 'petle' and os.path.isfile(os.path.join(wy, 'trasa.csv')):    # trasa po petlach i korekcie Z (l2_petle.py)
         tr = os.path.join(wy, 'trasa.csv')
-    cmd = [sys.executable, os.path.join(REPO, 'l2', 'l2_rzut.py'), os.path.join(wy, 'chmura.pcd'), wy]
+    # 4.12.2026: jak l2_mapa.sh - rzut wersji z petlami z gestej chmury, gdy jest
+    we = os.path.join(wy, 'chmura_gesta.pcd') if w == 'petle' and os.path.isfile(os.path.join(wy, 'chmura_gesta.pcd')) else os.path.join(wy, 'chmura.pcd')
+    cmd = [sys.executable, os.path.join(REPO, 'l2', 'l2_rzut.py'), we, wy]
     if os.path.isfile(tr):
         cmd += ['--trasa', tr]
     if os.path.isfile(zn):
@@ -852,7 +855,18 @@ def l2_przelicz_rzut(n, k, w):
             except OSError:                       # plik zalozony przez innego uzytkownika (liczenie z terminala) - podmiana
                 os.remove(log); f = open(log, 'w')
             with f:
+                if wytnij:
+                    r = uruchom(('l2r', n), [sys.executable, os.path.join(REPO, 'l2', 'l2_wytnij.py'), wy] + wytnij,
+                                stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+                    if r.returncode != 0:
+                        raise RuntimeError('wycinanie: ' + open(log, errors='replace').read()[-300:])
                 r = uruchom(('l2r', n), cmd, stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+                if wytnij and r.returncode == 0:
+                    G3 = next((os.path.join(wy, x) for x in ('chmura_pelna.pcd', 'chmura_gesta.pcd', 'chmura.pcd') if os.path.isfile(os.path.join(wy, x))))
+                    pg = os.path.join(REPO, 'l2', 'l2_podglad3d.py')
+                    uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d.bin')], stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
+                    uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d_gesty.bin'), '--voxel', '0.02', '--max', '6000000'],
+                            stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
         if r.returncode != 0:
             try:
                 blad = f'rzut zakonczony bledem ({r.returncode}): ' + open(log, errors='replace').read()[-400:].strip()
@@ -1292,6 +1306,13 @@ class H(BaseHTTPRequestHandler):
             pl['przekroje'] = json.load(open(pj, encoding='utf-8')) if os.path.isfile(pj) else []
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
             pl['klatki'] = klatki_na_trasie(k, pl.get('trasa') or [])
+            pl['wyciete'] = []
+            if os.path.isfile(os.path.join(wy, 'wyciete.json')):
+                try:
+                    r_ = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_wytnij.py'), wy, 'plan'], capture_output=True, text=True, timeout=30)
+                    pl['wyciete'] = json.loads(r_.stdout or '[]')
+                except Exception:
+                    pass
             pl['liczy'] = W_L2N.get((q['n'], q.get('w') or 'bez'))
             pl['rzut_blad'] = W_L2_BLAD.get((q['n'], q.get('w') or 'bez'))
             pr = os.path.join(wy, 'pomieszczenia_poprawione.json')     # reczne poprawki pomieszczen (l2_pom_edycja.py)
@@ -1612,11 +1633,24 @@ class H(BaseHTTPRequestHandler):
                 W_L2N[(q['n'], w)] = 'rzut'
             threading.Thread(target=l2_przelicz_rzut, args=(q['n'], k, w), daemon=True).start()
             return self._json({'ok': True})
-        if u.path in ('/api/l2_przekroj', '/api/l2_przekroj_usun', '/api/l2_poziomy', '/api/l2_model3d', '/api/l2_rzut'):
+        if u.path in ('/api/l2_przekroj', '/api/l2_przekroj_usun', '/api/l2_poziomy', '/api/l2_model3d', '/api/l2_rzut', '/api/l2_wytnij'):
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
             if not os.path.isfile(os.path.join(wy, 'chmura.pcd')):
                 return self._json({'blad': 'brak chmury - policz mape'}, 409)
             narz = os.path.join(REPO, 'l2', 'l2_ciecia.py')
+            if u.path == '/api/l2_wytnij':                # reczne wyciecie punktow (l2_wytnij.py) + rzut + podglad 3D, w tle
+                if q.get('cofnij') == '1':
+                    arg = ['cofnij']
+                elif re.fullmatch(r'-?\d{1,2}', q.get('k', '')) and re.fullmatch(r'(-?\d+(\.\d+)?,-?\d+(\.\d+)?;){2,200}-?\d+(\.\d+)?,-?\d+(\.\d+)?', q.get('pts', '')):
+                    arg = ['dodaj', '--k', q['k'], '--pts', q['pts']]
+                else:
+                    return self._json({'blad': 'podaj k i pts (x,y;x,y;x,y)'}, 400)
+                with BLOK:
+                    if (q['n'], w) in W_L2N:
+                        return self._json({'blad': 'juz liczy: ' + W_L2N[(q['n'], w)]}, 409)
+                    W_L2N[(q['n'], w)] = 'wycinanie punktów i rzut'
+                threading.Thread(target=l2_przelicz_rzut, args=(q['n'], k, w, arg), daemon=True).start()
+                return self._json({'ok': True})
             if u.path == '/api/l2_rzut':                  # ponowny rzut z gotowej chmury (bez Point-LIO), w tle
                 with BLOK:
                     if (q['n'], w) in W_L2N:

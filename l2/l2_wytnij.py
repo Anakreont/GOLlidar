@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Reczne wycinanie zbednych punktow chmury (odbicia za oknami, lustra, ludzie, smieci) - 4.12.2026, prosba Piotra.
+
+Obszar = wielokat narysowany na Planie (uklad planu, jedna kondygnacja) -> zapisany w ukladzie SUROWEJ chmury
+(Point-LIO, przed obrotem rzutu i wyrownaniem kondygnacji), z zakresem wysokosci tej kondygnacji. Dzieki temu obszar
+zostaje we wlasciwym miejscu po ponownym rzucie / obrocie. Wycinane sa wszystkie punkty w tym slupie.
+
+Oryginaly chmur zostaja obok (<nazwa>.oryg.pcd) - wyciecie zawsze liczone od oryginalu, "cofnij" przywraca je.
+
+    python l2_wytnij.py <wynik> dodaj --k NR --pts "x,y;x,y;x,y"     # wielokat w ukladzie planu kondygnacji NR
+    python l2_wytnij.py <wynik> cofnij                               # usun wszystkie obszary, przywroc chmury
+    python l2_wytnij.py <wynik> zastosuj                             # przelicz chmury z oryginalow wg wyciete.json
+    python l2_wytnij.py <wynik> plan                                  # obszary w ukladzie planu (JSON) - dla przegladarki
+Po zmianie przegladarka przelicza rzut (l2_rzut.py) i podglad 3D.
+"""
+import argparse, json, os, shutil, sys
+
+import numpy as np
+
+PLIKI = ('chmura.pcd', 'chmura_gesta.pcd', 'chmura_pelna.pcd')
+POCHODNE = ('chmura_xyz.npy', 'pom_dane.npz', 'chmura.las', 'chmura_budynek.las', 'chmura.ply', 'chmura3d.dxf',
+            'model3d.obj', 'model3d.stl', 'model3d.dxf')
+
+
+def plan(wy):
+    PL = json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8'))
+    if 'obrot' not in PL:
+        try:
+            PL['obrot'] = float(json.load(open(os.path.join(wy, 'kondygnacje_reczne.json'))).get('obrot') or 0)
+        except (OSError, ValueError):
+            pass
+    return PL
+
+
+def _rot(d):
+    c, s = np.cos(np.radians(d)), np.sin(np.radians(d))
+    return np.array([[c, -s], [s, c]])
+
+
+def do_surowej(PL, i, xy):
+    """Punkty w ukladzie planu kondygnacji i -> uklad surowej chmury (odwrotnosc l2_ciecia.uklad_planu)."""
+    P = np.asarray(xy, float).copy(); k = PL['kondygnacje'][i]
+    if k.get('wyr'):
+        d, c0 = k['wyr']; c0 = np.asarray(c0, float)
+        P = (P - c0) @ _rot(d) + c0
+    ob = float(PL.get('obrot') or 0.0)
+    if ob:
+        P = P @ _rot(ob)
+    return P
+
+
+def do_planu(PL, i, xy):
+    P = np.asarray(xy, float).copy(); k = PL['kondygnacje'][i]
+    ob = float(PL.get('obrot') or 0.0)
+    if ob:
+        P = P @ _rot(ob).T
+    if k.get('wyr'):
+        d, c0 = k['wyr']; c0 = np.asarray(c0, float)
+        P = (P - c0) @ _rot(d).T + c0
+    return P
+
+
+def zakres_z(PL, i):
+    KD = PL['kondygnacje']
+    return KD[i]['podl'] - 0.15, (KD[i + 1]['podl'] - 0.05 if i + 1 < len(KD) else 1e9)
+
+
+def w_wielokacie(W, x, y):
+    c = np.zeros(len(x), bool); j = len(W) - 1
+    for i in range(len(W)):
+        xi, yi = W[i]; xj, yj = W[j]
+        if yi != yj:
+            m = ((yi > y) != (yj > y)) & (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+            c ^= m
+        j = i
+    return c
+
+
+def czytaj(plik):
+    """PCD binarny -> (naglowek bez POINTS/WIDTH, tablica strukturalna)."""
+    with open(plik, 'rb') as f:
+        linie, nag = [], {}
+        while True:
+            l = f.readline()
+            if not l:
+                raise SystemExit(f'{plik}: brak DATA')
+            linie.append(l)
+            s = l.decode('ascii', 'replace').strip()
+            if s and not s.startswith('#'):
+                k, *v = s.split(); nag[k.upper()] = v
+                if k.upper() == 'DATA':
+                    break
+        if nag['DATA'][0] != 'binary':
+            raise SystemExit(f'{plik}: tylko PCD binary')
+        pola = nag['FIELDS']; roz = list(map(int, nag['SIZE'])); typ = nag['TYPE']
+        ile = list(map(int, nag.get('COUNT', ['1'] * len(pola)))); n = int(nag['POINTS'][0])
+        mapa = {('F', 4): 'f4', ('F', 8): 'f8', ('U', 1): 'u1', ('U', 2): 'u2', ('U', 4): 'u4', ('I', 1): 'i1', ('I', 2): 'i2', ('I', 4): 'i4'}
+        dt = np.dtype([(p if p != '_' else f'_{i}', mapa[(t, s)], (c,) if c > 1 else ()) for i, (p, t, s, c) in enumerate(zip(pola, typ, roz, ile))])
+        A = np.frombuffer(f.read(n * dt.itemsize), dtype=dt, count=n)
+    return linie, A
+
+
+def zapisz(plik, linie, A):
+    tmp = plik + '.tmp'
+    with open(tmp, 'wb') as f:
+        for l in linie:
+            s = l.decode('ascii', 'replace').strip().split()
+            if s and s[0].upper() == 'WIDTH':
+                l = f'WIDTH {len(A)}\n'.encode()
+            elif s and s[0].upper() == 'POINTS':
+                l = f'POINTS {len(A)}\n'.encode()
+            elif s and s[0].upper() == 'HEIGHT':
+                l = b'HEIGHT 1\n'
+            f.write(l)
+        f.write(np.ascontiguousarray(A).tobytes())
+    os.replace(tmp, plik)
+
+
+def obszary(wy):
+    try:
+        return json.load(open(os.path.join(wy, 'wyciete.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+
+
+def zastosuj(wy):
+    O = obszary(wy); wynik = {}
+    for nazwa in PLIKI:
+        p = os.path.join(wy, nazwa); po = p[:-4] + '.oryg.pcd'
+        if not os.path.exists(po):
+            if not os.path.exists(p):
+                continue
+            if not O:
+                continue
+            shutil.copy2(p, po)
+        if not O:                                           # cofniecie: oryginal wraca
+            os.replace(po, p); wynik[nazwa] = 'przywrocona'; continue
+        linie, A = czytaj(po)
+        x, y, z = (A[c].astype(float) for c in 'xyz')
+        out = np.zeros(len(A), bool)
+        for o in O:
+            W = np.asarray(o['pts'], float); mn, mx = W.min(0), W.max(0)
+            b = (x >= mn[0]) & (x <= mx[0]) & (y >= mn[1]) & (y <= mx[1]) & (z > o['z0']) & (z < o['z1'])
+            if b.any():
+                ib = np.flatnonzero(b); out[ib[w_wielokacie(W, x[ib], y[ib])]] = True
+        zapisz(p, linie, A[~out]); wynik[nazwa] = int(out.sum())
+    for n in POCHODNE:
+        try:
+            os.remove(os.path.join(wy, n))
+        except OSError:
+            pass
+    return wynik
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('wynik'); ap.add_argument('op', choices=('dodaj', 'cofnij', 'zastosuj', 'plan'))
+    ap.add_argument('--k', type=int, help='numer kondygnacji (nr z plan.json)'); ap.add_argument('--pts')
+    a = ap.parse_args(); wy = a.wynik
+    if a.op == 'plan':
+        PL = plan(wy); nr = {k['nr']: i for i, k in enumerate(PL['kondygnacje'])}; out = []
+        for o in obszary(wy):
+            i = nr.get(o.get('k'))
+            if i is not None:
+                out.append({'k': o['k'], 'pts': np.round(do_planu(PL, i, o['pts']), 3).tolist()})
+        print(json.dumps(out)); return
+    if a.op == 'dodaj':
+        PL = plan(wy); nr = [k['nr'] for k in PL['kondygnacje']]
+        if a.k not in nr:
+            sys.exit(f'nie ma kondygnacji {a.k}')
+        i = nr.index(a.k)
+        pts = [[float(v) for v in p.split(',')] for p in (a.pts or '').split(';') if p]
+        if len(pts) < 3:
+            sys.exit('obszar: co najmniej 3 punkty')
+        z0, z1 = zakres_z(PL, i)
+        O = obszary(wy) + [{'k': a.k, 'pts': np.round(do_surowej(PL, i, pts), 4).tolist(), 'z0': z0, 'z1': z1}]
+        json.dump(O, open(os.path.join(wy, 'wyciete.json'), 'w', encoding='utf-8'))
+    elif a.op == 'cofnij':
+        try:
+            os.remove(os.path.join(wy, 'wyciete.json'))
+        except OSError:
+            pass
+    print(json.dumps({'ok': True, 'obszarow': len(obszary(wy)), 'wyciete_punkty': zastosuj(wy)}))
+
+
+if __name__ == '__main__':
+    main()

@@ -786,18 +786,24 @@ P2.zw=matchMedia('(max-width:1200px)').matches;
 function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
 function p2Narzedzia(){const d=P2.d;let h='';
  if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
- h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
+ h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój'],['wytnij','🧹 Wytnij']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
  if(P2.pomTryb)h+='<div style="flex-basis:100%"></div>'+[['p_obrys','✏ Obrysuj'],['p_dodaj','⌖ Wskaż'],['p_sciana','／ Domknij ścianę'],['p_podziel','✂ Podziel'],['p_polacz','⊕ Połącz'],['p_usun','🗑 Usuń'],['p_nazwa','✎ Nazwa']]
   .map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('');
  $('p2nar').innerHTML=h;
  const sh=' · prosto wzdłuż / w poprzek ścian, Ctrl – dowolny kąt · Shift – bez przyciągania · Esc – anuluj';
- const PT={p_obrys:P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter · kursor łapie ściany (zielony znacznik), Alt – bez łapania · Esc – anuluj':'✏ klikaj narożniki pomieszczenia – kursor łapie linie ścian, po zamknięciu program wyprostuje obrys i dosunie boki do lica',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
+ const PT={wytnij:P2.poly.length?'🧹 kliknij kolejne narożniki obszaru; zakończ: klik w pierwszy punkt albo dwuklik · Ctrl – dowolny kąt · Esc – anuluj':'🧹 obrysuj obszar zbędnych punktów (odbicia za oknem, lustro, ludzie) – zostaną usunięte z chmury na całej wysokości kondygnacji',p_obrys:P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter · kursor łapie ściany (zielony znacznik), Alt – bez łapania · Esc – anuluj':'✏ klikaj narożniki pomieszczenia – kursor łapie linie ścian, po zamknięciu program wyprostuje obrys i dosunie boki do lica',p_dodaj:'⌖ kliknij w środek pomieszczenia – program wyznaczy je do ścian',p_sciana:P2.A?'kliknij koniec kreski'+sh:'／ kliknij początek kreski (drzwi do zamknięcia, brakująca ściana)',
   p_podziel:P2.A?'kliknij koniec linii podziału'+sh:'✂ kliknij początek linii podziału pomieszczenia',p_polacz:P2.selA?'kliknij drugie pomieszczenie do połączenia':'⊕ kliknij pierwsze pomieszczenie',
   p_usun:'🗑 kliknij pomieszczenie albo dorysowaną ścianę do usunięcia',p_nazwa:'✎ kliknij pomieszczenie, aby nadać nazwę'};
  if(PT[P2.nar]){$('p2podp').textContent=PT[P2.nar];$('cp2').style.cursor='crosshair';return}
  $('p2podp').textContent=P2.nar=='przekroj'?(P2.A?'kliknij koniec linii przekroju'+sh:'✂ kliknij początek linii przekroju'):P2.nar=='miara'?(P2.A?'kliknij drugi punkt'+sh:'📏 kliknij pierwszy punkt'):
   P2.nar=='pole'?(P2.poly.length?'kliknij kolejne narożniki; zakończ: klik w pierwszy punkt, dwuklik albo Enter'+sh:'⬠ kliknij pierwszy narożnik powierzchni'):'przeciągnij – przesuń · kółko / dwa palce – powiększ · dwuklik – całość · kliknij 📷 lub literę przekroju';
  $('cp2').style.cursor=P2.nar=='reka'?'grab':'crosshair'}
+async function p2Wytnij(pts,cofnij){const k=p2K();if(!k)return;
+ if(!cofnij&&!confirm('Usunąć z chmury wszystkie punkty w zaznaczonym obszarze (cała wysokość tej kondygnacji)?\nRzut, pomieszczenia i podgląd 3D przeliczą się od nowa (ok. 1 min). Można to cofnąć.'))return;
+ if(cofnij&&!confirm('Przywrócić wszystkie wycięte punkty tej mapy?'))return;
+ const q='api/l2_wytnij?n='+encodeURIComponent(S.n)+'&w='+p2W()+(cofnij?'&cofnij=1':'&k='+k.nr+'&pts='+pts.map(p=>p[0].toFixed(3)+','+p[1].toFixed(3)).join(';'));
+ try{const r=await fetch(q,{method:'POST'}),j=await r.json();if(!r.ok||j.blad){dymek(j.blad||'Błąd',1);return}}catch(e){dymek('Brak połączenia z serwerem',1);return}
+ dymek(cofnij?'Przywracam punkty i liczę rzut od nowa…':'Wycinam punkty i liczę rzut od nowa… (plan odświeży się sam)');P2.nar='reka';setTimeout(()=>p2Wczytaj(1),1500)}
 function p2Narz(n){P2.nar=n;P2.A=null;P2.poly=[];P2.miara=null;P2.selA=null;p2Narzedzia();p2Rys()}
 // ---- reczne poprawianie pomieszczen (l2/l2_pom_edycja.py przez /api/l2_pom)
 function p2PomK(){const d=P2.d,k=p2K();if(!d||!k||!d.pom_reczne)return null;return d.pom_reczne.kondygnacje.find(q=>q.nr==k.nr)||null}
@@ -864,7 +870,8 @@ function p2Prosto(a,p){if(!a||P2.ctrl)return p;   // 4.12.2026: domyslnie prosto
 const b=p2Kat(),v=[p[0]-a[0],p[1]-a[1]],t=Math.atan2(v[1],v[0]),ts=b+Math.round((t-b)/(Math.PI/2))*Math.PI/2,L_=Math.hypot(...v)*Math.cos(t-ts);
  return[a[0]+L_*Math.cos(ts),a[1]+L_*Math.sin(ts)]}
 function p2Pole(pts){let A=0,O=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];A+=p[0]*q[1]-q[0]*p[1];O+=Math.hypot(q[0]-p[0],q[1]-p[1])}return[Math.abs(A)/2,O]}
-function p2Zamknij(){if(P2.poly.length>=3){const[A,O]=p2Pole(P2.poly);P2.pomiary.push({typ:'pole',k:P2.k,pts:P2.poly.slice(),pole:A,obw:O});dymek('Powierzchnia '+liczba(A)+' m², obwód '+cm(O,1)+' cm')}
+function p2Zamknij(){if(P2.nar=='wytnij'){const pts=P2.poly.slice();P2.poly=[];p2Narzedzia();p2Rys();if(pts.length>=3)p2Wytnij(pts);return}
+ if(P2.poly.length>=3){const[A,O]=p2Pole(P2.poly);P2.pomiary.push({typ:'pole',k:P2.k,pts:P2.poly.slice(),pole:A,obw:O});dymek('Powierzchnia '+liczba(A)+' m², obwód '+cm(O,1)+' cm')}
  P2.poly=[];p2Narzedzia();p2Panel();p2Rys()}
 function p2PomCSV(){const w=['typ;kondygnacja;dlugosc_cm;powierzchnia_m2;obwod_cm;punkty_cm'];P2.pomiary.forEach(m=>{const kn=(P2.d.kondygnacje[m.k]||{}).nr;
   w.push(m.typ=='linia'?'linia;'+kn+';'+(m.dl*100).toFixed(1)+';;;'+m.pts.map(p=>(p[0]*100).toFixed(1)+' '+(p[1]*100).toFixed(1)).join(' | '):'powierzchnia;'+kn+';;'+m.pole.toFixed(3)+';'+(m.obw*100).toFixed(1)+';'+m.pts.map(p=>(p[0]*100).toFixed(1)+' '+(p[1]*100).toFixed(1)).join(' | '))});
@@ -904,6 +911,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.przek)(P2.d.przekroje||[]).filter(p=>p.kond==k.nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   const A=[a[0]-t[0]*.5,a[1]-t[1]*.5],B=[b[0]+t[0]*.5,b[1]+t[1]*.5];linia([A,B],P2KOL.przek,2,[10,4,2,4]);
   [A,B].forEach(q=>{linia([q,[q[0]+n[0]*.6,q[1]+n[1]*.6]],P2KOL.przek,2.5);const[x,y]=E(q[0]+n[0]*.95,q[1]+n[1]*.95);g.fillStyle=P2KOL.przek;g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.font='700 12px system-ui';g.textAlign='center';g.fillText(p.nazwa,x,y+4)})});
+ (P2.d.wyciete||[]).filter(o=>o.k==(p2K()||{}).nr).forEach(o=>{g.beginPath();o.pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle='rgba(100,116,139,.12)';g.fill();g.setLineDash([5,4]);g.strokeStyle='#64748b';g.lineWidth=1.5;g.stroke();g.setLineDash([])});
  if(V.kam)(P2.d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[x,y]=E(z.x,z.y),sel=P2.kamSel===i;g.fillStyle=sel?'#c2410c':'rgba(249,115,22,.85)';g.strokeStyle='#fff';g.lineWidth=sel?2:1;g.beginPath();g.arc(x,y,sel?8:4.5,0,7);g.fill();g.stroke()});
  if(V.zn)(P2.d.znaczniki||[]).filter(z=>(z.k||0)==P2.k).forEach(z=>{const[x,y]=E(z.x,z.y);
   if(z.rodzaj=='sala'){g.fillStyle='#1e3a8a';g.font='600 12px system-ui';g.textAlign='center';g.fillText('⌖ '+z.opis,x,y-6);return}
@@ -1007,6 +1015,7 @@ function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle
   ' <button class="btn" onclick="p2Kond()">Zastosuj i przelicz</button>'+(KR.l2_wys||KR.h?'<button class="btn" onclick="p2Kond(1)">Usuń korektę</button>':'')+'</div>';
  const c_=p2Cie(),cH=c_?c_.h:1;
  h+='<div class="p2it"><span class="sp mala">wysokość cięcia rzutu (czerwone punkty) nad podłogą</span><input id="p2cieh" type="number" min="5" max="500" step="5" value="'+(cH*100).toFixed(0)+'" style="width:64px" onkeydown="if(event.key==\'Enter\')p2Ciecie()"> cm <button class="btn" onclick="p2Ciecie()">Pokaż</button></div>';
+ const WC=(d.wyciete||[]);if(WC.length)h+='<h3>Wycięte obszary ('+WC.length+')</h3><div class="mala">Punkty w szarych obszarach usunięte z chmury (🧹 Wytnij). <button class="btn" onclick="p2Wytnij(null,1)">Przywróć wszystkie</button></div>';
  const P=(d.przekroje||[]);
  h+='<h3>Przekroje pionowe ('+P.length+')</h3>'+(P.length?P.map(p=>'<div class="p2it"><span class="sp" onclick="p2Pokaz(\''+p.nazwa+'\')" title="pokaż przekrój"><b>'+esc(p.nazwa+'–'+p.nazwa)+'</b> · '+cm(p.dl)+' cm · kond. '+p.kond+'</span><button class="btn cz" onclick="p2Usun(\''+p.nazwa+'\')" title="usuń">🗑</button></div>').join(''):'<div class="mala">Brak. Narzędzie ✂ Przekrój: kliknij 2 punkty na planie.</div>')+
   '<div class="p2it"><span class="sp mala">grubość plastra</span><input type="number" min="2" max="50" value="'+P2.grub+'" style="width:56px" onchange="P2.grub=+this.value||10"> cm</div>';
@@ -1042,7 +1051,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
   const p=p2PomTraf(x,y);if(!p){dymek('Tu nie ma pomieszczenia',1);return}
   if(n=='p_nazwa'){await p2PomNazwa(p.id);return}
   if(n=='p_polacz'){if(!P2.selA||P2.selA.id==p.id){P2.selA=p;p2Narzedzia();p2Rys();return}const a=P2.selA;P2.selA=null;await p2Pom('polacz',{id:a.id,id2:p.id});p2Narzedzia();return}}
- if(P2.nar=='pole'){let p=[x,y];if(P2.poly.length){p=p2Prosto(P2.poly[P2.poly.length-1],p);const[a,b]=p2E(P2.poly[0][0],P2.poly[0][1]);if(P2.poly.length>=3&&Math.hypot(a-px,b-py)<12){p2Zamknij();return}}
+ if(P2.nar=='pole'||P2.nar=='wytnij'){let p=[x,y];if(P2.poly.length){p=p2Prosto(P2.poly[P2.poly.length-1],p);const[a,b]=p2E(P2.poly[0][0],P2.poly[0][1]);if(P2.poly.length>=3&&Math.hypot(a-px,b-py)<12){p2Zamknij();return}}
   P2.poly.push(p);p2Narzedzia();p2Rys();return}
  if(P2.nar=='miara'||P2.nar=='przekroj'){if(!P2.A){P2.A=[x,y];p2Narzedzia();p2Rys();return}const A=P2.A;[x,y]=p2Prosto(A,[x,y]);P2.A=null;
   if(P2.nar=='miara'){P2.pomiary.push({typ:'linia',k:P2.k,pts:[A,[x,y]],dl:Math.hypot(x-A[0],y-A[1])});p2Narzedzia();p2Panel();p2Rys();return}
@@ -1067,7 +1076,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
  c.addEventListener('pointerup',e=>{P2.shift=e.shiftKey;P2.ctrl=e.ctrlKey||e.metaKey;const by=pt.size;pt.delete(e.pointerId);if(pt.size<2)pinch=null;if(st&&st.roza){const kl=!ruch;st.roza=false;if(kl)dymek('Róża wiatrów: przeciągnij literę N w stronę północy (Shift – co 15°)');else p2RozaZapisz();return}if(by==1&&!ruch)p2Klik(e.offsetX,e.offsetY)});
  c.addEventListener('pointercancel',e=>{pt.delete(e.pointerId);pinch=null;P2.pnTmp=null});
  c.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=p2S(e.offsetX,e.offsetY),f=Math.exp(-e.deltaY*0.0015);P2.w.s=Math.max(2,Math.min(800,P2.w.s*f));const[x2,y2]=p2S(e.offsetX,e.offsetY);P2.w.x+=x-x2;P2.w.y+=y-y2;p2Rys()},{passive:false});
- c.addEventListener('dblclick',()=>{if(P2.nar=='p_obrys'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2ObrysZamknij();return}if(P2.nar=='pole'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2Zamknij();return}if(P2.nar!='reka')return;p2Dopasuj();p2Rys()});
+ c.addEventListener('dblclick',()=>{if(P2.nar=='p_obrys'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2ObrysZamknij();return}if(P2.nar=='pole'||P2.nar=='wytnij'){const p=P2.poly;if(p.length>1&&Math.hypot(p[p.length-1][0]-p[p.length-2][0],p[p.length-1][1]-p[p.length-2][1])<0.05)p.pop();p2Zamknij();return}if(P2.nar!='reka')return;p2Dopasuj();p2Rys()});
  const shiftZm=e=>{const ct=e.ctrlKey||e.metaKey;if(P2.shift!=e.shiftKey||P2.alt!=e.altKey||!!P2.ctrl!=ct){P2.shift=e.shiftKey;P2.alt=e.altKey;P2.ctrl=ct;if(P2.kur){p2KurUst();p2Rys()}}};
  document.addEventListener('keyup',shiftZm);
  document.addEventListener('keydown',e=>{shiftZm(e);if(!$('wpl2').classList.contains('akt'))return;
