@@ -8,7 +8,7 @@ Generator: `python3 nosidlo.py` (numpy, shapely, ezdxf, manifold3d, matplotlib).
 | `plyta_plecy.dxf` | płyta 250 × 300, Al 3 mm – do CNC. Warstwy: KONTUR, SZCZELINY (pasy szelek), OTWORY (montażowe), AZUR (odciążenie), OPIS |
 | `pas_livox.dxf` | rozwinięcie pasa 80 × 4 pod Livoxa, warstwa GIECIE = oś gięcia |
 | `nosidlo_plyty.dxf` | obie blachy na jednym arkuszu |
-| `puszka.stl`, `puszka_pokrywa.stl` | puszka **180 × 168 × 39** (od 4.12.2026 powiększona w górę i pogłębiona) na malinę, przetwornicę 5 V, kamerę, GPS, czujnik temperatury oraz **moduł odcięcia XH-M609 i step-down 12 V XL4016 dla Livoxa** (druk PETG/ASA, bez podpór) |
+| `puszka.stl`, `puszka_pokrywa.stl` | puszka **180 × 168 × 75, wnętrze 70 mm** (od 4.12.2026 powiększona w górę i pogłębiona) na malinę, przetwornicę 5 V, kamerę, GPS, czujnik temperatury oraz **moduł odcięcia XH-M609 i step-down 12 V XL4016 dla Livoxa** (druk PETG/ASA, bez podpór) |
 | `nosidlo_rysunek.png`, `puszka_uklad.png`, `nosidlo_3d.png`, `nosidlo_bok.png` | rysunki |
 
 ## Płyta (widok od strony sprzętu, (0,0) = lewy dolny róg)
@@ -45,3 +45,18 @@ Livox zasilany prosto z baterii (9–27 V), przetwornica tylko dla maliny.
 - **Wyłącznik Ø12** w górnej ściance nad kanałem masztu (x 112), obok wejścia kabla Livoxa (x 127–142). Pokrywa: 6 wkrętów M3 (2 nowe w górnych rogach).
 - Tor zasilania: bateria → bezpiecznik 3 A → wyłącznik → XH-M609 → 12 V (XL4016) do Livoxa i 5 V (YJ-240505X) do maliny.
 - Druk ok. 163 + 76 cm³.
+
+## Puszka – wersja z 4.12.2026, 17:21 (prośba Piotra)
+- **Wnętrze 70 mm** (puszka 180 × 168 × 72,5 + pokrywa), ok. 264 + 76 cm³ druku.
+- Kanał masztu: 0,5 mm luzu z każdej strony (x 99,5–150,5), ścianki 1,6 mm – zewnętrznie 54,2 mm. Węższy się nie da: maszt ma 50 mm.
+- **Wyłącznik dźwigienkowy M12 × 0,75** (korpus 28 × 16 × 19, gwint 12,5): otwór **Ø12,2 z wpustem 1,9 × 0,9** u góry, górna ścianka nad kanałem (x 112, oś 40,5 mm nad płytą).
+- **2 przyciski zwierne Ø12** (gwint M12, 11 mm) w lewej ściance przy malinie: y 140 = **START**, y 175 = **STOP**, oś 47,5 mm nad płytą (nad maliną i wtyczkami GPIO). Podłączenie: START → GPIO5 (pin 29), STOP → GPIO6 (pin 31), drugie styki → GND (pin 30). Rejestrator: START od razu, STOP po przytrzymaniu 1 s (opcje `--przycisk-start/-stop/-stop-s`; `-1` wyłącza).
+- **2 × WAGO 221-415** (30 × 18,6 × 8,4) w kieszeniach na dnie **pod XL4016**: „−” (y 206–236) i „+” (y 238–268), wejścia przewodów w stronę kanału. XL4016 na słupkach **15 mm** (6,6 mm nad WAGO). Do wpinania przewodów zdjąć XL (4 wkręty).
+- **XH-M609 na słupkach 49,5 mm** (Ø8, stożek u podstawy, prawe połączone żebrem ze ścianką) – wyświetlacz 1,5 mm pod okienkiem pokrywy.
+- Wkręty (otwory Ø2,5 do M3 i Ø2,1 do M2,5 – wkręcane prosto w plastik, bez gwintowania):
+  - malina: **M2,5 × 8** (otwór gł. 7, wchodzi ok. 6,4 mm),
+  - YJ-240505X: **M3 × 8** (słupki podniesione do 6 mm, otwór gł. 8),
+  - XL4016 i XH-M609: **M3 × 8** (otwór gł. 9, przez płytkę 1,6 wchodzi 6,4 mm),
+  - pokrywa: **M3 × 10** (6 szt., otwór gł. 12),
+  - puszka do płyty: **M4 × 16 stożkowe** + nakrętki M4 w kieszeniach (bez zmian).
+  - Zamiast zwykłych wkrętów M3 mogą być blachowkręty 2,9 × 9,5 (pewniej trzymają w PETG).

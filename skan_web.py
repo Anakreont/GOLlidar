@@ -756,6 +756,37 @@ def znacznik(opis, licz=True):
     return True
 
 
+# ----------------------------------------------------------------------------- przyciski na puszce (4.12.2026)
+def watek_przyciski(pin_start, pin_stop, stop_s):
+    """Dwa przyciski zwierne do GND (wewnetrzny pull-up): START od razu, STOP po przytrzymaniu stop_s sekund
+    (zeby przypadkowe tracenie nie przerwalo nagrania). Budynek/kondygnacja = ostatnio uzyte."""
+    try:
+        from gpiozero import Button
+    except Exception as e:
+        print(f"przyciski: brak gpiozero ({e}) - sudo apt install python3-gpiozero")
+        return
+    try:
+        b1 = Button(pin_start, pull_up=True, bounce_time=0.05)
+        b2 = Button(pin_stop, pull_up=True, bounce_time=0.05, hold_time=max(0.05, stop_s))
+    except Exception as e:
+        print(f"przyciski: GPIO{pin_start}/GPIO{pin_stop} niedostepne ({e})")
+        return
+
+    def wl():
+        u = ustawienia()
+        if start(u.get("budynek", ""), u.get("kondygnacja", "")):
+            print("przyciski: START")
+
+    def wyl():
+        if stop():
+            print("przyciski: STOP")
+
+    b1.when_pressed = wl
+    b2.when_held = wyl
+    print(f"przyciski: START = GPIO{pin_start}, STOP = GPIO{pin_stop} (przytrzymaj {stop_s:g} s)")
+    KONIEC.wait()
+
+
 KOL_POM = ("czas_ns;godzina;pomieszczenie;rodzaj_oprawy;punktow_w_oprawie;liczba_opraw;punktow_razem;uwagi;"
            "wysokosc_wzgl_m;budynek;kondygnacja;moc_punktu_W;moc_razem_W;wpis")
 ZN_SYSTEMOWE = ("AUTO_", "PRZEKROJ_", "PAUZA_", "KONDYGNACJA ", "FOTO ", "LIDAR_POZIOMY ", "POM ", "GRZ ", "OKN ", "EDYCJA ", "USUNIETO ")
@@ -2321,6 +2352,9 @@ def main():
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
     ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek (pelne pole widzenia Wide)")
     ap.add_argument("--kamera-ostrosc", type=float, default=0.5, help="stala ostrosc w dioptriach (0,5 = 2 m, glebia ok. 1 m - nieskonczonosc)")
+    ap.add_argument("--przycisk-start", type=int, default=5, help="GPIO przycisku START (pin 29, drugi styk do GND pin 30); -1 = bez przyciskow")
+    ap.add_argument("--przycisk-stop", type=int, default=6, help="GPIO przycisku STOP (pin 31, drugi styk do GND pin 30)")
+    ap.add_argument("--przycisk-stop-s", type=float, default=1.0, help="STOP dziala po przytrzymaniu tylu sekund")
     ap.add_argument("--katalog", default=os.path.expanduser("~/skany"))
     ap.add_argument("--port", type=int, default=8080)
     ARGS = ap.parse_args()
@@ -2339,6 +2373,8 @@ def main():
         watki.append((watek_livox, ()))
     if ARGS.kamera != "nie":
         watki.append((watek_kamera, ()))
+    if ARGS.przycisk_start >= 0:
+        watki.append((watek_przyciski, (ARGS.przycisk_start, ARGS.przycisk_stop, ARGS.przycisk_stop_s)))
     for f, a in watki:
         threading.Thread(target=f, args=a, daemon=True).start()
     try:
