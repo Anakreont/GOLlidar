@@ -1,10 +1,188 @@
 {
  "_opis": "Wartosci referencyjne do kontroli audytu (Piotr, wnioski z ocen BGK, 4.12.2026). Do weryfikacji z aktualnym rozporzadzeniem / KOBiZE przed uzyciem w obliczeniach.",
- "wi": {"energia_elektryczna": 2.5, "gaz_ziemny": 1.1, "olej_opalowy": 1.1, "wegiel": 1.1, "biomasa": 0.2, "_uwaga": "e.e. zawsze 2,5 (takze dla pompy ciepla); kazdy nosnik osobno"},
- "emisja": {"energia_elektryczna_t_MWh": 0.553, "wegiel_kg_GJ": 94.04, "gaz_ziemny_kg_GJ": 56.16, "LPG_kg_GJ": 63.1,
-   "_bledne_spotykane": {"energia_elektryczna_t_MWh": [0.812, 0.685, 0.533], "wegiel_kg_GJ": [96.37, 94.75, 94.18], "gaz_ziemny_kg_GJ": [57.65, 54.7], "LPG_kg_GJ": [57.6]},
-   "_jednostki": "kWh x kg/GJ wymaga 0,0036 GJ/kWh; LPG w litrach, nie m3; PM2,5 <= PM10"},
- "wentylacja_PN83_B03430_m3h": {"kuchnia_gaz": 70, "kuchnia_el": 50, "lazienka": 50, "wc": 30},
+ "wi": {
+  "energia_elektryczna": 2.5,
+  "gaz_ziemny": 1.1,
+  "olej_opalowy": 1.1,
+  "wegiel": 1.1,
+  "biomasa": 0.2,
+  "_uwaga": "e.e. zawsze 2,5 (takze dla pompy ciepla); kazdy nosnik osobno"
+ },
+ "emisja": {
+  "energia_elektryczna_t_MWh": 0.553,
+  "wegiel_kg_GJ": 94.04,
+  "gaz_ziemny_kg_GJ": 56.16,
+  "LPG_kg_GJ": 63.1,
+  "_bledne_spotykane": {
+   "energia_elektryczna_t_MWh": [
+    0.812,
+    0.685,
+    0.533
+   ],
+   "wegiel_kg_GJ": [
+    96.37,
+    94.75,
+    94.18
+   ],
+   "gaz_ziemny_kg_GJ": [
+    57.65,
+    54.7
+   ],
+   "LPG_kg_GJ": [
+    57.6
+   ]
+  },
+  "_jednostki": "kWh x kg/GJ wymaga 0,0036 GJ/kWh; LPG w litrach, nie m3; PM2,5 <= PM10"
+ },
+ "wentylacja_PN83_B03430_m3h": {
+  "kuchnia_gaz": 70,
+  "kuchnia_el": 50,
+  "lazienka": 50,
+  "wc": 30
+ },
  "zyski_wewnetrzne_mieszkalne_W_m2": 7.1,
- "pv_autokonsumpcja_realna": [0.5, 0.6]
+ "pv_autokonsumpcja_realna": [
+  0.5,
+  0.6
+ ],
+ "przegrody_typy": {
+  "SZ": {
+   "nazwa": "ściana zewnętrzna",
+   "Rsi": 0.13,
+   "Rse": 0.04,
+   "Umax": 0.2
+  },
+  "SN": {
+   "nazwa": "ściana do pom. nieogrzewanego / klatki",
+   "Rsi": 0.13,
+   "Rse": 0.13,
+   "Umax": 0.3
+  },
+  "SW": {
+   "nazwa": "ściana wewnętrzna (Δt ≥ 8 °C)",
+   "Rsi": 0.13,
+   "Rse": 0.13,
+   "Umax": 1.0
+  },
+  "DACH": {
+   "nazwa": "dach / stropodach",
+   "Rsi": 0.1,
+   "Rse": 0.04,
+   "Umax": 0.15
+  },
+  "STP": {
+   "nazwa": "strop pod nieogrzewanym poddaszem",
+   "Rsi": 0.1,
+   "Rse": 0.1,
+   "Umax": 0.15
+  },
+  "STPW": {
+   "nazwa": "strop nad nieogrzewaną piwnicą",
+   "Rsi": 0.17,
+   "Rse": 0.17,
+   "Umax": 0.25
+  },
+  "PG": {
+   "nazwa": "podłoga na gruncie (uproszcz., bez PN-EN ISO 13370)",
+   "Rsi": 0.17,
+   "Rse": 0.0,
+   "Umax": 0.3
+  },
+  "OK": {
+   "nazwa": "okno",
+   "Umax": 0.9,
+   "stolarka": true
+  },
+  "OKD": {
+   "nazwa": "okno połaciowe",
+   "Umax": 1.1,
+   "stolarka": true
+  },
+  "DZ": {
+   "nazwa": "drzwi zewnętrzne",
+   "Umax": 1.3,
+   "stolarka": true
+  }
+ },
+ "_przegrody_opis": "Rsi/Rse wg PN-EN ISO 6946, Umax wg WT 2021 (ti >= 16 C) - do sprawdzenia z aktualnym rozporzadzeniem",
+ "materialy": {
+  "tynk cementowo-wapienny": 0.82,
+  "tynk gipsowy": 0.4,
+  "beton": 1.7,
+  "żelbet": 2.5,
+  "cegła pełna": 0.77,
+  "cegła kratówka": 0.56,
+  "bloczek silikatowy": 0.9,
+  "beton komórkowy 600": 0.21,
+  "pustak ceramiczny": 0.3,
+  "wylewka cementowa": 1.0,
+  "płyta g-k": 0.25,
+  "drewno sosnowe": 0.16,
+  "styropian EPS 040": 0.04,
+  "styropian grafitowy 031": 0.031,
+  "XPS": 0.035,
+  "wełna mineralna 035": 0.035,
+  "wełna mineralna 040": 0.04,
+  "PIR": 0.022,
+  "papa": 0.18
+ },
+ "_materialy_opis": "lambda orientacyjne [W/mK] - podmienic na wartosc z karty wyrobu / PN-EN ISO 10456",
+ "nosniki": {
+  "energia_elektryczna": {
+   "nazwa": "energia elektryczna z sieci",
+   "wi": 2.5,
+   "emisja": 0.553,
+   "jedn": "t_MWh"
+  },
+  "gaz_ziemny": {
+   "nazwa": "gaz ziemny",
+   "wi": 1.1,
+   "emisja": 56.16,
+   "jedn": "kg_GJ"
+  },
+  "LPG": {
+   "nazwa": "gaz płynny LPG (litry!)",
+   "wi": 1.1,
+   "emisja": 63.1,
+   "jedn": "kg_GJ"
+  },
+  "olej_opalowy": {
+   "nazwa": "olej opałowy",
+   "wi": 1.1,
+   "emisja": null,
+   "jedn": "kg_GJ"
+  },
+  "wegiel": {
+   "nazwa": "węgiel kamienny",
+   "wi": 1.1,
+   "emisja": 94.04,
+   "jedn": "kg_GJ"
+  },
+  "biomasa": {
+   "nazwa": "biomasa",
+   "wi": 0.2,
+   "emisja": 0.0,
+   "jedn": "kg_GJ"
+  },
+  "cieplo_sieciowe": {
+   "nazwa": "ciepło sieciowe (wi i emisja z certyfikatu)",
+   "wi": null,
+   "emisja": null,
+   "jedn": "kg_GJ"
+  },
+  "pv": {
+   "nazwa": "energia z PV (własna)",
+   "wi": 0.0,
+   "emisja": 0.0,
+   "jedn": "t_MWh"
+  }
+ },
+ "cele": {
+  "co": "ogrzewanie",
+  "cwu": "c.w.u.",
+  "went": "wentylacja",
+  "chlodz": "chłodzenie",
+  "pomocnicza": "energia pomocnicza",
+  "oswietlenie": "oświetlenie"
+ }
 }

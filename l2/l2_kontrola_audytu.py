@@ -139,10 +139,134 @@ def kontrola(wy):
             U_('błąd', 'inwentaryzacja', f'k{nr}: brak pomieszczeń z obrysem.')
         karta['kondygnacje'].append(kk)
     karta['Af_m2'] = round(karta['Af_m2'], 2); karta['kubatura_m3'] = round(karta['kubatura_m3'], 1)
+    pa = plik_audytu(wy)
+    if os.path.isfile(pa):
+        try:
+            A = json.load(open(pa, encoding='utf-8'))
+            karta['audyt'] = bilans(A, wskazniki(), karta, U_)
+        except (ValueError, TypeError, KeyError) as e:
+            U_('błąd', 'audyt', f'Nie da się odczytać danych audytu: {e}')
     U_('info', 'spójność', f'Jedno źródło liczb: Af = {karta["Af_m2"]:.2f} m², kubatura = {karta["kubatura_m3"]:.1f} m³ – te same wartości w karcie, tekście, załącznikach i wniosku.')
     if karta['wentylacja_min_m3h']:
         U_('info', 'wentylacja', f'Minimalny strumień wg PN-83/B-03430 z nazw pomieszczeń: {karta["wentylacja_min_m3h"]:.0f} m³/h (kuchnie przyjęte jako elektryczne, gazowe 70 m³/h). Niższy strumień tylko z udokumentowanym zużyciem.')
     return {'karta': karta, 'uwagi': uw, 'czas': __import__('time').strftime('%Y-%m-%d %H:%M')}
+
+
+# ------------------------------------------------------------------ modul Audyt (zakladka "Audyt", 4.12.2026 wieczor)
+# audyt.json (jeden na nagranie, w _wynik/l2): przegrody z warstwami, nosniki energii (EU, eta, EK, wi, emisja), PV, funkcja budynku.
+def wskazniki():
+    return json.load(open(os.path.join(TU, 'audyt_wskazniki.json'), encoding='utf-8'))
+
+
+def plik_audytu(wy):
+    """audyt.json lezy zawsze w _wynik/l2 (wspolny dla wersji mapy bez petli i z petlami)."""
+    b = os.path.dirname(wy) if os.path.basename(os.path.normpath(wy)) == 'petle' else wy
+    return os.path.join(b, 'audyt.json')
+
+
+def u_przegrody(p, W):
+    """(U, R) przegrody: stolarka - U z pola U; warstwy - 1/(Rsi + sum d/lambda + Rse)."""
+    t = W['przegrody_typy'].get(p.get('typ'), {})
+    if t.get('stolarka') or not p.get('warstwy'):
+        u = p.get('U')
+        return (float(u) if u not in (None, '') else None), None
+    R = float(t.get('Rsi', 0.13)) + float(t.get('Rse', 0.04))
+    for w in p['warstwy']:
+        d = float(w.get('d_cm') or 0) / 100.0; la = w.get('lambda')
+        if d <= 0:
+            continue
+        if la in (None, '') or float(la) <= 0:
+            return None, None
+        R += d / float(la)
+    return 1.0 / R, R
+
+
+def bilans(A, W, karta, U_):
+    """Kontrole przegrod i bilansu (lista BGK Piotra) + podsumowanie EK/EP/CO2. Zwraca slownik do karty."""
+    T = W['przegrody_typy']; N = W['nosniki']; ref = W['emisja'].get('_bledne_spotykane', {})
+    out = {'przegrody': [], 'nosniki': [], 'EU': 0.0, 'EK': 0.0, 'EP': 0.0, 'CO2_t': 0.0}
+    # --- przegrody
+    typy = set()
+    for p in A.get('przegrody') or []:
+        u, R = u_przegrody(p, W); t = T.get(p.get('typ'), {}); typy.add(p.get('typ'))
+        nz = p.get('nazwa') or t.get('nazwa') or '?'
+        out['przegrody'].append({'nazwa': nz, 'typ': p.get('typ'), 'U': round(u, 3) if u else None, 'Umax': t.get('Umax')})
+        if u is None:
+            U_('błąd', 'przegrody', f'„{nz}”: nie da się policzyć U – brak λ w warstwie albo brak U stolarki.')
+        elif t.get('Umax') and u > t['Umax'] + 1e-9:
+            U_('info', 'przegrody', f'„{nz}”: U = {u:.3f} W/m²K > Umax {t["Umax"]:.2f} (WT 2021) – kandydat do termomodernizacji; w wariantach min. 3 grubości izolacji.')
+    if A.get('przegrody'):
+        if not typy & {'DACH', 'STP'}:
+            U_('uwaga', 'przegrody', 'Brak przegrody górnej (dach / stropodach / strop pod poddaszem) – pominięcie wymaga uzasadnienia.')
+        if not typy & {'PG', 'STPW'}:
+            U_('uwaga', 'przegrody', 'Brak przegrody dolnej (podłoga na gruncie / strop nad piwnicą) – pominięcie wymaga uzasadnienia.')
+        ile_dz = sum(q['drzwi_szt'] for q in karta['otwory_wg_stron'].values())
+        if ile_dz and 'DZ' not in typy:
+            U_('uwaga', 'przegrody', f'Na skanie {ile_dz} drzwi zewnętrznych, a brak przegrody „drzwi zewnętrzne”.')
+        ile_ok = sum(q['okna_szt'] for q in karta['otwory_wg_stron'].values())
+        if ile_ok and 'OK' not in typy:
+            U_('uwaga', 'przegrody', f'Na skanie {ile_ok} okien zewnętrznych, a brak przegrody „okno”.')
+    else:
+        U_('uwaga', 'przegrody', 'Nie wpisano przegród – w zakładce Audyt dodaj ściany, stropy, okna i drzwi.')
+    # --- nosniki
+    cele = {}
+    for i, n in enumerate(A.get('nosniki') or [], 1):
+        r = n.get('rodzaj'); d = N.get(r, {}); nz = d.get('nazwa', r or '?'); cel = n.get('cel') or 'co'
+        f = lambda k: (float(n[k]) if n.get(k) not in (None, '') else None)
+        EU, eta, EK, wi, em = f('EU'), f('eta'), f('EK'), f('wi'), f('emisja')
+        if EU is not None and eta:
+            EK = EU / eta
+        if EK is None:
+            U_('błąd', 'bilans', f'Nośnik {i} ({nz}, {cel}): brak EK (albo EU i sprawności ηtot).'); continue
+        if wi is None:
+            wi = d.get('wi')
+        if em is None:
+            em = d.get('emisja')
+        if wi is None:
+            U_('błąd', 'bilans', f'Nośnik {i} ({nz}): brak wi – dla ciepła sieciowego z certyfikatu dostawcy.'); wi = 0.0
+        elif d.get('wi') is not None and abs(wi - d['wi']) > 1e-6:
+            U_('błąd', 'bilans', f'Nośnik {i} ({nz}): wi = {wi:g}, a dla tego nośnika {d["wi"]:g} – błędne EP (ocena negatywna).')
+        kl = r if r in ('wegiel', 'gaz_ziemny', 'LPG') else ('energia_elektryczna' if r == 'energia_elektryczna' else None)
+        jk = 'energia_elektryczna_t_MWh' if kl == 'energia_elektryczna' else (f'{kl}_kg_GJ' if kl else None)
+        if em is None:
+            U_('błąd', 'bilans', f'Nośnik {i} ({nz}): brak wskaźnika emisji CO₂.'); em = 0.0
+        elif jk and any(abs(em - b) < 1e-6 for b in ref.get(jk, [])):
+            U_('błąd', 'bilans', f'Nośnik {i} ({nz}): wskaźnik emisji {em:g} to spotykana błędna wartość – aktualny {d.get("emisja"):g}.')
+        elif d.get('emisja') is not None and abs(em - d['emisja']) > 1e-6:
+            U_('uwaga', 'bilans', f'Nośnik {i} ({nz}): wskaźnik emisji {em:g} ≠ referencyjny {d["emisja"]:g} – sprawdź źródło (KOBiZE).')
+        co2 = EK / 1000.0 * em if d.get('jedn') == 't_MWh' else EK * 0.0036 * em / 1000.0     # t/rok; kWh x 0,0036 GJ/kWh
+        rec = {'nr': i, 'rodzaj': r, 'nazwa': nz, 'cel': cel, 'EU': EU, 'eta': eta, 'EK': round(EK, 1), 'wi': wi, 'EP': round(EK * wi, 1),
+               'emisja': em, 'CO2_t': round(co2, 3)}
+        out['nosniki'].append(rec); cele.setdefault(cel, []).append(rec)
+        out['EK'] += EK; out['EP'] += EK * wi; out['CO2_t'] += co2; out['EU'] += EU or 0.0
+        if r == 'LPG' and (n.get('jedn_zuzycia') or '').lower().startswith('m'):
+            U_('błąd', 'bilans', f'Nośnik {i} (LPG): zużycie w m³ – LPG rozlicza się w litrach.')
+    for cel, L in cele.items():
+        e = [x['eta'] for x in L if x['eta']]
+        if len(L) > 1 and len(e) > 1 and len(set(e)) == 1 and len({x['rodzaj'] for x in L}) > 1:
+            U_('uwaga', 'bilans', f'{W["cele"].get(cel, cel)}: ta sama sprawność {e[0]:g} dla różnych nośników – czy to nie jedna uśredniona? ηH,tot osobno dla każdego.')
+    if A.get('nosniki'):
+        if 'pomocnicza' not in cele:
+            U_('błąd', 'bilans', 'Brak energii pomocniczej (pompy, sterowanie, wentylatory) w EK/EP/CO₂.')
+        if (A.get('funkcja') or 'mieszkalny') != 'mieszkalny' and 'oswietlenie' not in cele:
+            U_('błąd', 'bilans', 'Budynek niemieszkalny bez oświetlenia w EK/EP/CO₂.')
+    # --- PV
+    pv = A.get('pv') or {}; prod = float(pv.get('produkcja') or 0)
+    pv_przyp = sum(x['EK'] for x in out['nosniki'] if x['rodzaj'] == 'pv')
+    if pv_przyp and not prod:
+        U_('błąd', 'OZE', 'Przypisano energię z PV, a nie podano rocznej produkcji instalacji.')
+    elif prod and pv_przyp > prod + 0.5:
+        U_('błąd', 'OZE', f'Energia z PV przypisana ({pv_przyp:.0f} kWh) większa niż roczna produkcja ({prod:.0f} kWh).')
+    elif prod and pv_przyp > 0.6 * prod:
+        U_('uwaga', 'OZE', f'Z PV przypisano {pv_przyp / prod * 100:.0f} % produkcji – realna autokonsumpcja to zwykle 50–60 %; bez bilansu miesięcznego zawyżone.')
+    Af = karta.get('Af_m2') or 0
+    for k in ('EU', 'EK', 'EP', 'CO2_t'):
+        out[k] = round(out[k], 3 if k == 'CO2_t' else 1)
+    if Af > 0 and out['nosniki']:
+        out['EU_m2'] = round(out['EU'] / Af, 1) if out['EU'] else None
+        out['EK_m2'] = round(out['EK'] / Af, 1); out['EP_m2'] = round(out['EP'] / Af, 1)
+        U_('info', 'bilans', f'EK = {out["EK_m2"]:.1f}, EP = {out["EP_m2"]:.1f} kWh/(m²·rok), CO₂ = {out["CO2_t"]:.2f} t/rok (Af = {Af:.2f} m² ze skanu).')
+    return out
 
 
 def tekst(R):
@@ -152,6 +276,18 @@ def tekst(R):
         for s_ in STRONY:
             if s_ in k['otwory_wg_stron']:
                 q = k['otwory_wg_stron'][s_]; L.append(f"  {s_:>2}: okna {q['okna_szt']} szt. {q['okna_m2']:.2f} m²   drzwi {q['drzwi_szt']} szt. {q['drzwi_m2']:.2f} m²")
+        L.append('')
+    a = k.get('audyt') or {}
+    if a.get('przegrody'):
+        L.append('Przegrody:')
+        for p in a['przegrody']:
+            L.append(f"  {p['nazwa']}: U = {p['U'] if p['U'] is not None else '?'}  (Umax {p['Umax']})")
+        L.append('')
+    if a.get('nosniki'):
+        L.append('Nośniki (EK kWh/rok, wi, EP kWh/rok, CO2 t/rok):')
+        for n in a['nosniki']:
+            L.append(f"  {n['nr']}. {n['nazwa']} – {n['cel']}: EK {n['EK']:.0f}  wi {n['wi']:g}  EP {n['EP']:.0f}  CO2 {n['CO2_t']:.3f}")
+        L.append(f"  RAZEM: EK {a['EK']:.0f}  EP {a['EP']:.0f}  CO2 {a['CO2_t']:.3f}" + (f"   EK {a['EK_m2']} / EP {a['EP_m2']} kWh/(m2 rok)" if a.get('EP_m2') is not None else ''))
         L.append('')
     for u in R['uwagi']:
         L.append(f"[{u['poziom']}] {u['kat']}: {u['tekst']}")

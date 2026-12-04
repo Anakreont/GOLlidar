@@ -168,7 +168,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
  <div class="zakl" id="zakl">
   <button data-w="wpl2" data-l2="1" class="akt">Plan</button><button data-w="wl3" data-l2="1">3D</button><button data-w="wl2" data-l2="1">Mapa 3D – szczegóły</button>
   <button data-w="w2d" data-d5="1" style="display:none">Rzut D500</button><button data-w="w3d" data-d5="1" style="display:none">Model 3D D500</button><button data-w="wprz" data-d5="1" style="display:none">Przekroje D500</button>
-  <button data-w="wfoto">Zdjęcia</button><button data-w="wzn">Znaczniki i notatki</button><button data-w="winw">Inwentaryzacja</button><button data-w="wpl">Pliki</button>
+  <button data-w="wfoto">Zdjęcia</button><button data-w="wzn">Znaczniki i notatki</button><button data-w="winw">Inwentaryzacja</button><button data-w="waud" data-l2="1">Audyt</button><button data-w="wpl">Pliki</button>
   <button data-w="zaaw" id="zaawB" style="display:none" title="Narzędzia D500 i porównania z rysunkiem CAD – zwykle niepotrzebne">Zaawansowane ▸</button>
   <button data-w="wpor" data-zaaw="1" style="display:none">Porównanie SLAM</button><button data-w="wkaw" data-zaaw="1" style="display:none">Kawałki</button><button data-w="wcad" data-zaaw="1" style="display:none">Rzut CAD</button>
  </div>
@@ -183,6 +183,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
   <section class="widok" id="wprz"><div class="galeria" id="galp"></div></section>
   <section class="widok" id="wzn"><div class="tabela" id="tzn"></div></section>
   <section class="widok" id="winw"><div class="tabela" id="tinw"></div></section>
+  <section class="widok" id="waud"><div class="tabela" id="taud" style="max-width:1100px"></div></section>
   <section class="widok" id="wpl"><div class="tabela" id="tpl"></div></section>
   <section class="widok" id="wpor"><div class="tabela" id="tpor"></div></section>
   <section class="widok" id="wkaw">
@@ -247,7 +248,7 @@ function szuflada(){const m=matchMedia('(max-width:900px)').matches;if(m)documen
  setTimeout(()=>{if($('w2d').classList.contains('akt'))rys();if($('wpl2').classList.contains('akt'))p2Rys()},50)}}
 try{if(localStorage.getItem('lidar_bez_listy'))document.body.classList.add('bez-listy')}catch(e){}
 let ZAAW=false;setTimeout(()=>{if($('bD500'))$('bD500').textContent=d500Wl()?'Ukryj narzędzia D500 (2D)':'Pokaż narzędzia D500 (2D)';try{zakladki()}catch(e){}},0);
-function pokazWidok(w){if(w=='zaaw'){ZAAW=!ZAAW;zakladki();return}document.querySelectorAll('#zakl button').forEach(x=>x.classList.toggle('akt',x.dataset.w==w));document.querySelectorAll('.widok').forEach(x=>x.classList.toggle('akt',x.id==w));if(w=='w2d')rys();if(w=='w3d')tryb3d();if(w=='wkaw')kawEd();if(w=='wl3')l3Wczytaj();if(w=='wpl2')p2Wczytaj()}
+function pokazWidok(w){if(w=='zaaw'){ZAAW=!ZAAW;zakladki();return}document.querySelectorAll('#zakl button').forEach(x=>x.classList.toggle('akt',x.dataset.w==w));document.querySelectorAll('.widok').forEach(x=>x.classList.toggle('akt',x.id==w));if(w=='w2d')rys();if(w=='w3d')tryb3d();if(w=='wkaw')kawEd();if(w=='wl3')l3Wczytaj();if(w=='wpl2')p2Wczytaj();if(w=='waud')audWczytaj()}
 // ---------------------------------------------------------------- lista
 function lista(){fetch('api/sesje').then(r=>r.json()).then(d=>{L=d;rysujListe()})}
 const ZAZN=new Set();
@@ -338,7 +339,7 @@ function otworz(n){OTW=n;fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(O
  const nowa=!P2.n||P2.n!=n;
  // kazdy panel osobno: wyjatek w jednym (np. narzedzia D500 przy nagraniu tylko z L2) nie moze zatrzymac reszty
  // (2.12: Plan/3D nie odswiezaly sie po kliknieciu nagrania)
- [rysujListe,naglowek,galeria,przekroje,znaczniki,inwent,pliki,porownanie,cad,l2,zakladki].forEach(f=>{try{f()}catch(e){console.error('otworz:',f.name,e)}});
+ [rysujListe,naglowek,galeria,przekroje,znaczniki,inwent,pliki,porownanie,cad,l2,zakladki,audOdswiez].forEach(f=>{try{f()}catch(e){console.error('otworz:',f.name,e)}});
  if($('wl3').classList.contains('akt')&&!nowa)l3Wczytaj();
  document.body.classList.remove('lista-otw');
  if(S.czujniki&&S.czujniki.l2&&nowa)pokazWidok('wpl2');   // Piotr 2.12: po kliknieciu nagrania zawsze Plan (3D dopiero po kliknieciu zakladki)
@@ -378,7 +379,6 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
         f3=(f,t,tyt)=>'<a href="#" title="'+(tyt||'')+'" onclick="l2Gen3d(\''+f+'\');return false">'+t+'</a>',ch=!L2.chmura3d||!L2.chmura3d[w];
   pob+='<h5>Rysunki 2D (DXF)</h5>'+a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':ma2('rzut_przekroje.dxf')?'rzut_przekroje.dxf':'rzut.dxf')),'⬇ Rzut: ściany do lica, okna, drzwi, pomieszczenia',ma2('rzut_poprawiony.dxf')?'z poprawionymi pomieszczeniami':'',!jest)+
    (jest?wr('Rysunek: ściany z grubością, wymiary, opisy','wersja próbna','<a href="#" onclick="l2Rysunek(0);return false">⬇ DXF</a><a href="#" onclick="l2Rysunek(1);return false">👁 podgląd</a>'):'')+
-   (jest?wr('Kontrola audytu: Af, kubatura, okna wg stron świata, temperatury, wentylacja','reguły z ocen BGK','<a href="#" onclick="l2Kontrola();return false">✔ sprawdź</a>'):'')+
    b("l2PoziomyPlan()",'⬇ Przekrój poziomy','wysokość cięcia każdej kondygnacji – z zakładki Plan',ch);
   if(prz.length)pob+='<h5>Przekroje pionowe</h5>'+prz.map(p=>a(plik(pre+'przekroj_'+p.nazwa+'.dxf'),'⬇ '+esc(p.nazwa+'–'+p.nazwa),'dł. '+cm(p.dl)+' cm, kond. '+p.kond)).join('');
   pob+='<h5>3D</h5>'+wr('Model ścian','od podłogi do sufitu',f3('model3d.dxf','DXF')+f3('model3d.obj','OBJ')+f3('model3d.stl','STL'))+
@@ -419,6 +419,92 @@ async function l2Termocad(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.
  if(j.blad){dymek(j.blad,1);return}
  dymek('Plik gotowy – pobieram');location.href=plik((w=='petle'?'_wynik/l2/petle/':'_wynik/l2/')+j.plik);
  setTimeout(()=>alert('Plik dla TERMOCAD – co zawiera:\n\n'+(j.wynik||'').split('\n').slice(1).join('\n')),600)}
+// ---------------------------------------------------------------- zakladka Audyt (4.12.2026 wieczor): karta ze skanu, przegrody (U), nosniki (EK/EP/CO2), PV, kontrola wg listy BGK
+let AUD={n:null,a:null,wsk:null,R:null,zm:false};const AUDM={};   // AUDM: niezapisane audyty innych nagran
+const audNum=v=>{v=String(v??'').replace(',','.').trim();return v===''||isNaN(+v)?null:+v};
+function audWer(){return (S&&S.l2||{}).wybor=='petle'?'petle':'bez'}
+async function audWczytaj(){const t=$('taud');if(!S){t.innerHTML='<div class="pusto">Wybierz nagranie.</div>';return}
+ if(AUD.n==S.n&&AUD.a){audRys();return}
+ if(AUD.n&&AUD.n!=S.n&&AUD.zm){AUDM[AUD.n]=AUD;dymek('Niezapisany audyt poprzedniego nagrania czeka – wróć do niego i zapisz',1)}
+ if(AUDM[S.n]){AUD=AUDM[S.n];delete AUDM[S.n];audRys();return}
+ t.innerHTML='<div class="pusto">wczytuję audyt…</div>';const n=S.n;
+ let j;try{j=await (await fetch('api/l2_audyt?n='+encodeURIComponent(n))).json()}catch(e){t.innerHTML='<div class="pusto">Brak połączenia z serwerem.</div>';return}
+ if(!S||S.n!=n)return;if(j.blad){t.innerHTML='<div class="pusto">'+esc(j.blad)+'</div>';return}
+ AUD={n,a:Object.assign({funkcja:'mieszkalny',przegrody:[],nosniki:[],pv:{},uwagi:''},j.audyt||{}),wsk:j.wsk,R:null,zm:false};
+ audRys();audSprawdz(0)}
+function audOdswiez(){if($('waud')&&$('waud').classList.contains('akt'))audWczytaj()}
+function audU(p){const T=AUD.wsk.przegrody_typy[p.typ]||{};if(T.stolarka||!(p.warstwy||[]).length){const u=audNum(p.U);return{U:u,R:null}}
+ let R=(T.Rsi??0.13)+(T.Rse??0.04);for(const w of p.warstwy){const d=(audNum(w.d_cm)||0)/100,l=audNum(w.lambda);if(d<=0)continue;if(!l||l<=0)return{U:null,R:null};R+=d/l}return{U:1/R,R}}
+function audNos(n){const d=AUD.wsk.nosniki[n.rodzaj]||{},EU=audNum(n.EU),eta=audNum(n.eta);let EK=audNum(n.EK);if(EU!=null&&eta)EK=EU/eta;
+ const wi=audNum(n.wi)??d.wi,em=audNum(n.emisja)??d.emisja;if(EK==null)return{EK:null};
+ const co2=em==null?null:(d.jedn=='t_MWh'?EK/1000*em:EK*0.0036*em/1000);return{EK,wi,em,EP:wi==null?null:EK*wi,co2,zEU:EU!=null&&!!eta}}
+function audZm(){AUD.zm=true;const b=$('audZap');if(b){b.textContent='💾 Zapisz i sprawdź *';b.style.background='#b45309'}}
+function audUst(sc,i,k,v,pelny){const o=sc=='p'?AUD.a.przegrody[i]:sc=='n'?AUD.a.nosniki[i]:null;if(o)o[k]=v;audZm();pelny?audRys():audLicz()}
+function audWar(i,j,k,v,pelny){const w=AUD.a.przegrody[i].warstwy[j];w[k]=v;if(k=='mat'&&AUD.wsk.materialy[v]!=null)w.lambda=AUD.wsk.materialy[v];audZm();pelny?audRys():audLicz()}
+function audDodaj(co,i){if(co=='p')AUD.a.przegrody.push({typ:'SZ',nazwa:'',warstwy:[{mat:'tynk cementowo-wapienny',d_cm:1.5,lambda:0.82}]});
+ if(co=='w')AUD.a.przegrody[i].warstwy.push({mat:'',d_cm:'',lambda:''});
+ if(co=='n')AUD.a.nosniki.push({rodzaj:'gaz_ziemny',cel:'co'});audZm();audRys()}
+function audUsun(co,i,j){if(co=='p'){if(!confirm('Usunąć przegrodę „'+(AUD.a.przegrody[i].nazwa||AUD.wsk.przegrody_typy[AUD.a.przegrody[i].typ].nazwa)+'”?'))return;AUD.a.przegrody.splice(i,1)}
+ if(co=='w')AUD.a.przegrody[i].warstwy.splice(j,1);if(co=='n')AUD.a.nosniki.splice(i,1);audZm();audRys()}
+function audLicz(){if(!AUD.a)return;const W=AUD.wsk,Af=AUD.R&&AUD.R.karta?AUD.R.karta.Af_m2:0;
+ AUD.a.przegrody.forEach((p,i)=>{const r=audU(p),T=W.przegrody_typy[p.typ]||{},e=$('audU'+i);if(!e)return;
+  const zle=r.U!=null&&T.Umax&&r.U>T.Umax+1e-9;e.innerHTML=r.U==null?'<b style="color:#b91c1c">U = ? (brak λ / U)</b>':'<b style="color:'+(zle?'#b45309':'#15803d')+'">U = '+liczba(r.U,3)+' W/(m²·K)</b>'+(r.R?' · R = '+liczba(r.R,2)+' m²K/W':'')+(T.Umax?' · Umax WT 2021: '+liczba(T.Umax)+(zle?' – <b>nie spełnia</b>':' – spełnia'):'');
+  (p.warstwy||[]).forEach((w,j)=>{const c=$('audR'+i+'_'+j);if(c){const d=(audNum(w.d_cm)||0)/100,l=audNum(w.lambda);c.textContent=d>0&&l>0?liczba(d/l,3):'–'}})});
+ let s={EK:0,EP:0,co2:0,EU:0};AUD.a.nosniki.forEach((n,i)=>{const r=audNos(n),d=W.nosniki[n.rodzaj]||{};
+  const st=(id,v)=>{const e=$(id);if(e)e.textContent=v};st('audEK'+i,r.EK==null?'–':liczba(r.EK,0));st('audEP'+i,r.EP==null?'–':liczba(r.EP,0));st('audC'+i,r.co2==null?'–':liczba(r.co2,3));
+  const ek=$('audEKi'+i);if(ek){ek.disabled=r.zEU;ek.title=r.zEU?'EK = EU / ηtot (metodologia świadectw)':''}
+  if(r.EK!=null){s.EK+=r.EK;s.EP+=r.EP||0;s.co2+=r.co2||0;s.EU+=audNum(n.EU)||0}});
+ const e=$('audSum');if(e)e.innerHTML='<b>Razem:</b> EK '+liczba(s.EK,0)+' kWh/rok · EP '+liczba(s.EP,0)+' kWh/rok · CO₂ '+liczba(s.co2,2)+' t/rok'+
+  (Af>0&&s.EK?' · <b>EK '+liczba(s.EK/Af,1)+' · EP '+liczba(s.EP/Af,1)+' kWh/(m²·rok)</b>'+(s.EU?' · EU '+liczba(s.EU/Af,1):''):'')+(Af>0?' <span class="mala">(Af '+liczba(Af)+' m² ze skanu)</span>':'')}
+function audRys(){const t=$('taud'),A=AUD.a,W=AUD.wsk;if(!A||!W)return;const R=AUD.R,k=R&&R.karta,w=audWer(),pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
+ const inp=(v,on,st,ph,id)=>'<input class="btn" '+(id?'id="'+id+'" ':'')+'style="'+(st||'width:80px')+'" value="'+esc(v??'')+'"'+(ph!=null?' placeholder="'+esc(ph)+'"':'')+' onchange="'+on+'">',
+       sel=(v,opc,on,st)=>'<select class="btn" style="'+(st||'')+'" onchange="'+on+'">'+opc.map(([a,b])=>'<option value="'+esc(a)+'"'+(a==v?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>';
+ let h='<div class="rzad"><button class="btn gl" id="audZap" onclick="audZapisz()"'+(AUD.zm?' style="background:#b45309"':'')+'>💾 Zapisz i sprawdź'+(AUD.zm?' *':'')+'</button><button class="btn" onclick="audSprawdz(1)">✔ Sprawdź</button>'+
+  '<a class="btn" href="'+plik(pre+'kontrola_audytu.txt')+'">⬇ TXT</a><a class="btn" href="'+plik(pre+'kontrola_audytu.json')+'">⬇ JSON</a>'+
+  '<span class="mala">Funkcja budynku: </span>'+sel(A.funkcja,[['mieszkalny','mieszkalny'],['niemieszkalny','niemieszkalny / usługowy']],"AUD.a.funkcja=this.value;audZm()")+
+  '<span class="mala">mapa: '+(w=='petle'?'z pętlami':'bez pętli')+(A.zapisano?' · zapisano '+esc(A.zapisano):'')+'</span></div>';
+ // 1. karta ze skanu
+ h+='<h3>1. Karta budynku ze skanu</h3>';
+ if(!k)h+='<p class="mala">'+(AUD.blad?esc(AUD.blad):'liczę…')+'</p>';else{
+  const st=['N','NE','E','SE','S','SW','W','NW'].filter(s_=>k.otwory_wg_stron[s_]);
+  h+='<p><b>Af = '+liczba(k.Af_m2)+' m²</b> · <b>kubatura = '+liczba(k.kubatura_m3,1)+' m³</b>'+(k.wentylacja_min_m3h?' · wentylacja min. (PN-83/B-03430) '+liczba(k.wentylacja_min_m3h,0)+' m³/h':'')+'</p>'+
+   '<table><tr><th>kondygnacja</th><th>pomieszczeń</th><th>Af m²</th><th>kubatura m³</th></tr>'+k.kondygnacje.map(q=>'<tr><td>'+esc(q.nazwa)+'</td><td>'+q.pomieszczen+'</td><td>'+liczba(q.Af_m2)+'</td><td>'+liczba(q.kubatura_m3,1)+'</td></tr>').join('')+'</table>'+
+   (st.length?'<table><tr><th>strona</th><th>okna szt.</th><th>okna m²</th><th>drzwi szt.</th><th>drzwi m²</th></tr>'+st.map(s_=>{const q=k.otwory_wg_stron[s_];return'<tr><td>'+s_+'</td><td>'+q.okna_szt+'</td><td>'+liczba(q.okna_m2)+'</td><td>'+q.drzwi_szt+'</td><td>'+liczba(q.drzwi_m2)+'</td></tr>'}).join('')+'</table>':'<p class="mala">Otwory wg stron świata pojawią się po ustawieniu róży wiatrów na Planie.</p>')+
+   '<p class="mala">Pomieszczenia, nazwy, temperatury, okna i drzwi oraz północ poprawiasz na Planie – tu są tylko wyniki. Jedno źródło liczb: te same Af i kubatura idą do TERMOCAD, CSV i kontroli.</p>'}
+ // 2. przegrody
+ const typy=Object.entries(W.przegrody_typy).map(([a,b])=>[a,b.nazwa]),mats=[['','— materiał —']].concat(Object.keys(W.materialy).map(m=>[m,m+' (λ '+String(W.materialy[m]).replace('.',',')+')'])).concat([['inny','inny (wpisz λ)']]);
+ h+='<h3>2. Przegrody – współczynnik U</h3><p class="mala">Warstwy od wewnątrz. Grubość w cm, λ w W/(m·K) – orientacyjne, podmień na kartę wyrobu. Rsi/Rse wg PN-EN ISO 6946, Umax wg WT 2021 (ti ≥ 16 °C).</p>';
+ A.przegrody.forEach((p,i)=>{const T=W.przegrody_typy[p.typ]||{};
+  h+='<div style="background:#fff;border:1px solid var(--linia);border-radius:10px;padding:10px 12px;margin-bottom:10px"><div class="rzad">'+inp(p.nazwa,"audUst('p',"+i+",'nazwa',this.value)",'width:220px',T.nazwa)+sel(p.typ,typy,"audUst('p',"+i+",'typ',this.value,1)")+
+   '<button class="btn" style="color:var(--czerw);margin-left:auto" onclick="audUsun(\'p\','+i+')">✕ usuń</button></div>';
+  if(T.stolarka)h+='<div class="rzad">U stolarki '+inp(p.U,"audUst('p',"+i+",'U',this.value)",'width:80px','np. 1,1')+' W/(m²·K) <span class="mala">z dokumentacji / tabliczki; dla starych okien wg wieku stolarki</span></div>';
+  else h+='<table style="margin-bottom:6px"><tr><th>materiał</th><th>d cm</th><th>λ</th><th>R</th><th></th></tr>'+(p.warstwy||[]).map((x,j)=>'<tr><td>'+sel(W.materialy[x.mat]!=null||!x.mat?x.mat:'inny',mats,"audWar("+i+","+j+",'mat',this.value,1)",'max-width:260px')+
+   (W.materialy[x.mat]==null&&x.mat?' '+inp(x.mat=='inny'?'':x.mat,"audWar("+i+","+j+",'mat',this.value||'inny')",'width:120px','nazwa'):'')+'</td><td>'+inp(x.d_cm,"audWar("+i+","+j+",'d_cm',this.value)",'width:60px')+'</td><td>'+inp(x.lambda,"audWar("+i+","+j+",'lambda',this.value)",'width:70px')+
+   '</td><td id="audR'+i+'_'+j+'">–</td><td><button class="btn" onclick="audUsun(\'w\','+i+','+j+')">✕</button></td></tr>').join('')+'</table><button class="btn" onclick="audDodaj(\'w\','+i+')">+ warstwa</button>';
+  h+='<div id="audU'+i+'" style="margin-top:6px"></div></div>'});
+ h+='<button class="btn" onclick="audDodaj(\'p\')">+ przegroda</button>';
+ // 3. nosniki
+ const ros=Object.entries(W.nosniki).map(([a,b])=>[a,b.nazwa]),cele=Object.entries(W.cele);
+ h+='<h3>3. Nośniki energii – EK, EP, CO₂</h3><p class="mala">Każdy nośnik i każde źródło osobno (osobne wi, emisja i ηtot). Wpisz EU (QK,nd) i ηtot – EK policzy się jak w metodologii świadectw (EU / ηtot) – albo samo EK. Puste wi i emisja = wartości referencyjne (do sprawdzenia z rozporządzeniem i KOBiZE). Energia elektryczna: wi 2,5 także dla pompy ciepła.</p>'+
+  '<div style="overflow-x:auto"><table><tr><th>nośnik</th><th>cel</th><th>EU kWh/rok</th><th>ηtot</th><th>EK kWh/rok</th><th>wi</th><th>emisja</th><th>EP kWh/rok</th><th>CO₂ t/rok</th><th></th></tr>'+
+  A.nosniki.map((n,i)=>{const d=W.nosniki[n.rodzaj]||{};return'<tr><td>'+sel(n.rodzaj,ros,"audUst('n',"+i+",'rodzaj',this.value,1)",'max-width:210px')+'</td><td>'+sel(n.cel,cele,"audUst('n',"+i+",'cel',this.value)")+'</td><td>'+inp(n.EU,"audUst('n',"+i+",'EU',this.value)",'width:90px')+'</td><td>'+inp(n.eta,"audUst('n',"+i+",'eta',this.value)",'width:60px','0,85')+
+   '</td><td>'+inp(n.EK,"audUst('n',"+i+",'EK',this.value)",'width:90px','',"audEKi"+i)+' <span class="mala" id="audEK'+i+'"></span></td><td>'+inp(n.wi,"audUst('n',"+i+",'wi',this.value)",'width:55px',d.wi??'?')+'</td><td>'+inp(n.emisja,"audUst('n',"+i+",'emisja',this.value)",'width:70px',d.emisja??'?')+' <span class="mala">'+(d.jedn=='t_MWh'?'t/MWh':'kg/GJ')+'</span></td><td id="audEP'+i+'">–</td><td id="audC'+i+'">–</td><td><button class="btn" onclick="audUsun(\'n\','+i+')">✕</button></td></tr>'}).join('')+
+  '</table></div><div class="rzad"><button class="btn" onclick="audDodaj(\'n\')">+ nośnik</button></div><p id="audSum"></p>';
+ // 4. PV i notatki
+ h+='<h3>4. Fotowoltaika</h3><div class="rzad">Roczna produkcja PV '+inp((A.pv||{}).produkcja,"AUD.a.pv=AUD.a.pv||{};AUD.a.pv.produkcja=this.value;audZm()",'width:100px')+' kWh/rok <span class="mala">energię z PV przypisaną budynkowi dodaj jako nośnik „energia z PV” – suma nie może przekroczyć produkcji (realnie 50–60 %, z bilansem miesięcznym)</span></div>';
+ h+='<h3>5. Notatki audytora</h3><textarea class="btn" style="width:100%;min-height:70px" onchange="AUD.a.uwagi=this.value;audZm()">'+esc(A.uwagi||'')+'</textarea>';
+ // 6. kontrola
+ const kol={'błąd':'#b91c1c','uwaga':'#b45309','info':'#1d4ed8'};
+ h+='<h3>6. Kontrola (reguły z ocen BGK)</h3>'+(R&&R.uwagi?'<p class="mala">błędy: '+R.uwagi.filter(u=>u.poziom=='błąd').length+' · uwagi: '+R.uwagi.filter(u=>u.poziom=='uwaga').length+' · '+esc(R.czas||'')+(AUD.zm?' · <b>są niezapisane zmiany – wynik może być nieaktualny</b>':'')+'</p>'+
+  ['błąd','uwaga','info'].map(p=>R.uwagi.filter(u=>u.poziom==p).map(u=>'<div style="margin:4px 0;color:'+kol[p]+'"><b>'+esc(u.poziom)+'</b> · '+esc(u.kat)+': '+esc(u.tekst)+'</div>').join('')).join(''):'<p class="mala">'+(AUD.blad?esc(AUD.blad):'—')+'</p>');
+ t.innerHTML=h;audLicz()}
+async function audSprawdz(kom){const n=S.n,w=audWer();if(kom){if(AUD.zm){audZapisz();return}dymek('Sprawdzam…');$('dymek').style.background='#374151'}
+ let j;try{j=await (await fetch('api/l2_kontrola_audytu?n='+encodeURIComponent(n)+'&w='+w,{method:'POST'})).json()}catch(e){AUD.blad='Brak połączenia z serwerem';if(kom)dymek(AUD.blad,1);audRys();return}
+ if(!S||S.n!=n)return;if(j.blad){AUD.blad=j.blad;AUD.R=null;if(kom)dymek(j.blad,1)}else{AUD.R=j;AUD.blad=null;if(kom)dymek('Sprawdzono')}audRys()}
+async function audZapisz(){const n=S.n,w=audWer();dymek('Zapisuję audyt…');$('dymek').style.background='#374151';
+ let j;try{j=await (await fetch('api/l2_audyt?n='+encodeURIComponent(n)+'&w='+w,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(AUD.a)})).json()}catch(e){dymek('Brak połączenia – NIE zapisano',1);return}
+ if(j.blad){dymek('NIE zapisano: '+j.blad,1);return}if(!S||S.n!=n)return;AUD.zm=false;AUD.a.zapisano=j.zapisano;
+ if(j.blad_kontroli){AUD.blad=j.blad_kontroli;dymek('Zapisano audyt ('+j.zapisano+'), kontrola: '+j.blad_kontroli,1)}else{AUD.R=j;AUD.blad=null;dymek('Zapisano audyt i sprawdzono ('+j.zapisano+')')}audRys()}
 async function l2Kontrola(){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',pre=w=='petle'?'_wynik/l2/petle/':'_wynik/l2/';dymek('Sprawdzam…');$('dymek').style.background='#374151';
  let j;try{j=await (await fetch('api/l2_kontrola_audytu?n='+encodeURIComponent(S.n)+'&w='+w,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return}
  if(j.blad){dymek(j.blad,1);return}dymek('Gotowe');const k=j.karta,kol={'błąd':'#b91c1c','uwaga':'#b45309','info':'#1d4ed8'},ile=p=>j.uwagi.filter(u=>u.poziom==p).length;
@@ -787,7 +873,7 @@ async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  let r,j;try{r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);j=await r.json()}catch(e){pan.innerHTML='Brak połączenia z serwerem';return}
  if(!S||S.n+'|'+p2W()!=kl)return;
  if(!r.ok){P2.d=null;P2.klucz=null;p2Rys();clearTimeout(P2.t);
-  pan.innerHTML='<h3>Plan</h3>'+(j.liczy?'<p>⏳ Liczę rzut z chmury… (odświeżę sam)</p>':j.przelicz?'<p class="mala">Ta mapa jest z wcześniejszej wersji programu – nie ma danych do interaktywnego planu.</p><p><button class="btn gl" onclick="l2Rzut()">↻ Przelicz rzut z gotowej chmury (ok. 1 min)</button></p>':'<p class="mala">Najpierw policz mapę: menu ⚙ Przelicz → Policz mapę.</p>');
+  pan.innerHTML='<h3>Plan</h3>'+(j.liczy?'<p>⏳ Liczę rzut z chmury… (odświeżę sam)</p>':j.przelicz?'<p class="mala">Chmura punktów jest (3D działa), ale rzutu 2D dla tej wersji mapy nie ma – liczenie rzutu się nie udało albo jeszcze go nie było.</p><p><button class="btn gl" onclick="l2Rzut()">↻ Przelicz rzut z gotowej chmury (ok. 1 min)</button></p>'+(j.log?'<details><summary class="mala">dlaczego (log)</summary><pre style="white-space:pre-wrap;font-size:11px">'+esc(j.log)+'</pre></details>':''):'<p class="mala">Najpierw policz mapę: menu ⚙ Przelicz → Policz mapę.</p>');
   if(j.liczy)P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000);return}
  const nowy=P2.klucz!=kl;if(nowy&&P2.obCel!=null)P2.obCel=null;P2.d=j;P2.klucz=kl;if(P2.k>=j.kondygnacje.length)P2.k=0;const obKoniec=p2ObPoWczytaniu(j,nowy);
  if(j.liczy){clearTimeout(P2.t);P2.t=setTimeout(()=>{if($('wpl2').classList.contains('akt'))p2Wczytaj(1)},5000)}

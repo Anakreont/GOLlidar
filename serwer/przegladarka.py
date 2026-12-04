@@ -1122,7 +1122,10 @@ def stan_l2(n, k):
         except (ValueError, AttributeError):
             pass
     return {'stan': st, 'pliki': pliki, 'wysokosci': wys, 'otwory': otw, 'pomieszczenia': pom, 'dostepne': bool(skrypt_l2()) and zrodlo_l2(k) != 'chmura', 'petle': petle, 'kontrola': kontrola,
-            'wybor': wybor if (wybor == 'bez' or (petle and '_wynik/l2/petle/rzut.dxf' in petle['pliki'])) else 'bez',
+            # 4.12.2026: bez rzutu z petlami zostaje wersja z petlami, gdy jest jej chmura (wersja bez petli od 3.12 nie ma planu -
+            # Plan pokazywal wtedy "starsza wersja programu", a 3D dzialalo); Plan zaproponuje przeliczenie rzutu z tej chmury
+            'wybor': wybor if (wybor == 'bez' or (petle and '_wynik/l2/petle/rzut.dxf' in petle['pliki'])
+                               or os.path.isfile(os.path.join(wy, 'petle', 'chmura.pcd'))) else 'bez',
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)),
@@ -1300,12 +1303,29 @@ class H(BaseHTTPRequestHandler):
             Q = Q[((Q >= mn - 0.2) & (Q <= mx + 0.2)).all(1)]
             ij = np.unique(np.floor(Q / 0.04).astype(np.int64), axis=0) * 0.04 + 0.02 if len(Q) else np.zeros((0, 2))
             return self._json({'h': h, 'grub': grub, 'z': round(float(z), 3), 'pkt': np.round(ij, 2).tolist()})
+        if u.path == '/api/l2_audyt':
+            # 4.12.2026: zakladka Audyt - dane audytu (przegrody, nosniki, PV) + wskazniki referencyjne
+            pa = os.path.join(l2_wy(k, 'bez'), 'audyt.json')
+            try:
+                a = json.load(open(pa, encoding='utf-8')) if os.path.isfile(pa) else {}
+            except (OSError, ValueError):
+                a = {}
+            wsk = json.load(open(os.path.join(REPO, 'l2', 'audyt_wskazniki.json'), encoding='utf-8'))
+            return self._json({'audyt': a, 'wsk': wsk})
         if u.path == '/api/l2_plan':
             # dane interaktywnego planu L2: geometria z plan.json + przekroje + zdjecia/znaczniki polozone na trasie
             wy = l2_wy(k, q.get('w'))
             pp = os.path.join(wy, 'plan.json')
             if not os.path.isfile(pp):
-                return self._json({'blad': 'brak plan.json', 'przelicz': os.path.isfile(os.path.join(wy, 'chmura.pcd')),
+                log_ = ''
+                for f_ in ('rzut2.log', 'rzut.log', 'blad.txt'):
+                    try:
+                        log_ = open(os.path.join(wy, f_), encoding='utf-8', errors='replace').read()[-500:].strip()
+                        if log_:
+                            log_ = f_ + ': ' + log_; break
+                    except OSError:
+                        pass
+                return self._json({'blad': 'brak plan.json', 'przelicz': os.path.isfile(os.path.join(wy, 'chmura.pcd')), 'log': log_,
                                    'liczy': W_L2N.get((q['n'], q.get('w') or 'bez'))}, 404)
             pl = json.load(open(pp, encoding='utf-8'))
             pj = os.path.join(wy, 'przekroje.json')
@@ -1826,6 +1846,30 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'blad': bl}, 500)
             return self._json({'ok': True, 'plik': 'rysunek.dxf', 'wynik': r.stdout.strip()[-3000:],
                                'podglady': sorted(f for f in os.listdir(wy) if re.fullmatch(r'rysunek_k-?\d{1,2}\.png', f))})
+        if u.path == '/api/l2_audyt':
+            # zapis danych audytu (zakladka Audyt) i od razu kontrola - wspolne dla obu wersji mapy
+            if not os.path.isdir(l2_wy(k, 'bez')):
+                return self._json({'blad': 'brak mapy tego nagrania'}, 409)
+            dl = int(self.headers.get('Content-Length') or 0)
+            try:
+                d = json.loads(self.rfile.read(min(dl, 1000000)) or b'{}')
+                if not isinstance(d, dict):
+                    raise ValueError
+                a = {'funkcja': 'niemieszkalny' if d.get('funkcja') == 'niemieszkalny' else 'mieszkalny',
+                     'przegrody': list(d.get('przegrody') or [])[:200], 'nosniki': list(d.get('nosniki') or [])[:100],
+                     'pv': dict(d.get('pv') or {}), 'uwagi': str(d.get('uwagi') or '')[:20000], 'zapisano': time.strftime('%Y-%m-%d %H:%M')}
+            except (ValueError, TypeError):
+                return self._json({'blad': 'zle dane audytu'}, 400)
+            pa = os.path.join(l2_wy(k, 'bez'), 'audyt.json')
+            json.dump(a, open(pa + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1); os.replace(pa + '.tmp', pa)
+            w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
+            if not os.path.isfile(os.path.join(wy, 'plan.json')):
+                return self._json({'ok': True, 'zapisano': a['zapisano'], 'blad_kontroli': 'brak planu - kontrola po policzeniu rzutu'})
+            r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_kontrola_audytu.py'), wy], capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
+            if r.returncode != 0:
+                return self._json({'ok': True, 'zapisano': a['zapisano'], 'blad_kontroli': (r.stderr or r.stdout)[-600:]})
+            R = json.load(open(os.path.join(wy, 'kontrola_audytu.json'), encoding='utf-8')); R['ok'] = True; R['zapisano'] = a['zapisano']
+            return self._json(R)
         if u.path == '/api/l2_kontrola_audytu':
             # 4.12.2026: kontrola audytu (geometria, otwory wg stron swiata, temperatury, wentylacja) - reguly z ocen BGK Piotra
             w = 'petle' if q.get('w') == 'petle' else 'bez'; wy = l2_wy(k, w)
