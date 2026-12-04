@@ -762,10 +762,10 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
  if(zaj){const n=S.n;l2T=setTimeout(()=>{if(S&&S.n==n)fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(S&&S.n==n){const by=S.l2.stan;S.l2=d.l2;l2();if(by!=d.l2.stan)naglowek()}})},15000)}}
 // ---------------------------------------------------------------- Plan L2 (interaktywny): api/l2_plan -> plan.json z l2_rzut.py + przekroje + znaczniki na trasie
 const P2={d:null,n:null,klucz:null,k:0,w:{x:0,y:0,s:40},nar:'reka',A:null,kur:null,grub:10,poly:[],pomiary:[],shift:false,
- war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,przek:1,siatka:1}};
+ war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,kam:1,przek:1,siatka:1}};
 try{if(localStorage.getItem('p2lupa')==='0')P2.lupa=false}catch(e){}
-const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',przek:'Przekroje',siatka:'Siatka 100 cm'};
-const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',przek:'#9333ea',siatka:'#cbd5e1'};
+const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',kam:'Klatki kamery',przek:'Przekroje',siatka:'Siatka 100 cm'};
+const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',kam:'#f97316',przek:'#9333ea',siatka:'#cbd5e1'};
 function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!(S.czujniki||{}).l2){P2.d=null;pan.innerHTML='<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';p2Rys();return}
@@ -902,6 +902,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.przek)(P2.d.przekroje||[]).filter(p=>p.kond==k.nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   const A=[a[0]-t[0]*.5,a[1]-t[1]*.5],B=[b[0]+t[0]*.5,b[1]+t[1]*.5];linia([A,B],P2KOL.przek,2,[10,4,2,4]);
   [A,B].forEach(q=>{linia([q,[q[0]+n[0]*.6,q[1]+n[1]*.6]],P2KOL.przek,2.5);const[x,y]=E(q[0]+n[0]*.95,q[1]+n[1]*.95);g.fillStyle=P2KOL.przek;g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.font='700 12px system-ui';g.textAlign='center';g.fillText(p.nazwa,x,y+4)})});
+ if(V.kam)(P2.d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[x,y]=E(z.x,z.y),sel=P2.kamSel===i;g.fillStyle=sel?'#c2410c':'rgba(249,115,22,.85)';g.strokeStyle='#fff';g.lineWidth=sel?2:1;g.beginPath();g.arc(x,y,sel?8:4.5,0,7);g.fill();g.stroke()});
  if(V.zn)(P2.d.znaczniki||[]).filter(z=>(z.k||0)==P2.k).forEach(z=>{const[x,y]=E(z.x,z.y);
   if(z.rodzaj=='sala'){g.fillStyle='#1e3a8a';g.font='600 12px system-ui';g.textAlign='center';g.fillText('⌖ '+z.opis,x,y-6);return}
   g.fillStyle=z.rodzaj=='foto'?'#2563eb':'#16a34a';g.beginPath();g.arc(x,y,9,0,7);g.fill();g.fillStyle='#fff';g.font='11px system-ui';g.textAlign='center';g.fillText(z.rodzaj=='foto'?'📷':'✎',x,y+4)});
@@ -1021,6 +1022,12 @@ function p2Pokaz(nz){const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',o=
 function p2Foto(z){const o=$('p2img');o.innerHTML=(z.plik?'<img src="'+plik(z.plik)+'">':'')+'<div>'+(z.rodzaj=='foto'?'📷 ':'✎ ')+esc(z.opis||z.plik||'')+' · '+new Date(z.t*1000).toLocaleTimeString('pl')+'</div>';o.style.display='flex'}
 function p2Idz(i){const z=P2.d.znaczniki[i];if(!z)return;if((z.k||0)!=P2.k){P2.k=z.k||0;p2Narzedzia();p2Panel()}P2.w.x=z.x;P2.w.y=z.y;P2.w.s=Math.max(P2.w.s,60);p2Rys();p2Foto(z)}
 function p2Usun(nz){if(confirm('Usunąć przekrój '+nz+'–'+nz+'?'))post('api/l2_przekroj_usun?n='+S.n+'&w='+p2W()+'&nazwa='+nz,()=>p2Wczytaj(1))}
+function p2Klatka(i){const K=(P2.d&&P2.d.klatki)||[];if(i<0||i>=K.length)return;P2.kamSel=i;const z=K[i],u='klatka?n='+encodeURIComponent(S.n)+'&poz='+z.poz;
+ $('mokno').innerHTML='<h3>Klatka kamery '+(i+1)+' / '+K.length+' · '+z.t.toFixed(0)+' s</h3><a href="'+u+'" target="_blank"><img src="'+u+'" style="width:100%;max-height:70vh;object-fit:contain;background:#111;border-radius:8px"></a>'+
+  '<div class="rzad" style="margin-top:8px"><button class="btn" onclick="p2Klatka('+(i-1)+')"'+(i>0?'':' disabled')+'>◀ poprzednia</button><button class="btn" onclick="p2Klatka('+(i+1)+')"'+(i<K.length-1?'':' disabled')+'>następna ▶</button>'+
+  '<button class="btn" onclick="zamknij()">Zamknij ✕</button></div><p class="mala">Kamera patrzy do tyłu. Twarze zamazane. Pomarańczowa kropka na planie = miejsce klatki.</p>';
+ $('modal').classList.add('otw');p2Rys()}
+document.addEventListener('keydown',e=>{if(P2.kamSel!=null&&$('modal').classList.contains('otw')){if(e.key=='ArrowLeft')p2Klatka(P2.kamSel-1);if(e.key=='ArrowRight')p2Klatka(P2.kamSel+1)}});
 async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
  if(p2SnapOn()){const sn=p2Snap(x,y);if(sn)[x,y]=sn.p}
  if(P2.nar.startsWith('p_')){const n=P2.nar;
@@ -1043,6 +1050,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
   if(j){await p2Wczytaj(1);const m=(j.wynik||'').match(/NAZWA (\S+)/);if(m)p2Pokaz(m[1])}return}
  // klik w znacznik albo litere przekroju
  const E=p2E;let naj=null,dm=14;(P2.war.zn?d.znaczniki||[]:[]).filter(z=>(z.k||0)==P2.k&&z.rodzaj!='sala').forEach(z=>{const[a,b]=E(z.x,z.y),q=Math.hypot(a-px,b-py);if(q<dm){dm=q;naj=()=>p2Foto(z)}});
+ if(!naj&&P2.war.kam){let dk=10;(d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[a,b]=E(z.x,z.y),q=Math.hypot(a-px,b-py);if(q<dk){dk=q;naj=()=>p2Klatka(i)}})}
  (P2.war.przek?d.przekroje||[]:[]).filter(p=>p.kond==p2K().nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   [[a[0]-t[0]*.5,a[1]-t[1]*.5],[b[0]+t[0]*.5,b[1]+t[1]*.5]].forEach(q=>{const[u,v]=E(q[0]+n[0]*.95,q[1]+n[1]*.95),qq=Math.hypot(u-px,v-py);if(qq<dm){dm=qq;naj=()=>p2Pokaz(p.nazwa)}})});
  if(naj)naj()}

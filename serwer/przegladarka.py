@@ -873,6 +873,23 @@ def znaczniki_na_trasie(k, trasa):
     return out
 
 
+def klatki_na_trasie(k, trasa):
+    """Klatki kamery plecaka (kamera_anon.bin, twarze zamazane) -> punkt trasy w chwili klatki. Czas klatki to czas maliny
+    w ns jak w znacznikach. Zwraca [{poz, t (s od pierwszej klatki), x, y, k}]."""
+    _p, L = klatki_kamery(k)
+    if len(trasa) < 2 or not L:
+        return []
+    import bisect
+    T = [p[0] for p in trasa]; t0 = L[0][1]; out = []
+    for poz, t_ns, _n in L:
+        t = t_ns / 1e9
+        if not (T[0] - 5 <= t <= T[-1] + 5):
+            continue
+        i = min(len(T) - 1, bisect.bisect_left(T, t)); p = trasa[i]
+        out.append({'poz': poz, 't': round((t_ns - t0) / 1e9, 1), 'x': p[1], 'y': p[2], 'k': p[4] if len(p) > 4 else 0})
+    return out
+
+
 def postep_l2(n, k):
     """Postep liczenia mapy L2 z przebieg.log: {'proc', 'etap', 'eta_s'} albo {'poz', 'etap'} w kolejce.
     Etapy l2_mapa.sh: przygotowanie (twarze, l2.bag) 0-10 %, Point-LIO (odtwarza nagranie w czasie rzeczywistym,
@@ -1244,6 +1261,7 @@ class H(BaseHTTPRequestHandler):
             pj = os.path.join(wy, 'przekroje.json')
             pl['przekroje'] = json.load(open(pj, encoding='utf-8')) if os.path.isfile(pj) else []
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
+            pl['klatki'] = klatki_na_trasie(k, pl.get('trasa') or [])
             pl['liczy'] = W_L2N.get((q['n'], q.get('w') or 'bez'))
             pl['rzut_blad'] = W_L2_BLAD.get((q['n'], q.get('w') or 'bez'))
             pr = os.path.join(wy, 'pomieszczenia_poprawione.json')     # reczne poprawki pomieszczen (l2_pom_edycja.py)
