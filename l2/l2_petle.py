@@ -714,6 +714,43 @@ def pozy_geste(poz, czasy, zyro, log=print, max_przerwa=0.3):
     return tt, RR, th
 
 
+def kierunki_operatora(r, con, blind, zasieg_op=1.3, co=10, prog=0.5, krok_st=10.0, log=print):
+    """4.12.2026: operator (glowa, rece, tulow) zaslania czujnik zawsze z tej samej strony w ukladzie czujnika -
+    w chmurze zostaje jego "cien" wzdluz trasy. Kierunki (az x el co krok_st), w ktorych w co najmniej `prog` skanow sa
+    punkty blizej niz zasieg_op, uznajemy za operatora (sciana blisko trafia w rozne kierunki, operator zawsze w te same).
+    Zwraca maske [n_az, n_el] albo None. Czyta co `co`-ta chmure."""
+    n_az, n_el = int(360 / krok_st), int(180 / krok_st)
+    licz = np.zeros((n_az, n_el)); n = 0
+    for i, (c, t, raw) in enumerate(r.messages(connections=con)):
+        if i % co:
+            continue
+        m = r.deserialize(raw, c.msgtype)
+        pola = {f.name: f.offset for f in m.fields}
+        A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
+        P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
+        d = np.linalg.norm(P, axis=1)
+        b = np.isfinite(d) & (d > 0.05) & (d < zasieg_op)
+        n += 1
+        if b.sum() < 5:
+            continue
+        ia, ie = _kier_bin(P[b], d[b], krok_st)
+        h = np.zeros((n_az, n_el)); np.add.at(h, (ia, ie), 1)
+        licz += h >= 3
+    if n < 20:
+        return None
+    M = licz / n >= prog
+    if M.sum() > 0.25 * M.size:                                      # cos jest nie tak (np. caly czas w ciasnym schowku) - nie ruszamy
+        log(f'operator: {M.sum()} kierunkow to za duzo - filtr wylaczony'); return None
+    log(f'operator: {int(M.sum())} kierunkow (po {krok_st:.0f} st.) blizej niz {zasieg_op} m wycinane - cien osoby niosacej czujnik')
+    return M if M.any() else None
+
+
+def _kier_bin(P, d, krok_st):
+    az = (np.degrees(np.arctan2(P[:, 1], P[:, 0])) + 360.0) % 360.0
+    el = np.degrees(np.arcsin(np.clip(P[:, 2] / np.maximum(d, 1e-9), -1, 1))) + 90.0
+    return (np.minimum(az / krok_st, 360 / krok_st - 1)).astype(int), (np.minimum(el / krok_st, 180 / krok_st - 1)).astype(int)
+
+
 def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667),
                  promienie=None, promienie_co=None, promienie_max=6_000_000):
     """WSZYSTKIE punkty z surowych chmur (l2.bag) ustawione pozycjami z Point-LIO / FAST-LIO2 po petlach i korektach.
@@ -755,6 +792,13 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
         promienie_co = int(os.environ.get('L2_PROMIENIE_CO', '10'))
     with AnyReader([Path(bag_l2)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
         con = [c for c in r.connections if c.msgtype.endswith('PointCloud2')]
+        OP_R = float(os.environ.get('L2_OPERATOR_M', '1.3'))
+        op = None
+        if OP_R > 0:
+            try:
+                op = kierunki_operatora(r, con, blind, OP_R, log=log)
+            except Exception as e:
+                log(f'operator: pominiety ({e})')
         for c, t, raw in r.messages(connections=con):
             m = r.deserialize(raw, c.msgtype)
             st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
@@ -766,6 +810,11 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             d = np.linalg.norm(P, axis=1)
             # tylko w zakresie trasy, bez pierwszej sekundy (inicjalizacja SLAM; 2.12: "wybuch" promieni wokol startu)
             ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg) & (tp >= czasy[0] + 1.0) & (tp <= czasy[-1])
+            if op is not None:
+                bl = ok & (d < OP_R)
+                if bl.any():
+                    ia, ie = _kier_bin(P[bl], d[bl], 10.0)
+                    ok[np.flatnonzero(bl)[op[ia, ie]]] = False
             if not ok.any():
                 continue
             P, tp, d = P[ok] + ext, tp[ok], d[ok]
