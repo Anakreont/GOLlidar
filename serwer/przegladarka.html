@@ -207,6 +207,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
+   <div id="l3minibox" style="display:none;position:absolute;right:56px;top:92px;z-index:3;background:rgba(15,23,42,.88);border-radius:10px;padding:6px;font-size:11px;color:#94a3b8;text-align:center"><canvas id="l3mini" width="240" height="160" style="background:#0b1220;border:1px solid #334155;border-radius:6px;cursor:crosshair;display:block" title="Miejsce przekroju na rzucie – kliknij, żeby przesunąć plaster"></canvas>plaster ▬ · strzałki = kierunek patrzenia · klik = przesuń</div>
    <div id="l3sek" style="display:none;position:absolute;left:8px;bottom:44px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:520px"></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
    <div class="podp" id="l3info">Wybierz nagranie.</div></div></section>
@@ -1588,7 +1589,7 @@ function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max,sciany:k.sciany||[],pom:(k.pomieszczenia||[]).map(p=>p.obrys).filter(o=>o&&o.length>2)}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
  l3Wyrownaj();l3Podloga();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
@@ -1654,8 +1655,8 @@ function l3SekLinie(){const L=[],kd=(L3.kd||[]).filter(k=>k.min&&k.max);let mn,m
 function l3Sek(){if(!L3.pkt){dymek('Najpierw wczytaj chmurę 3D',1);return}if(L3.sek){l3SekWyl();return}
  const T=L3.T;L3.sekP=[0,1,2,3].map(()=>new T.Plane(new T.Vector3(1,0,0),1e9));L3.sek={i:0,g:10,off:0,dl:1};
  L3.mat.clippingPlanes=[L3.gora,L3.dol].concat(L3.sekP);L3.mat.needsUpdate=true;if(L3.fl)L3.fl.visible=false;if(L3.pg)L3.pg.visible=false;   // podloga i pomieszczenia nie podlegaja cieciu - zaslanialy plaster
- $('l3sb').classList.add('gl');$('l3sek').style.display='';l3SekLista();l3SekWprost()}
-function l3SekWyl(){if(!L3.sek)return;L3.sek=null;L3.mat.clippingPlanes=[L3.gora,L3.dol];L3.mat.needsUpdate=true;if(L3.fl)L3.fl.visible=$('l3podl').checked;if(L3.pg)L3.pg.visible=$('l3pomc').checked;$('l3sek').style.display='none';const b=$('l3sb');if(b)b.classList.remove('gl')}
+ $('l3sb').classList.add('gl');$('l3sek').style.display='';$('l3minibox').style.display='';l3SekLista();l3SekWprost()}
+function l3SekWyl(){if(!L3.sek)return;L3.sek=null;L3.mat.clippingPlanes=[L3.gora,L3.dol];L3.mat.needsUpdate=true;if(L3.fl)L3.fl.visible=$('l3podl').checked;if(L3.pg)L3.pg.visible=$('l3pomc').checked;$('l3sek').style.display='none';$('l3minibox').style.display='none';const b=$('l3sb');if(b)b.classList.remove('gl')}
 function l3SekLista(){const L=l3SekLinie(),s_=L3.sek;if(s_.i>=L.length)s_.i=0;const q=L[s_.i];
  const R=Math.round(Math.max(...(L3.ext||[10,10]).slice(0,2))*100);
  $('l3sek').innerHTML='<div class="r"><b>Przekrój</b><select class="btn" onchange="L3.sek.i=+this.value;L3.sek.off=0;l3SekLista();l3SekWprost()">'+L.map((p,i)=>'<option value="'+i+'"'+(i==s_.i?' selected':'')+'>'+esc(p.nazwa)+'</option>').join('')+'</select>'+
@@ -1672,7 +1673,23 @@ function l3SekUst(){const s_=L3.sek;if(!s_)return;const T=L3.T,G=l3SekGeom(),g=s
  const pl=[P(G.n[0],G.n[1],-an+g),P(-G.n[0],-G.n[1],an+g)];
  if(s_.dl)pl.push(P(G.t[0],G.t[1],-at+0.05),P(-G.t[0],-G.t[1],at+G.dl+0.05));else pl.push(new T.Plane(new T.Vector3(1,0,0),1e9),new T.Plane(new T.Vector3(1,0,0),1e9));
  pl.forEach((p,i)=>L3.sekP[i].copy(p));
- const e1=$('l3sg'),e2=$('l3so');if(e1)e1.textContent=s_.g+' cm';if(e2)e2.textContent=(s_.off>0?'+':'')+s_.off+' cm'}
+ const e1=$('l3sg'),e2=$('l3so');if(e1)e1.textContent=s_.g+' cm';if(e2)e2.textContent=(s_.off>0?'+':'')+s_.off+' cm';l3Mini()}
+function l3MiniUkl(){const cv=$('l3mini');if(!cv)return null;const kd=L3.kd||[],P=[];kd.forEach(k=>{(k.sciany||[]).forEach(pl=>pl.forEach(p=>P.push(p)));(k.pom||[]).forEach(o=>o.forEach(p=>P.push(p)))});
+ l3SekLinie().forEach(q=>{P.push(q.a,q.b)});if(!P.length)return null;
+ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;P.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])});
+ const m=8,sk=Math.min((cv.width-2*m)/Math.max(x1-x0,1),(cv.height-2*m)/Math.max(y1-y0,1)),ox=(cv.width-(x1-x0)*sk)/2,oy=(cv.height-(y1-y0)*sk)/2;
+ return{cv,sk,f:p=>[ox+(p[0]-x0)*sk,cv.height-oy-(p[1]-y0)*sk],o:q=>[(q[0]-ox)/sk+x0,(cv.height-oy-q[1])/sk+y0]}}
+function l3Mini(){const U=l3MiniUkl();if(!U||!L3.sek)return;const g=U.cv.getContext('2d'),W=U.cv.width,H=U.cv.height;g.clearRect(0,0,W,H);
+ const kd=L3.kd||[];g.fillStyle='rgba(34,197,94,.15)';kd.forEach(k=>(k.pom||[]).forEach(o=>{g.beginPath();o.forEach((p,i)=>{const q=U.f(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fill()}));
+ g.strokeStyle='#cbd5e1';g.lineWidth=1;kd.forEach(k=>(k.sciany||[]).forEach(pl=>{g.beginPath();pl.forEach((p,i)=>{const q=U.f(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.stroke()}));
+ const G=l3SekGeom(),c=L3.c,A=[G.a[0]+c[0],G.a[1]+c[1]],B=[A[0]+G.t[0]*G.dl,A[1]+G.t[1]*G.dl],pa=U.f(A),pb=U.f(B),gr=Math.max(2,L3.sek.g/100*U.sk);
+ g.strokeStyle='rgba(167,139,250,.35)';g.lineWidth=gr;g.beginPath();g.moveTo(pa[0],pa[1]);g.lineTo(pb[0],pb[1]);g.stroke();
+ g.strokeStyle='#a78bfa';g.lineWidth=1.5;g.beginPath();g.moveTo(pa[0],pa[1]);g.lineTo(pb[0],pb[1]);g.stroke();
+ const nn=[G.n[0],-G.n[1]],L=12;[pa,pb].forEach(p=>{g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0]+nn[0]*L,p[1]+nn[1]*L);g.stroke();   // strzalka: kierunek patrzenia
+  g.beginPath();g.moveTo(p[0]+nn[0]*L,p[1]+nn[1]*L);g.lineTo(p[0]+nn[0]*(L-5)-nn[1]*3,p[1]+nn[1]*(L-5)+nn[0]*3);g.lineTo(p[0]+nn[0]*(L-5)+nn[1]*3,p[1]+nn[1]*(L-5)-nn[0]*3);g.closePath();g.fillStyle='#a78bfa';g.fill()});
+ if(!U.cv.onclick)U.cv.onclick=e=>{const U2=l3MiniUkl();if(!U2||!L3.sek)return;const r=U2.cv.getBoundingClientRect(),p=U2.o([(e.clientX-r.left)*U2.cv.width/r.width,(e.clientY-r.top)*U2.cv.height/r.height]);
+  const q=l3SekLinie()[L3.sek.i],dl=Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])||1,n=[-(q.b[1]-q.a[1])/dl,(q.b[0]-q.a[0])/dl];
+  L3.sek.off=Math.round(((p[0]-q.a[0])*n[0]+(p[1]-q.a[1])*n[1])*100);const sl=$('l3sek').querySelectorAll('input[type=range]')[1];if(sl)sl.value=L3.sek.off;l3SekUst()}}
 function l3SekWprost(){if(!L3.sek)return;const T=L3.T,G=l3SekGeom(),zm=L3.zmax||3,M=L3.sc.matrixWorld;
  const tg=new T.Vector3(G.a[0]+G.t[0]*G.dl/2,G.a[1]+G.t[1]*G.dl/2,zm/2).applyMatrix4(M),f=new T.Vector3(G.n[0],G.n[1],0).transformDirection(M);
  const d=Math.max(G.dl,zm)*0.6/Math.tan(L3.cam.fov*Math.PI/360)+1;L3.cam.up.set(0,0,1);L3.cam.position.copy(tg).addScaledVector(f,-d);L3.ctl.target.copy(tg);L3.cam.lookAt(tg);L3.ctl.update();l3SekUst()}
