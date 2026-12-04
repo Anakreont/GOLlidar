@@ -1,10 +1,10 @@
 #!/bin/bash
 # Aktualizacja oprogramowania Livox Mid-360S z maliny (po SSH), przez Livox-SDK2 / multi_lidars_upgrade.
-# Uzycie:  bash ~/skaner/l2/livox_fw.sh [plik.bin]      (domyslnie ~/LIVOX_MID360S_FW_35.01.0113.bin)
+# Uzycie:  bash ~/skaner/l2/livox_fw.sh [plik.bin]      (domyslnie ~/skaner/l2/firmware/LIVOX_MID360S_FW_35.01.0113.bin)
 # Czujnik musi byc juz na kablu pod 192.168.2.1XX (livox_ustaw.py --ip auto), malina 192.168.2.2 na eth0.
 # Aktualizacja idzie w tle (nohup) - zerwanie SSH jej nie przerywa. Log: ~/livox_fw.log
 set -e
-FW="${1:-$HOME/LIVOX_MID360S_FW_35.01.0113.bin}"
+FW="${1:-$HOME/skaner/l2/firmware/LIVOX_MID360S_FW_35.01.0113.bin}"
 HOST_IP="${LIVOX_HOST:-192.168.2.2}"
 SDK="$HOME/Livox-SDK2"
 BIN="$SDK/build/samples/multi_lidars_upgrade/multi_lidars_upgrade"
