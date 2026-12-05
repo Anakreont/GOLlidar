@@ -1752,20 +1752,26 @@ async function l3FilmStart(){if(L3.film)return;const T=+$('l3fd').value,pion=$('
  $('l3film').style.display='none';dymek('Nagrywam film ('+T+' s)…');$('dymek').style.background='#b91c1c';
  L3.film={T,W,H,fazy,G,K,kg,rec,cz,mime,st,P4,napis:$('l3fn').value.trim(),t0:performance.now()};rec.start(500)}
 function l3FilmKlatka(){const F=L3.film,T3=L3.T,t=(performance.now()-F.t0)/1000;if(t>=F.T){l3FilmStop();return}
- const ex=L3.ext||[10,10,3],zm=L3.zmax||3,R=Math.max(ex[0],ex[1]),M=L3.sc.matrixWorld,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+ const zm=L3.zmax||3,M=L3.sc.matrixWorld,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+ // kadr wg obrysu budynku z planu (kondygnacje min/max), nie calej chmury - przy obejsciu z zewnatrz chmura ma drzewa, plot, droge
+ const kd=(L3.kd||[]).filter(k=>k.min&&k.max),c3=L3.c;let bc=[0,0],ex=L3.ext||[10,10,3];
+ if(kd.length){const x0=Math.min(...kd.map(k=>k.min[0])),x1=Math.max(...kd.map(k=>k.max[0])),y0=Math.min(...kd.map(k=>k.min[1])),y1=Math.max(...kd.map(k=>k.max[1]));
+  bc=[(x0+x1)/2-c3[0],(y0+y1)/2-c3[1]];ex=[x1-x0,y1-y0,zm]}
+ const R=Math.max(ex[0],ex[1]);
  const f=F.fazy.find(q=>t<q.od+q.dl)||F.fazy[F.fazy.length-1],u=Math.max(0,Math.min(1,(t-f.od)/f.dl)),cam=L3.cam;
  const w=v=>new T3.Vector3(v[0],v[1],v[2]).applyMatrix4(M),bez=()=>F.P4.forEach(p=>p.set(new T3.Vector3(1,0,0),1e9));
  cam.up.set(0,0,1);let poz,cel;L3.gora.constant=1e9;bez();
  if(f.co=='wzrost'){const e=ease(u),a=-0.6+e*2.1,r=R*0.95+3;L3.gora.constant=0.15+e*(zm+0.3)+(L3.o?0:0);
-  poz=[Math.cos(a)*r,Math.sin(a)*r,zm+r*0.75];cel=[0,0,zm*0.35]}
- else if(f.co=='przelot'){const G=F.G,L=G.d[G.d.length-1],dl=Math.min(L,2.2*f.dl),s0=Math.max(0,(L-dl)/2),s=s0+ease(u)*dl,p=l3FilmPkt(G,s-1.2),q=l3FilmPkt(G,s+2.5);
-  L3.gora.constant=p[2]+0.15;poz=[p[0],p[1],p[2]+1.1];cel=[q[0],q[1],q[2]-1.0]}   // "domek bez dachu": sciany uciete na wys. glowicy, kamera 1 m wyzej i troche z tylu (punkty tuz przy kamerze byly wielkimi kwadratami)
- else if(f.co=='przekroj'){const pX=ex[0]>=ex[1],n=pX?[0,1]:[1,0],t_=pX?[1,0]:[0,-1],off=(-0.5+u)*(pX?ex[1]:ex[0]),g=0.25,
-   a=[n[0]*off,n[1]*off],an=a[0]*n[0]+a[1]*n[1],Pn=(nx,ny,k)=>new T3.Plane(new T3.Vector3(nx,ny,0),k).applyMatrix4(M);
+  poz=[bc[0]+Math.cos(a)*r,bc[1]+Math.sin(a)*r,zm+r*0.75];cel=[bc[0],bc[1],zm*0.35]}
+ else if(f.co=='przelot'){const G=F.G,L=G.d[G.d.length-1],dl=Math.min(L,2.2*f.dl),s0=Math.max(0,(L-dl)/2),s=s0+ease(u)*dl,p=l3FilmPkt(G,s),q=l3FilmPkt(G,s+2.0),z_=l3FilmPkt(G,Math.max(0,s-3.5));
+  // dron za skanerem: 3,5 m z tylu po trasie, 3 m wyzej, patrzy na punkt 2 m przed nim; ciecie 0,6 m nad glowica (sufity, korony drzew)
+  L3.gora.constant=p[2]+0.6;poz=[z_[0],z_[1],p[2]+3.0];cel=[q[0],q[1],p[2]-0.9]}   // "domek bez dachu": sciany uciete na wys. glowicy, kamera 1 m wyzej i troche z tylu (punkty tuz przy kamerze byly wielkimi kwadratami)
+ else if(f.co=='przekroj'){const pX=ex[0]>=ex[1],n=pX?[0,1]:[1,0],t_=pX?[1,0]:[0,-1],off=(-0.45+0.9*u)*(pX?ex[1]:ex[0]),g=0.25,
+   a=[bc[0]+n[0]*off,bc[1]+n[1]*off],an=a[0]*n[0]+a[1]*n[1],Pn=(nx,ny,k)=>new T3.Plane(new T3.Vector3(nx,ny,0),k).applyMatrix4(M);
   F.P4[0].copy(Pn(n[0],n[1],-an+g));F.P4[1].copy(Pn(-n[0],-n[1],an+g));
   const d=Math.max(pX?ex[0]:ex[1],zm)*0.75/Math.tan(cam.fov*Math.PI/360)+1,sk=0.35;
   cel=[a[0],a[1],zm/2];poz=[a[0]-n[0]*d*Math.cos(sk)+t_[0]*d*Math.sin(sk)*0.5,a[1]-n[1]*d*Math.cos(sk)+t_[1]*d*Math.sin(sk)*0.5,zm/2+d*0.25]}
- else{const a=1.5+ease(u)*Math.PI*1.2,r=R*1.05+3;poz=[Math.cos(a)*r,Math.sin(a)*r,zm+r*0.55];cel=[0,0,zm*0.4]}
+ else{const a=1.5+ease(u)*Math.PI*1.2,r=R*1.05+3;poz=[bc[0]+Math.cos(a)*r,bc[1]+Math.sin(a)*r,zm+r*0.55];cel=[bc[0],bc[1],zm*0.4]}
  cam.position.copy(w(poz));cam.lookAt(w(cel));L3.ren.render(L3.sc,cam);
  const g=F.kg,W=F.W,H=F.H;g.fillStyle='#000';g.fillRect(0,0,W,H);g.drawImage(L3.ren.domElement,0,0,W,H);
  const kon=F.fazy[F.fazy.length-1],tk=t>kon.od+kon.dl*0.35;g.textAlign='center';g.shadowColor='rgba(0,0,0,.9)';g.shadowBlur=12;
