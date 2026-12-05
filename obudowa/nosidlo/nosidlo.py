@@ -418,6 +418,26 @@ WYL = (112.0, DNO + 38.0, 6.1)                     # wylacznik dzwigienkowy M12 
 Z0 = GR                                            # puszka stoi na plycie
 
 
+def napis_sciany_lewej(txt, y_c, z_c, wys=5.5, gl=0.6):
+    """Wklesly napis na ZEWNETRZNEJ stronie lewej scianki puszki (x = BX0), czytany patrzac na scianke z zewnatrz
+    (5.12.2026, Piotr: podpisy START / STOP przy otworach przyciskow). Glebokosc gl, litery bez podpor w druku."""
+    from matplotlib.textpath import TextPath
+    from matplotlib.font_manager import FontProperties
+    from shapely import affinity
+    tp = TextPath((0, 0), txt, size=10, prop=FontProperties(family='DejaVu Sans', weight='bold'))
+    w = Polygon()
+    for p in sorted([Polygon(p).buffer(0) for p in tp.to_polygons(closed_only=True) if len(p) > 2], key=lambda q: -q.area):
+        w = w.symmetric_difference(p)
+    x0, y0, x1, y1 = w.bounds; k = wys / (y1 - y0)
+    w = affinity.scale(affinity.translate(w, -(x0 + x1) / 2, -(y0 + y1) / 2), k, k, origin=(0, 0)).simplify(0.03)
+    bryla = None
+    for g in (w.geoms if hasattr(w, 'geoms') else [w]):
+        b = przekroj(g, gl + 0.3)
+        bryla = b if bryla is None else bryla + b
+    # (u, v, w) -> (x, y, z): u (w prawo dla patrzacego z zewnatrz) = -y, v = z, w (do patrzacego) = -x
+    return bryla.transform([[0, 0, -1, BX0 + gl], [-1, 0, 0, y_c], [0, 1, 0, z_c]])
+
+
 def puszka():
     zg = Z0 + DNO + WEW                             # gorna krawedz scianek
     b = kost(BX0, BY0, Z0, BX1, BY1, zg) - kost(BX0 + SC, BY0 + SC, Z0 + DNO, BX1 - SC, BY1 - SC, zg + 1)
@@ -498,6 +518,8 @@ def puszka():
     # 2 przyciski zwierne O12 (START, STOP) w lewej sciance przy malinie
     for y in PRZYC:
         b -= walec_os('x', y, Z0 + PRZYC_Z, 0, BX0 - 1, BX0 + SC + 1, 6.1)
+    for y, t in zip(PRZYC, ('START', 'STOP')):                                   # podpisy nad otworami (5.12.2026)
+        b -= napis_sciany_lewej(t, y, Z0 + PRZYC_Z + 11.5)
     # przewiew: gorna scianka nad malina, dolna pod malina
     for x in np.arange(48.0, 96.0, 8.0):                                          # nad XL4016 (od 4.12)
         b -= kost(x, BY1 - SC - 1, zd + XL_SL + 4, x + 3, BY1 + 1, zd + XL_SL + 28)
