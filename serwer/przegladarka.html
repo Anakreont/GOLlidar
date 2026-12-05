@@ -205,8 +205,9 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
-    <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
+    <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3fb" onclick="l3Film()" title="Filmik pod YouTube Shorts / Reels: budynek rośnie, przelot trasą, przekrój, obrót">🎬 Film</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
+   <div id="l3film" style="display:none;position:absolute;left:8px;bottom:44px;z-index:4;background:rgba(15,23,42,.92);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:560px"></div>
    <div id="l3minibox" style="display:none;position:absolute;right:56px;top:92px;z-index:3;background:rgba(15,23,42,.88);border-radius:10px;padding:6px;font-size:11px;color:#94a3b8;text-align:center"><canvas id="l3mini" width="240" height="160" style="background:#0b1220;border:1px solid #334155;border-radius:6px;cursor:crosshair;display:block" title="Miejsce przekroju na rzucie – kliknij, żeby przesunąć plaster"></canvas>plaster ▬ · strzałki = kierunek patrzenia · klik = przesuń</div>
    <div id="l3sek" style="display:none;position:absolute;left:8px;bottom:44px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:520px"></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
@@ -1480,7 +1481,7 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
  cv.addEventListener('pointerup',e=>{if(st&&Math.hypot(e.clientX-st[0],e.clientY-st[1])<5)l3Klik(e);st=null});
  document.addEventListener('keydown',e=>{if(e.key=='Escape'&&L3.A){L3.A=null;l3Rysuj()}});
  L3.ray=new THREE.Raycaster();L3.mg=new THREE.Group();L3.sc.add(L3.mg);L3.pg=new THREE.Group();L3.sc.add(L3.pg);L3.pomiary=[];
- (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
+ (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){if(L3.film){l3FilmKlatka();return}L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
 async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;L3.sc.updateMatrixWorld(true);const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
  const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value=p2W();L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
@@ -1693,6 +1694,75 @@ function l3Mini(){const U=l3MiniUkl();if(!U||!L3.sek)return;const g=U.cv.getCont
 function l3SekWprost(){if(!L3.sek)return;const T=L3.T,G=l3SekGeom(),zm=L3.zmax||3,M=L3.sc.matrixWorld;
  const tg=new T.Vector3(G.a[0]+G.t[0]*G.dl/2,G.a[1]+G.t[1]*G.dl/2,zm/2).applyMatrix4(M),f=new T.Vector3(G.n[0],G.n[1],0).transformDirection(M);
  const d=Math.max(G.dl,zm)*0.6/Math.tan(L3.cam.fov*Math.PI/360)+1;L3.cam.up.set(0,0,1);L3.cam.position.copy(tg).addScaledVector(f,-d);L3.ctl.target.copy(tg);L3.cam.lookAt(tg);L3.ctl.update();l3SekUst()}
+// ---------------------------------------------------------------- film pod Shorts (5.12.2026, Piotr: "z naszego livoxa fajnie byloby zrobic filmik jakiegos Shorts")
+// Przegladarka sama nagrywa: kanwa 2D (obraz 3D + napisy) -> captureStream -> MediaRecorder (MP4, gdy przegladarka umie, inaczej WebM).
+// Ujecia: wzrost (ciecie od podlogi do dachu przy obrocie), przelot trasa, plaster przekroju przesuwany przez budynek, obrot koncowy.
+function l3Film(){if(!L3.pkt){dymek('Najpierw wczytaj chmurę 3D',1);return}const b=$('l3film');if(b.style.display==''){b.style.display='none';return}
+ if(L3.sek)l3SekWyl();
+ b.innerHTML='<div class="r" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>🎬 Film</b>'+
+  '<select class="btn" id="l3fd"><option value="20">20 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>'+
+  '<select class="btn" id="l3ff"><option value="p">pionowy 1080×1920 (Shorts, Reels, TikTok)</option><option value="h">poziomy 1920×1080 (YouTube)</option></select></div>'+
+  '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0"><label><input type="checkbox" id="l3f1" checked> budynek rośnie</label><label><input type="checkbox" id="l3f2" checked> przelot trasą</label>'+
+  '<label><input type="checkbox" id="l3f3" checked> przekrój</label><label><input type="checkbox" id="l3f4" checked> obrót</label></div>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">napis <input class="btn" id="l3fn" style="width:260px" value="Skan budynku LiDAR-em z plecaka">'+
+  '<button class="btn gl" onclick="l3FilmStart()">● Nagraj</button><button class="btn" onclick="$(\'l3film\').style.display=\'none\'">✕</button></div>'+
+  '<div class="mala" style="color:#94a3b8;margin-top:4px">Nagrywa się na żywo – nie przełączaj karty. Gdy klatki się tną, zmniejsz suwak „punkty”. Nazwy budynku nie ma w filmie, chyba że wpiszesz ją w napis.</div>';
+ b.style.display=''}
+async function l3FilmTrasa(){const w=$('l3wer').value=='petle'?'_wynik/l2/petle/trasa.csv':'_wynik/l2/trasa.csv';
+ let t;try{t=await (await fetch(plik(w))).text()}catch(e){return[]}
+ const ob=(L3.obrot||0)*Math.PI/180,co=Math.cos(ob),so=Math.sin(ob),P=[];
+ t.split('\n').forEach(l=>{const a=l.split(/[;,]/).map(Number);if(a.length>=4&&a.every(isFinite))P.push([a[1]*co-a[2]*so-L3.c[0],a[1]*so+a[2]*co-L3.c[1],a[3]-L3.c[2]])});
+ if(P.length<10)return[];const S_=[];let last=null;P.forEach(p=>{if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>0.1){S_.push(p);last=p}});   // co 10 cm
+ const k=8,G=S_.map((_,i)=>{const o=[0,0,0];let n=0;for(let j=Math.max(0,i-k);j<=Math.min(S_.length-1,i+k);j++){o[0]+=S_[j][0];o[1]+=S_[j][1];o[2]+=S_[j][2];n++}return o.map(v=>v/n)});   // wygladzenie +-80 cm
+ const d=[0];for(let i=1;i<G.length;i++)d.push(d[i-1]+Math.hypot(G[i][0]-G[i-1][0],G[i][1]-G[i-1][1],G[i][2]-G[i-1][2]));G.d=d;return G}
+function l3FilmPkt(G,s){const d=G.d;s=Math.max(0,Math.min(d[d.length-1],s));let i=1;while(i<d.length-1&&d[i]<s)i++;const f=(s-d[i-1])/Math.max(1e-6,d[i]-d[i-1]);
+ return[0,1,2].map(j=>G[i-1][j]+(G[i][j]-G[i-1][j])*f)}
+async function l3FilmStart(){if(L3.film)return;const T=+$('l3fd').value,pion=$('l3ff').value=='p',W=pion?1080:1920,H=pion?1920:1080,
+  wyb=[['wzrost',.28,$('l3f1').checked],['przelot',.34,$('l3f2').checked],['przekroj',.2,$('l3f3').checked],['obrot',.18,$('l3f4').checked]].filter(x=>x[2]);
+ if(!wyb.length){dymek('Zaznacz choć jedno ujęcie',1);return}
+ let G=[];if(wyb.some(x=>x[0]=='przelot')){G=await l3FilmTrasa();if(G.length<10){dymek('Brak trasy – przelot pominięty',1);const i=wyb.findIndex(x=>x[0]=='przelot');wyb.splice(i,1);if(!wyb.length)return}}
+ const sw=wyb.reduce((a,x)=>a+x[1],0);let t0=0;const fazy=wyb.map(x=>{const f={co:x[0],od:t0,dl:x[1]/sw*T};t0+=f.dl;return f});
+ const typy=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'],mime=typy.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+ if(!mime){dymek('Ta przeglądarka nie umie nagrywać filmu (spróbuj Chrome)',1);return}
+ const K=document.createElement('canvas');K.width=W;K.height=H;const kg=K.getContext('2d'),str=K.captureStream(30),rec=new MediaRecorder(str,{mimeType:mime,videoBitsPerSecond:16e6}),cz=[];
+ rec.ondataavailable=e=>{if(e.data.size)cz.push(e.data)};
+ const st={pr:L3.ren.getPixelRatio(),w:L3.ren.domElement.width,h:L3.ren.domElement.height,cw:L3.ren.domElement.clientWidth,ch:L3.ren.domElement.clientHeight,asp:L3.cam.aspect,cp:L3.cam.position.clone(),ct:L3.ctl.target.clone(),
+   g:L3.gora.constant,cl:L3.mat.clippingPlanes,fl:L3.fl?L3.fl.visible:null,pg:L3.pg?L3.pg.visible:null,tr:L3.tr?L3.tr.visible:null};
+ L3.ren.setPixelRatio(1);L3.ren.setSize(W,H,false);L3.cam.aspect=W/H;L3.cam.updateProjectionMatrix();
+ st.ms=L3.mat.size;L3.mat.size=st.ms*(st.ch*st.pr)/H*1.15;   // rozmiar punktu liczony wzgledem wysokosci obrazu - w 1920 px punkty byly 3x wieksze niz na ekranie
+ st.wid=L3.sc.children.map(o=>[o,o.visible]);L3.sc.children.forEach(o=>{if(o!==L3.pkt)o.visible=false});   // w filmie tylko chmura (bez znacznikow, trasy, podlogi)
+ const P4=[0,1,2,3].map(()=>new L3.T.Plane(new L3.T.Vector3(1,0,0),1e9));L3.mat.clippingPlanes=[L3.gora,L3.dol].concat(P4);L3.mat.needsUpdate=true;
+ $('l3film').style.display='none';dymek('Nagrywam film ('+T+' s)…');$('dymek').style.background='#b91c1c';
+ L3.film={T,W,H,fazy,G,K,kg,rec,cz,mime,st,P4,napis:$('l3fn').value.trim(),t0:performance.now()};rec.start(500)}
+function l3FilmKlatka(){const F=L3.film,T3=L3.T,t=(performance.now()-F.t0)/1000;if(t>=F.T){l3FilmStop();return}
+ const ex=L3.ext||[10,10,3],zm=L3.zmax||3,R=Math.max(ex[0],ex[1]),M=L3.sc.matrixWorld,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+ const f=F.fazy.find(q=>t<q.od+q.dl)||F.fazy[F.fazy.length-1],u=Math.max(0,Math.min(1,(t-f.od)/f.dl)),cam=L3.cam;
+ const w=v=>new T3.Vector3(v[0],v[1],v[2]).applyMatrix4(M),bez=()=>F.P4.forEach(p=>p.set(new T3.Vector3(1,0,0),1e9));
+ cam.up.set(0,0,1);let poz,cel;L3.gora.constant=1e9;bez();
+ if(f.co=='wzrost'){const e=ease(u),a=-0.6+e*2.1,r=R*0.95+3;L3.gora.constant=0.15+e*(zm+0.3)+(L3.o?0:0);
+  poz=[Math.cos(a)*r,Math.sin(a)*r,zm+r*0.75];cel=[0,0,zm*0.35]}
+ else if(f.co=='przelot'){const G=F.G,L=G.d[G.d.length-1],dl=Math.min(L,2.2*f.dl),s0=Math.max(0,(L-dl)/2),s=s0+ease(u)*dl,p=l3FilmPkt(G,s-1.2),q=l3FilmPkt(G,s+2.5);
+  L3.gora.constant=p[2]+0.15;poz=[p[0],p[1],p[2]+1.1];cel=[q[0],q[1],q[2]-1.0]}   // "domek bez dachu": sciany uciete na wys. glowicy, kamera 1 m wyzej i troche z tylu (punkty tuz przy kamerze byly wielkimi kwadratami)
+ else if(f.co=='przekroj'){const pX=ex[0]>=ex[1],n=pX?[0,1]:[1,0],t_=pX?[1,0]:[0,-1],off=(-0.5+u)*(pX?ex[1]:ex[0]),g=0.25,
+   a=[n[0]*off,n[1]*off],an=a[0]*n[0]+a[1]*n[1],Pn=(nx,ny,k)=>new T3.Plane(new T3.Vector3(nx,ny,0),k).applyMatrix4(M);
+  F.P4[0].copy(Pn(n[0],n[1],-an+g));F.P4[1].copy(Pn(-n[0],-n[1],an+g));
+  const d=Math.max(pX?ex[0]:ex[1],zm)*0.75/Math.tan(cam.fov*Math.PI/360)+1,sk=0.35;
+  cel=[a[0],a[1],zm/2];poz=[a[0]-n[0]*d*Math.cos(sk)+t_[0]*d*Math.sin(sk)*0.5,a[1]-n[1]*d*Math.cos(sk)+t_[1]*d*Math.sin(sk)*0.5,zm/2+d*0.25]}
+ else{const a=1.5+ease(u)*Math.PI*1.2,r=R*1.05+3;poz=[Math.cos(a)*r,Math.sin(a)*r,zm+r*0.55];cel=[0,0,zm*0.4]}
+ cam.position.copy(w(poz));cam.lookAt(w(cel));L3.ren.render(L3.sc,cam);
+ const g=F.kg,W=F.W,H=F.H;g.fillStyle='#000';g.fillRect(0,0,W,H);g.drawImage(L3.ren.domElement,0,0,W,H);
+ const kon=F.fazy[F.fazy.length-1],tk=t>kon.od+kon.dl*0.35;g.textAlign='center';g.shadowColor='rgba(0,0,0,.9)';g.shadowBlur=12;
+ if(F.napis&&(t<3.5||tk)){g.globalAlpha=t<3.5?Math.min(1,(3.5-t)/0.6,t/0.4):Math.min(1,(t-(kon.od+kon.dl*0.35))/0.6);g.fillStyle='#fff';
+  g.font='bold '+Math.round(W*0.058)+'px system-ui,sans-serif';const sl=F.napis.split(' '),L=[];let lin='';sl.forEach(x=>{if(g.measureText(lin+' '+x).width>W*0.86&&lin){L.push(lin);lin=x}else lin=(lin?lin+' ':'')+x});L.push(lin);
+  L.forEach((x,i)=>g.fillText(x,W/2,H*0.14+i*W*0.07));g.globalAlpha=1}
+ g.font=Math.round(W*0.028)+'px system-ui,sans-serif';g.fillStyle='rgba(255,255,255,.85)';
+ const op={wzrost:'chmura punktów rośnie piętro po piętrze',przelot:'przelot trasą, którą szedł skaner',przekroj:'przekrój przez cały budynek',obrot:''}[f.co];
+ if(op&&!tk)g.fillText(op,W/2,H-W*0.13);g.fillText('Livox Mid-360S · GOLlidar',W/2,H-W*0.07);g.shadowBlur=0}
+function l3FilmStop(){const F=L3.film;if(!F)return;L3.film=null;const st=F.st;
+ F.rec.onstop=()=>{const b=new Blob(F.cz,{type:F.mime}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gollidar_film_'+(S?S.n:'')+(F.mime.includes('mp4')?'.mp4':'.webm');
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);dymek('Film gotowy – pobrano ('+Math.round(b.size/1e6)+' MB, '+(F.mime.includes('mp4')?'MP4':'WebM')+')')};
+ F.rec.stop();L3.ren.setPixelRatio(st.pr);L3.ren.setSize(st.cw,st.ch);L3.cam.aspect=st.asp;L3.cam.updateProjectionMatrix();L3.cam.position.copy(st.cp);L3.ctl.target.copy(st.ct);L3.ctl.update();
+ L3.gora.constant=st.g;L3.mat.clippingPlanes=st.cl;L3.mat.needsUpdate=true;(st.wid||[]).forEach(([o,v])=>{o.visible=v});if(st.ms)L3.mat.size=st.ms;l3Ciecie()}
 async function l3Trasa(){if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}
  if(!L3.pkt||!$('l3tr').checked||$('l3wer').value!='bez'||!(S.l2.pliki||[]).includes('_wynik/l2/trasa.csv'))return;const n=S.n;
  let t;try{t=await (await fetch(plik('_wynik/l2/trasa.csv'))).text()}catch(e){return}if(!S||S.n!=n||!L3.pkt)return;
