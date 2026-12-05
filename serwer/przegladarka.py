@@ -8,7 +8,7 @@ Mapy licza sie same w tle po zakonczeniu sesji (mapa/przetworz.py), mozna tez wy
 Uruchomienie:  python3 przegladarka.py [--port 8150] [--katalog ~/skany-lidar]
 Odpowiada tylko klientom z adresow prywatnych (siec domowa, localhost).
 """
-import array, argparse, hashlib, hmac, ipaddress, json, os, queue, re, shutil, struct, subprocess, sys, threading, time, types
+import array, argparse, hashlib, hmac, secrets, ipaddress, json, os, queue, re, shutil, struct, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -1236,6 +1236,51 @@ def automat():
         time.sleep(60)
 
 
+# ------------------------------------------------------------------ udostepnianie klientom (5.12.2026, Piotr: dostep do strony, nie pliki)
+# Link https://lidar.bms.co.pl/k/<klucz> -> ciasteczko "klient" -> widok tylko do odczytu wybranych nagran: 3D (z przekrojem, pomiarem,
+# filmem), Plan (pomiar), Zdjecia; pobieranie PDF / DXF / LAS wg zaznaczen. Bez edycji, przeliczania, innych budynkow, surowych danych.
+UDOST_LOCK = threading.Lock()
+KLIENT_GET = {'/', '/api/ja', '/api/sesje', '/api/sesja', '/api/l2_plan', '/api/l2_chmura', '/api/l2_ciecie', '/api/klatki', '/klatka', '/plik',
+              '/static/three.module.js', '/static/OrbitControls.js'}
+
+
+def udost_plik():
+    return os.path.join(ARGS.katalog, '_udostepnienia.json')
+
+
+def udost_wczytaj():
+    try:
+        return json.load(open(udost_plik(), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def udost_zapisz(d):
+    p = udost_plik()
+    json.dump(d, open(p + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1); os.replace(p + '.tmp', p)
+
+
+def udost_wazny(tok):
+    r = udost_wczytaj().get(tok or '')
+    if r and not r.get('odwolane') and r.get('wazne_do', 0) > time.time():
+        return r
+    return None
+
+
+def klient_plik_ok(rec, f):
+    """Ktore pliki nagrania widzi klient: wyniki do ogladania; pobieranie tylko zaznaczone; nigdy surowe dane ani notatki audytu."""
+    fl = f.lower(); pob = rec.get('pobieranie') or {}
+    if 'audyt' in fl or fl.endswith(('.bin', '.log', '.txt', '.npz', '.pkl', '.xml', '.thb')):
+        return False
+    if fl.endswith(('.dxf', '.csv')):
+        return bool(pob.get('dxf'))
+    if fl.endswith('.pdf'):
+        return bool(pob.get('pdf'))
+    if fl.endswith(('.las', '.ply', '.pcd', '.obj', '.stl')):
+        return bool(pob.get('las'))
+    return fl.startswith('_wynik/') or bool(re.fullmatch(r'foto_[0-9_]+\.jpg', f))
+
+
 LOGOWANIE = """<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pomiary LiDAR - logowanie</title><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#111827;font:15px system-ui,sans-serif}
 form{background:#fff;padding:28px;border-radius:14px;width:min(340px,90vw);box-shadow:0 20px 50px rgba(0,0,0,.4)}h1{font-size:18px;margin:0 0 16px}
@@ -1269,8 +1314,31 @@ class H(BaseHTTPRequestHandler):
                     return True
         return False
 
+    def _klient(self):
+        for c in (self.headers.get('Cookie') or '').split(';'):
+            a, _, b = c.strip().partition('=')
+            if a == 'klient':
+                r = udost_wazny(b)
+                if r:
+                    r = dict(r); r['_tok'] = b
+                return r
+        return None
+
     def _lan(self):
-        """Siec domowa bez hasla; z zewnatrz (Cloudflare) tylko po zalogowaniu."""
+        """Siec domowa bez hasla; z zewnatrz (Cloudflare) tylko po zalogowaniu. Link klienta (ciasteczko "klient") ma
+        pierwszenstwo - tylko odczyt wybranych nagran (KLIENT_GET + l2_pdf / l2_model3d wg zgody)."""
+        self.kl = self._klient()
+        if self.kl:
+            u = urlparse(self.path); q = {a: b[0] for a, b in parse_qs(u.query).items()}
+            ok = (u.path in KLIENT_GET) if self.command == 'GET' else \
+                 (u.path == '/api/l2_pdf' and (self.kl.get('pobieranie') or {}).get('pdf')) or (u.path == '/api/l2_model3d' and (self.kl.get('pobieranie') or {}).get('las'))
+            if ok and q.get('n') and q['n'] not in (self.kl.get('sesje') or []):
+                ok = False
+            if ok and u.path == '/plik' and not klient_plik_ok(self.kl, q.get('f', '')):
+                ok = False
+            if not ok:
+                self._json({'blad': 'niedostępne w widoku udostępnionym'}, 403)
+            return bool(ok)
         if not self._zewnetrzny() or self._zalogowany():
             return True
         u = urlparse(self.path)
@@ -1310,9 +1378,35 @@ class H(BaseHTTPRequestHandler):
         self._wyslij(kod, 'application/json; charset=utf-8', json.dumps(obj, ensure_ascii=False).encode())
 
     def do_GET(self):
+        up = urlparse(self.path).path
+        if up.startswith('/k/'):                                  # link klienta
+            tok = up[3:].strip('/')
+            if tok == 'wyjdz':
+                self.send_response(303); self.send_header('Location', '/'); self.send_header('Set-Cookie', 'klient=; Max-Age=0; Path=/'); self.end_headers(); return
+            r = udost_wazny(tok)
+            if not r:
+                return self._wyslij(410, 'text/html; charset=utf-8', '<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:40px">Link wygasł albo został odwołany. Poproś o nowy.</body>'.encode())
+            self.send_response(303); self.send_header('Location', '/')
+            self.send_header('Set-Cookie', f'klient={tok}; Max-Age={int(r["wazne_do"] - time.time())}; Path=/; HttpOnly; SameSite=Lax' + ('; Secure' if self._zewnetrzny() else ''))
+            self.end_headers()
+            with UDOST_LOCK:
+                d = udost_wczytaj()
+                if tok in d:
+                    d[tok]['otwarcia'] = d[tok].get('otwarcia', 0) + 1; d[tok]['ostatnio'] = time.strftime('%Y-%m-%d %H:%M'); udost_zapisz(d)
+            return
         if not self._lan():
             return
         u = urlparse(self.path); q = {a: b[0] for a, b in parse_qs(u.query).items()}
+        if u.path == '/api/ja':
+            kl = self.kl
+            return self._json({'klient': {'nazwa': kl.get('nazwa'), 'wazne_do': time.strftime('%Y-%m-%d', time.localtime(kl['wazne_do'])),
+                                          'pobieranie': kl.get('pobieranie') or {}} if kl else None})
+        if u.path == '/api/udostepnienia':
+            d = udost_wczytaj(); teraz = time.time()
+            return self._json([dict(v, klucz=t, link=os.environ.get('LIDAR_ADRES_ZEWN', 'https://lidar.bms.co.pl') + '/k/' + t,
+                                    aktywne=(not v.get('odwolane') and v.get('wazne_do', 0) > teraz),
+                                    wazne_do_txt=time.strftime('%Y-%m-%d', time.localtime(v.get('wazne_do', 0))))
+                               for t, v in sorted(d.items(), key=lambda x: -x[1].get('utworzono', 0))])
         if u.path == '/':
             with open(os.path.join(TU, 'przegladarka.html'), 'rb') as f:
                 return self._wyslij(200, 'text/html; charset=utf-8', f.read())
@@ -1320,6 +1414,8 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(TU, 'static', os.path.basename(u.path)), 'rb') as f:
                 return self._wyslij(200, 'text/javascript; charset=utf-8', f.read(), [('Cache-Control', 'max-age=86400')])
         if u.path == '/api/sesje':
+            if self.kl:
+                return self._json([x for x in sesje() if x['n'] in (self.kl.get('sesje') or [])])
             return self._json(sesje())
         if u.path == '/api/surowe':
             return self._json(surowe_lista())
@@ -1547,6 +1643,29 @@ class H(BaseHTTPRequestHandler):
         if not self._lan():
             return
         u = urlparse(self.path); q = {a: b[0] for a, b in parse_qs(u.query).items()}
+        if u.path == '/api/udostepnij':
+            k = katalog(q.get('n'))
+            if not k:
+                return self._json({'blad': 'nie ma takiej sesji'}, 404)
+            bud = info(k).get('budynek') or ''
+            ses = [x['n'] for x in sesje() if x['budynek'] == bud] if q.get('zakres') == 'budynek' and bud else [q['n']]
+            try:
+                dni = max(1, min(365, int(q.get('dni', '30'))))
+            except ValueError:
+                dni = 30
+            tok = secrets.token_urlsafe(18)
+            rec = {'nazwa': (q.get('nazwa') or 'klient')[:80], 'budynek': bud, 'sesje': ses, 'utworzono': time.time(),
+                   'wazne_do': time.time() + dni * 86400, 'pobieranie': {x: q.get(x) == '1' for x in ('pdf', 'dxf', 'las')}}
+            with UDOST_LOCK:
+                d = udost_wczytaj(); d[tok] = rec; udost_zapisz(d)
+            return self._json({'ok': True, 'link': os.environ.get('LIDAR_ADRES_ZEWN', 'https://lidar.bms.co.pl') + '/k/' + tok, 'nagran': len(ses)})
+        if u.path == '/api/udostepnij_odwolaj':
+            with UDOST_LOCK:
+                d = udost_wczytaj()
+                if q.get('klucz') not in d:
+                    return self._json({'blad': 'nie ma takiego linku'}, 404)
+                d[q['klucz']]['odwolane'] = True; udost_zapisz(d)
+            return self._json({'ok': True})
         if u.path == '/api/usun_wszystkie_mapy':
             ile = 0
             for n in os.listdir(ARGS.katalog):

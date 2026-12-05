@@ -141,6 +141,14 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
 .menu .lista a{flex-wrap:wrap}.menu .lista a small{flex-basis:100%;margin-left:0}
 #p2pan td .btn{padding:1px 5px;font-size:12px}
 #p2pan input.tp{width:50px;padding:2px 4px;border:1px solid var(--linia);border-radius:6px;font:inherit}
+
+/* widok udostepniony klientowi (5.12.2026) */
+body.klient #mPorz,body.klient .zakl button[data-w="wl2"],body.klient .zakl button[data-w="wzn"],body.klient .zakl button[data-w="winw"],
+body.klient .zakl button[data-w="waud"],body.klient .zakl button[data-w="wpl"],body.klient #p2pan .btn,body.klient #p2pan input,body.klient #p2pan select,
+body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!important}
+#klBan{display:none;background:#0e7490;color:#fff;padding:4px 10px;border-radius:8px;font-size:13px;margin-right:8px}body.klient #klBan{display:inline-block}
+#udDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:center;justify-content:center}#udDlg>div{background:#fff;border-radius:12px;padding:16px 18px;width:min(620px,94vw);max-height:88vh;overflow:auto}
+#udDlg label{display:block;margin:6px 0}#udDlg table{width:100%;border-collapse:collapse;font-size:12px}#udDlg td{border-top:1px solid #e5e7eb;padding:4px}
 </style>
 </head>
 <body>
@@ -148,7 +156,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
  <button class="hbtn" onclick="szuflada()" title="Pokaż / schowaj listę nagrań">☰ Nagrania</button>
  <h1>📐 Pomiary LiDAR</h1>
  <input id="szukaj" placeholder="Szukaj budynku…" oninput="lista()">
- <span class="spacer"></span>
+ <span class="spacer"></span><span id="klBan"></span>
  <div class="menu" id="mPorz"><button class="btn ciemny" onclick="this.parentNode.classList.toggle('otw')">Porządki ▾</button>
   <div class="lista">
    <button onclick="przelD500()" id="bD500" style="display:none">Pokaż narzędzia D500 (2D)</button>
@@ -162,6 +170,7 @@ body{grid-template-columns:290px 1fr}aside{padding:6px}.pasek{top:-6px;margin:-6
    <div class="mala" style="padding:6px 10px">Usunięte sesje i budynki trafiają do kosza. Usuń je też na skanerze – inaczej malina może je wysłać ponownie (po „Sprawdź, co jest na serwerze”).</div>
   </div></div>
 </header>
+<div id="udDlg" onclick="if(event.target==this)this.style.display='none'"><div id="udIn"></div></div>
 <aside id="lista"><div class="pusto">wczytuję…</div></aside>
 <main>
  <div class="nag" id="nag"><div class="tyt"><b>Wybierz nagranie z listy</b><div>budynek → dzień → nagranie</div></div></div>
@@ -402,11 +411,16 @@ function naglowek(){const i=S.info,ma=S.wyniki.includes('_wynik/rzut.dxf'),cz=S.
   lic+='<h5>D500</h5>'+b('przelicz()','🔄 Przelicz mapę D500','');zaaw=pomTxt()+kawTxt()}
  if(zajeta())lic+='<h5>Teraz</h5>'+b('zatrzymaj()','⏹ Zatrzymaj liczenie tej sesji','');
  const menu=(ik,t,h,kl)=>'<div class="menu lewo'+(kl||'')+'"><button class="btn'+(kl?'':' gl')+'" onclick="this.parentNode.classList.toggle(\'otw\')">'+ik+' '+t+' ▾</button><div class="lista">'+h+'</div></div>';
+ if(KL){const pb=KL.pobieranie||{},jest=ma2('rzut.dxf');let h='';
+  if(pb.pdf&&jest)h+=b("l2Pdf()",'⬇ PDF A3 w skali','rzuty i przekroje');
+  if(pb.dxf&&jest)h+=a(plik(pre+(ma2('rzut_poprawiony.dxf')?'rzut_poprawiony.dxf':'rzut.dxf')),'⬇ Rzut DXF','ściany, okna, drzwi, pomieszczenia');
+  if(pb.las)h+=b("l2Gen3d('chmura.las')",'⬇ Chmura punktów LAS','do CloudCompare / programów CAD');
+  $('nag').innerHTML='<div class="tyt"><b>'+esc(i.budynek||'?')+' › '+esc(i.kondygnacja||'?')+'</b><div>'+esc((i.start||'').slice(0,10))+'</div></div><div class="akcje">'+(h?menu('⬇','Pobierz',h):'')+'</div>';return}
  $('nag').innerHTML='<div class="tyt"><b>'+esc(i.budynek||'?')+' › '+esc(i.kondygnacja||'?')+'</b><div>'+esc((i.start||'').replace('T',' ').slice(0,16))+' · '+esc(S.n)+' · '+(cz.d500?'D500 <span class="pill '+esc(S.stan)+'">'+stanTxt(S.stan,S.postep)+'</span> · ':'')+(cz.l2?esc(L2.czujnik||'LiDAR 3D')+' <span class="pill '+esc(L2.stan)+'">'+esc(L2.stan)+'</span>':'')+'</div></div>'+
  '<div class="grupy">'+menu('⬇','Pobierz',pob)+menu('⚙','Przelicz',lic,' ')+(zaaw?menu('🧰','Zaawansowane D500',zaaw,' '):'')+
  (zajeta()?'<button class="btn" style="color:var(--czerw)" onclick="zatrzymaj()">⏹ Zatrzymaj</button>':'')+
  '<div class="menu"><button class="btn" onclick="this.parentNode.classList.toggle(\'otw\')">⋯</button><div class="lista">'+
- '<button onclick="usunMape()">Usuń mapę D500 tej sesji (policzy się od nowa)</button><button style="color:var(--czerw)" onclick="usunSesje()">Przenieś całą sesję do kosza</button></div></div></div>'}
+ '<button onclick="udostepnij()">🔗 Udostępnij klientowi…</button><button onclick="usunMape()">Usuń mapę D500 tej sesji (policzy się od nowa)</button><button style="color:var(--czerw)" onclick="usunSesje()">Przenieś całą sesję do kosza</button></div></div></div>'}
 async function l2Gen(co,par){const w=(S.l2||{}).wybor=='petle'?'petle':'bez',n=S.n;dymek('Liczę…');$('dymek').style.background='#374151';
  const u='api/l2_'+(co=='poziomy'?'poziomy':co)+'?n='+encodeURIComponent(n)+'&w='+w+Object.entries(par||{}).map(([k,v])=>'&'+k+'='+encodeURIComponent(v)).join('');
  let j;try{j=await (await fetch(u,{method:'POST'})).json()}catch(e){dymek('Brak połączenia z serwerem',1);return null}
@@ -889,6 +903,9 @@ function p2K(){return P2.d?P2.d.kondygnacje[P2.k]:null}
 P2.zw=matchMedia('(max-width:1200px)').matches;
 function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
 function p2Narzedzia(){const d=P2.d;let h='';
+ if(KL){if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
+  h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button>';
+  $('p2nar').innerHTML=h;return}
  if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
  h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia'],['przekroj','✂ Przekrój'],['wytnij','🧹 Wytnij']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+
   ((P2.doWyc||[]).length?'<button class="btn" style="background:#dc2626;color:#fff;border-color:#dc2626" onclick="p2Wytnij()">🧹 Wytnij zaznaczone ('+P2.doWyc.length+')</button><button class="btn" title="Usuń ostatni zaznaczony obszar" onclick="P2.doWyc.pop();p2Narzedzia();p2Panel();p2Rys()">↶</button><button class="btn" onclick="P2.doWyc=[];p2Narzedzia();p2Panel();p2Rys()">✕ Wyczyść</button>':'')+'<button class="btn'+(P2.pomTryb?' akt':'')+'" onclick="p2PomTryb()">🏠 Pomieszczenia</button><button class="btn'+(P2.edTryb?' akt':'')+'" title="Edytor rzutu: węzły i ściany jak w lekkim CAD" onclick="edTryb()">📐 Edytor rzutu</button><button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button><button class="btn'+(P2.lupa!==false?' akt':'')+'" title="Lupa pod kursorem przy mierzeniu i obrysowywaniu" onclick="P2.lupa=P2.lupa===false;try{localStorage.setItem(\'p2lupa\',P2.lupa?1:0)}catch(e){}p2Narzedzia();p2Rys();dymek(P2.lupa?\'Lupa włączona – pojawia się obok kursora przy narzędziach Linia, Powierzchnia, Przekrój i w trybie Pomieszczenia\':\'Lupa wyłączona\')">🔍 Lupa '+(P2.lupa!==false?'wł.':'wył.')+'</button>';
@@ -1091,7 +1108,7 @@ function p2Roza(g){if(!p2K())return;const{x,y,r}=P2ROZA,th=p2RozaKat()*Math.PI/1
  const tr=(kol,a)=>{const t=v(a,r-13),l=v(a-Math.PI/2,6),p=v(a+Math.PI/2,6);g.fillStyle=kol;g.beginPath();g.moveTo(t[0],t[1]);g.lineTo(l[0],l[1]);g.lineTo(p[0],p[1]);g.closePath();g.fill()};
  tr(ust?'#dc2626':'#f59e0b',0);tr('#94a3b8',Math.PI);
  g.textAlign='center';g.textBaseline='middle';[['N',0],['E',Math.PI/2],['S',Math.PI],['W',-Math.PI/2]].forEach(([t,a])=>{const q=v(a,r-6);g.font=(t=='N'?'700 12px':'10px')+' system-ui';g.fillStyle=t=='N'?'#b91c1c':'#475569';g.fillText(t,q[0],q[1])});
- g.textBaseline='alphabetic';g.font='11px system-ui';g.fillStyle=ust?'#334155':'#b45309';g.fillText(ust?'góra = '+Math.round(p2Polnoc())+'° '+p2Strona(p2Polnoc()):'ustaw północ',x,y+r+14);g.restore()}
+ g.textBaseline='alphabetic';g.font='11px system-ui';g.fillStyle=ust?'#334155':'#b45309';if(ust||!KL)g.fillText(ust?'góra = '+Math.round(p2Polnoc())+'° '+p2Strona(p2Polnoc()):'ustaw północ',x,y+r+14);g.restore()}
 function p2Wiel(o,x,y){let w=false;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[i],b=o[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])w=!w}return w}
 function p2PomLista(reczne){const k=p2K();if(!k)return[];if(reczne){const PR=p2PomK();return PR?PR.pomieszczenia:[]}return k.pomieszczenia||[]}
 function p2TempPom(p){const k=p2K();if(!k||!p||!p.obrys)return null;let t=null;(p2Ust().temp||[]).forEach(e=>{if(e.k==k.nr&&p2Wiel(p.obrys,e.srodek[0],e.srodek[1]))t=e.t});return t}
@@ -1793,6 +1810,32 @@ async function tryb3d(){if(!M){$('info3d').textContent='Model 3D pojawi się po 
   s.position.set(z.x,z.y,z.rodzaj=='przekroj'?h*0.5:1.6);s.userData.z=z;grp.add(s);R3.znaczniki.push(s)});
  const cx=k.szer/2,cy=k.wys/2,dl=Math.max(k.szer,k.wys);R3.cam.up.set(0,0,1);R3.cam.position.set(cx+dl*0.2,cy-dl*1.0,dl*0.9);R3.ctl.target.set(cx,cy,0);R3.ctl.update();
  $('info3d').innerHTML='<b>'+esc((NZ[k.nr]||{}).nazwa||'Odcinek '+k.nr)+'</b> · wysokość '+cm(h)+' cm<br><span class="mala">'+esc(k.wysokosc_zrodlo||'')+'. Obracaj myszą, kółko – zoom, prawy przycisk – przesuwanie, kliknij kulkę – szczegóły.</span>'}
+
+// ---------------------------------------------------------------- udostepnianie klientom (5.12.2026)
+let KL=null;
+fetch('api/ja').then(r=>r.json()).then(j=>{if(!j.klient)return;KL=j.klient;document.body.classList.add('klient');
+ $('klBan').innerHTML='👁 '+esc(KL.nazwa||'widok udostępniony')+' · do '+esc(KL.wazne_do)+' <a href="/k/wyjdz" style="color:#cffafe;margin-left:6px" title="Wyjdź z widoku udostępnionego">✕</a>';if(S)otworz(S.n)}).catch(()=>{});
+async function udostepnij(){if(!S)return;const i=S.info||{};
+ $('udIn').innerHTML='<h3 style="margin-top:0">🔗 Udostępnij klientowi</h3><p class="mala">Klient dostaje link – bez hasła do systemu. Widzi tylko wybrane nagrania: 3D (z przekrojem i filmem), Plan z pomiarem, Zdjęcia. Bez edycji, przeliczania i innych budynków.</p>'+
+  '<label>Nazwa klienta / opis <input class="btn" id="udN" style="width:100%" value="'+esc(i.budynek||'')+'"></label>'+
+  '<label><input type="radio" name="udZ" value="budynek" checked> cały budynek „'+esc(i.budynek||'?')+'” (wszystkie nagrania)</label><label><input type="radio" name="udZ" value="nagranie"> tylko to nagranie</label>'+
+  '<label>Ważny przez <select class="btn" id="udD"><option value="7">7 dni</option><option value="30" selected>30 dni</option><option value="90">90 dni</option><option value="365">rok</option></select></label>'+
+  '<div>Pobieranie: <label style="display:inline"><input type="checkbox" id="udP" checked> PDF</label> <label style="display:inline"><input type="checkbox" id="udX"> DXF</label> <label style="display:inline"><input type="checkbox" id="udL"> chmura LAS</label></div>'+
+  '<div style="margin:10px 0"><button class="btn gl" onclick="udUtworz()">Utwórz link</button> <button class="btn" onclick="$(\'udDlg\').style.display=\'none\'">Zamknij</button></div><div id="udWyn"></div><h4>Wszystkie linki</h4><div id="udLista">…</div>';
+ $('udDlg').style.display='flex';udLista()}
+async function udUtworz(){const z=document.querySelector('input[name=udZ]:checked').value,u='api/udostepnij?n='+encodeURIComponent(S.n)+'&zakres='+z+'&dni='+$('udD').value+'&nazwa='+encodeURIComponent($('udN').value)+
+  '&pdf='+($('udP').checked?1:0)+'&dxf='+($('udX').checked?1:0)+'&las='+($('udL').checked?1:0);
+ let j;try{j=await (await fetch(u,{method:'POST'})).json()}catch(e){dymek('Brak połączenia',1);return}if(j.blad){dymek(j.blad,1);return}
+ $('udWyn').innerHTML='<div style="background:#ecfeff;border:1px solid #67e8f9;border-radius:8px;padding:8px"><b>Link ('+j.nagran+' nagr.):</b><br><input class="btn" style="width:100%" readonly value="'+esc(j.link)+'" onclick="this.select()"> <button class="btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+esc(j.link)+'\');dymek(\'Skopiowano link\')">📋 Kopiuj</button></div>';
+ dymek('Link utworzony');udLista()}
+async function udLista(){let d;try{d=await (await fetch('api/udostepnienia')).json()}catch(e){return}
+ $('udLista').innerHTML=d.length?'<table>'+d.map(x=>'<tr><td><b>'+esc(x.nazwa)+'</b><br><span class="mala">'+esc(x.budynek||'')+' · '+x.sesje.length+' nagr. · do '+esc(x.wazne_do_txt)+' · otwarć '+(x.otwarcia||0)+'</span></td><td>'+
+  Object.entries(x.pobieranie||{}).filter(e=>e[1]).map(e=>e[0].toUpperCase()).join(', ')+'</td><td>'+(x.aktywne?'<button class="btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+esc(x.link)+'\');dymek(\'Skopiowano\')">📋</button> <button class="btn" style="color:var(--czerw)" onclick="udOdwolaj(\''+x.klucz+'\')">odwołaj</button>':'<span class="mala">'+(x.odwolane?'odwołany':'wygasł')+'</span>')+'</td></tr>').join('')+'</table>':'<p class="mala">Brak.</p>'}
+async function udOdwolaj(k){if(!confirm('Odwołać ten link? Klient straci dostęp od razu.'))return;await fetch('api/udostepnij_odwolaj?klucz='+encodeURIComponent(k),{method:'POST'});dymek('Odwołano');udLista()}
+
+// klient: z panelu Planu tylko kondygnacja (wysokosc) i tabela pomieszczen - bez ustawien i narzedzi
+const _p2PanelOrg=p2Panel;p2Panel=function(){_p2PanelOrg.apply(this,arguments);if(!KL)return;const pan=$('p2pan');if(!pan)return;let tryb=0,i=0;
+ [...pan.children].forEach(el=>{if(el.tagName=='H3'){tryb=(i==0||/pomieszcz/i.test(el.textContent))?1:0;i++}else if(i==1&&tryb==1&&el.classList.contains('mala')){}else if(i==1)tryb=0;el.style.display=tryb?'':'none'})};
 lista();setInterval(()=>fetch('api/sesje').then(r=>r.json()).then(d=>{const zm=JSON.stringify(d)!=JSON.stringify(L);L=d;if(zm)rysujListe();
  if(S){const t=d.find(x=>x.n==S.n);if(t&&(t.stan!=S.stan||JSON.stringify(t.postep)!=JSON.stringify(S.postep))){const by=S.stan;S.stan=t.stan;S.postep=t.postep;naglowek();if(by!='gotowe'&&t.stan=='gotowe')otworz(S.n)}}}),15000);
 </script>
