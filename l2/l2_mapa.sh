@@ -46,6 +46,14 @@ elif [ -d "$WE" ]; then                   # katalog sesji skanera z l2.bin -> na
 else
   BAG="$WE"; WY="$(realpath -m "${3:-$(dirname "$BAG")/l2_wynik}")"; mkdir -p "$WY"
 fi
+# 6.12.2026 (decyzja Piotra 21:38 po obejrzeniu testu 3): dla Livoxa wyrownanie trasy BEZ wiezow "plaski sufit / podloga
+# + wspolny poziom kondygnacji" i z mocniejszym pionem z akcelerometru (okno 5 s, sigma 0,5 st.) - wiezy plaszczyzn utrwalaly
+# w garazu przechyl ok. 5 st. odziedziczony ze SLAM. Powrot do dawnego: L2_WYR_PLAS=1 L2_PION_OKNO=1.5 L2_PION_SIGMA=1.2
+# (w srodowisku albo w l2_env.txt nagrania). Unitree L2 bez zmian.
+if [ "$CZUJNIK" = livox ]; then
+  export L2_WYR_PLAS="${L2_WYR_PLAS:-0}" L2_PION_OKNO="${L2_PION_OKNO:-5}" L2_PION_SIGMA="${L2_PION_SIGMA:-0.5}"
+  echo "== wyrownanie Livox: L2_WYR_PLAS=$L2_WYR_PLAS L2_PION_OKNO=$L2_PION_OKNO L2_PION_SIGMA=$L2_PION_SIGMA"
+fi
 source "$WS/devel/setup.bash"
 # wlasny wolny port ROS na kazde liczenie (2.12: dwa liczenia na wspolnym 11411 psuly sobie nawzajem Point-LIO)
 PORT_ROS=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
