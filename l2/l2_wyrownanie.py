@@ -408,13 +408,32 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     for i, k, *_ in wys:
         S[w_, 6 * i:6 * i + 6] = 1; S[w_, 6 * n + k] = 1; w_ += 1
     assert w_ == nrow, (w_, nrow)
-    wynik = least_squares(res, x0, jac_sparsity=S, loss='soft_l1', f_scale=3.0, x_scale='jac', max_nfev=60)
+    # 6.12.2026: limit iteracji z L2_GRAF_ITER (domyslnie 60 jak dotad) - test 3 dom konczyl pierwszy przebieg na limicie
+    try:
+        max_it = max(10, int(os.environ.get('L2_GRAF_ITER', '60')))
+    except ValueError:
+        max_it = 60
+    wynik = least_squares(res, x0, jac_sparsity=S, loss='soft_l1', f_scale=3.0, x_scale='jac', max_nfev=max_it)
     x = wynik.x
+    # diagnostyka: o ile koncowe pozycje klatek sa niezgodne z pionem z akcelerometru i z poziomem lokalnych plaszczyzn
+    Pk_ = [poza(x, i) for i in range(n)]
+    dg = {}
+    for i, (u, w) in pion.items():
+        v = Pk_[i][:3, :3] @ u; dg.setdefault(i, {})['pion_st'] = round(math.degrees(math.atan2(math.hypot(v[0], v[1]), v[2])), 2)
+    for i, pl in enumerate(plas):
+        for nazwa in pl:
+            v = Pk_[i][:3, :3] @ pl[nazwa][0]; dg.setdefault(i, {})['plas_' + nazwa + '_st'] = round(math.degrees(math.atan2(math.hypot(v[0], v[1]), abs(v[2]))), 2)
+    pv = np.array([d.get('pion_st', 0.0) for d in dg.values()] or [0.0])
+    zle = sorted(((d.get('pion_st', 0.0), i) for i, d in dg.items()), reverse=True)[:12]
+    log(f"  graf: iteracji {wynik.nfev} (limit {max_it}), status {wynik.status}; niezgodnosc z pionem akcelerometru: mediana {np.median(pv):.2f} st., p90 {np.percentile(pv, 90):.2f}, max {pv.max():.2f} st.")
+    log('  klatki najbardziej niezgodne z pionem (nr klatki: xyz, pion st., plaszczyzny st.): ' + '; '.join(
+        f"{i}: ({Pk_[i][0, 3]:.1f}, {Pk_[i][1, 3]:.1f}, {Pk_[i][2, 3]:.1f}) {v:.1f} {dg[i].get('plas_s_st', '-')}/{dg[i].get('plas_f_st', '-')}" for v, i in zle))
     rr = res(x)[6:6 + 6 * len(kraw)].reshape(-1, 6)
     odrz = [bool(np.abs(rr[len(odo) + e]).max() > 6) for e in range(len(petle))]
     rap = {'klatek': n, 'petli': len(petle), 'petli_odrzuconych_w_grafie': int(sum(odrz)), 'pion_z_akcelerometru': len(pion),
            'plaszczyzn': int(sum(len(r) for r in plas)), 'wysokosci': len(wys), 'poziomy_podlog': [round(float(v), 3) for v in x[6 * n:]],
-           'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev), 'zbiezny': bool(wynik.status > 0),
+           'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev), 'limit_iteracji': max_it, 'zbiezny': bool(wynik.status > 0),
+           'pion_niezgodnosc_st': {'mediana': round(float(np.median(pv)), 2), 'p90': round(float(np.percentile(pv, 90)), 2), 'max': round(float(pv.max()), 2)},
            'petli_z_waga_kierunkowa': int(len(aE))}
     return [poza(x, i) for i in range(n)], x[6 * n:], rap, odrz
 

@@ -1237,7 +1237,7 @@ def main():
     if wyrownane:
         for nr_ in (1, 2):
             pr_ = raport.get(f'przebieg_{nr_}') or {}
-            if pr_ and (pr_.get('zbiezny') is False or pr_.get('iteracji', 0) >= 60):
+            if pr_ and (pr_.get('zbiezny') is False or pr_.get('iteracji', 0) >= pr_.get('limit_iteracji', 60)):
                 ostrz.append(f"wyrownanie trasy: przebieg {nr_} skonczyl na limicie iteracji ({pr_.get('iteracji')}) - wynik moze byc niedokladny")
         if raport.get('petli', 0) == 0 and raport.get('trasa_m', 0) > 30:
             ostrz.append(f"brak zamknietych petli na trasie {raport.get('trasa_m')} m - mapa trzyma sie tylko na odometrii; wracaj przez te same miejsca")
