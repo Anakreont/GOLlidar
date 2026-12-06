@@ -447,7 +447,17 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
     log(f'wyrownanie: skanow {len(poz)}, klatek kluczowych {len(K)}, trasa {trasa[-1]:.0f} m')
     pozK0 = [poz[k] for k in K]
     odo = [(a, a + 1, PT.odwr(pozK0[a]) @ pozK0[a + 1]) for a in range(len(K) - 1)]
-    pion = pion_z_akcelerometru(poz, czasy, K, imu)
+    # 6.12.2026 (diagnostyka garazu w tescie 3): przelaczniki do prob - domyslnie bez zmian
+    #   L2_PION_OKNO [s] okno usredniania akcelerometru (1.5), L2_PION_SIGMA [st.] waga pionu (1.2),
+    #   L2_WYR_PLAS=0 bez wiezow plaskiego sufitu / podlogi i wspolnego poziomu kondygnacji
+    def _env(n_, d_):
+        try:
+            return float(os.environ.get(n_, '') or d_)
+        except ValueError:
+            return d_
+    pion = pion_z_akcelerometru(poz, czasy, K, imu, okno=_env('L2_PION_OKNO', 1.5))
+    kw_graf = {'s_pion': math.radians(_env('L2_PION_SIGMA', 1.2))}
+    bez_plas = os.environ.get('L2_WYR_PLAS', '1') == '0'
     t_ = time.time(); czas_etapow = {}
     # podmapy klatek - w ich ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
     _D.update(poz=poz, skany=skany, czasy=czasy)
@@ -468,6 +478,7 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
         if nr == 0:
             akt = poz
         t_ = time.time(); plas = plaszczyzny_lokalne(akt, skany, czasy, K); tp_ = time.time() - t_
+        plas_graf = [{} for _ in plas] if bez_plas else plas
         zt = np.array([akt[k][2, 3] for k in K]); kd, lv = kondygnacje_klatek(zt)
         H = []
         for k in range(len(lv)):
@@ -481,7 +492,7 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
         petle = petle + nowe_p
         # plaszczyzny sa wyznaczone wzgledem pozycji `akt`; graf startuje z tych samych pozycji klatek
         pozK_start = [akt[k] for k in K]
-        pozK, lf, rg, odrz = graf6(pozK_start, odo, [(a, b, T, i_.get('_inf')) for a, b, T, i_ in petle], pion, plas, kd, lv, H, log)
+        pozK, lf, rg, odrz = graf6(pozK_start, odo, [(a, b, T, i_.get('_inf')) for a, b, T, i_ in petle], pion, plas_graf, kd, lv, H, log, **kw_graf)
         petle = [p for p, o in zip(petle, odrz) if not o]
         czas_etapow[f'przebieg_{nr + 1}'] = {'plaszczyzny_s': round(tp_), 'petle_s': round(ti_), 'graf_s': round(time.time() - t_)}
         log(f'  czasy przebiegu {nr + 1}: plaszczyzny {tp_:.0f} s, petle {ti_:.0f} s, graf {time.time() - t_:.0f} s')
