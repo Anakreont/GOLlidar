@@ -54,6 +54,10 @@ fi
 if [ "$CZUJNIK" = livox ]; then
   export L2_WYR_NORM="${L2_WYR_NORM:-0}" L2_PION_OKNO="${L2_PION_OKNO:-5}" L2_PION_SIGMA="${L2_PION_SIGMA:-0.5}"
   echo "== wyrownanie Livox: L2_WYR_NORM=$L2_WYR_NORM L2_PION_OKNO=$L2_PION_OKNO L2_PION_SIGMA=$L2_PION_SIGMA"
+  # 6.12.2026 23:50 (Piotr 23:17: "sprawdz efekty, jak beda dobre - wdroz"): wygladzanie gestej chmury do lokalnych plaszczyzn.
+  # Test 3 / test 1: lico scian 31,0 / 23,1 -> 13,3 / 11,6 mm, sufit i podloga 17,8 / 15,5 -> 6,7 / 5,8 mm (czujnik nieruchomy
+  # 5-9 mm), +14-38 s liczenia; wymiary i poziomy bez zmian. Wylaczenie: L2_GLADZ=0 (srodowisko albo l2_env.txt nagrania).
+  export L2_GLADZ="${L2_GLADZ:-1}"; echo "== gesta chmura Livox: L2_GLADZ=$L2_GLADZ"
 fi
 source "$WS/devel/setup.bash"
 # wlasny wolny port ROS na kazde liczenie (2.12: dwa liczenia na wspolnym 11411 psuly sobie nawzajem Point-LIO)
