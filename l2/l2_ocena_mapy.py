@@ -182,7 +182,7 @@ def ocen(P, T, log=print):
                     continue
                 R_, t_, med, udz = icp2d(B, A)
                 c_ = B.mean(0); prz = (c_ @ R_.T + t_) - c_
-                if udz < 0.5:                             # za malo zgodnych punktow obrysu - wynik bez wartosci (test 3: 54-241 cm przy 7-13 %)
+                if udz < 0.8:                             # za malo zgodnych punktow obrysu - wynik bez wartosci (test 3: 54-241 cm przy 7-13 %, 44 cm przy 58 % - a na przekrojach pietra leza na sobie)
                     r['przesuniecie_niewiarygodne_zgodnych_proc'] = round(udz * 100); continue
                 r.update(przesuniecie_wzgl_najnizszej_cm=round(float(np.linalg.norm(prz)) * 100, 1),
                          przesuniecie_xy_cm=[round(float(prz[0]) * 100, 1), round(float(prz[1]) * 100, 1)],
