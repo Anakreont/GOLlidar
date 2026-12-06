@@ -217,7 +217,7 @@ body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!import
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3fb" onclick="l3Film()" title="Filmik pod YouTube Shorts / Reels: budynek rośnie, przelot trasą, przekrój, obrót">🎬 Film</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
    <div id="l3film" style="display:none;position:absolute;left:8px;bottom:44px;z-index:4;background:rgba(15,23,42,.92);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:560px"></div>
-   <div id="l3minibox" style="display:none;position:absolute;right:56px;top:92px;z-index:3;background:rgba(15,23,42,.88);border-radius:10px;padding:6px;font-size:11px;color:#94a3b8;text-align:center"><canvas id="l3mini" width="240" height="160" style="background:#0b1220;border:1px solid #334155;border-radius:6px;cursor:crosshair;display:block" title="Miejsce przekroju na rzucie – kliknij, żeby przesunąć plaster"></canvas>plaster ▬ · strzałki = kierunek patrzenia · klik = przesuń</div>
+   <div id="l3minibox" style="display:none;position:absolute;right:56px;top:92px;z-index:3;background:rgba(15,23,42,.88);border-radius:10px;padding:6px;font-size:11px;color:#94a3b8;text-align:center"><canvas id="l3mini" width="240" height="160" style="background:#0b1220;border:1px solid #334155;border-radius:6px;cursor:grab;touch-action:none;display:block" title="Miejsce przekroju na rzucie – przeciągnij, żeby płynnie przesuwać plaster"></canvas>plaster ▬ · strzałki = kierunek patrzenia · przeciągnij = przesuwaj</div>
    <div id="l3sek" style="display:none;position:absolute;left:8px;bottom:44px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:520px"></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
    <div class="podp" id="l3info">Wybierz nagranie.</div></div></section>
@@ -1728,9 +1728,17 @@ function l3Mini(){const U=l3MiniUkl();if(!U||!L3.sek)return;const g=U.cv.getCont
  g.strokeStyle='#a78bfa';g.lineWidth=1.5;g.beginPath();g.moveTo(pa[0],pa[1]);g.lineTo(pb[0],pb[1]);g.stroke();
  const nn=[G.n[0],-G.n[1]],L=12;[pa,pb].forEach(p=>{g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0]+nn[0]*L,p[1]+nn[1]*L);g.stroke();   // strzalka: kierunek patrzenia
   g.beginPath();g.moveTo(p[0]+nn[0]*L,p[1]+nn[1]*L);g.lineTo(p[0]+nn[0]*(L-5)-nn[1]*3,p[1]+nn[1]*(L-5)+nn[0]*3);g.lineTo(p[0]+nn[0]*(L-5)+nn[1]*3,p[1]+nn[1]*(L-5)-nn[0]*3);g.closePath();g.fillStyle='#a78bfa';g.fill()});
- if(!U.cv.onclick)U.cv.onclick=e=>{const U2=l3MiniUkl();if(!U2||!L3.sek)return;const r=U2.cv.getBoundingClientRect(),p=U2.o([(e.clientX-r.left)*U2.cv.width/r.width,(e.clientY-r.top)*U2.cv.height/r.height]);
-  const q=l3SekLinie()[L3.sek.i],dl=Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])||1,n=[-(q.b[1]-q.a[1])/dl,(q.b[0]-q.a[0])/dl];
-  L3.sek.off=Math.round(((p[0]-q.a[0])*n[0]+(p[1]-q.a[1])*n[1])*100);const sl=$('l3sek').querySelectorAll('input[type=range]')[1];if(sl)sl.value=L3.sek.off;l3SekUst()}}
+ // 6.12.2026: plaster przesuwany PLYNNIE - przeciaganie po miniaturze (mysz albo palec), przekroj zmienia sie na zywo; sam klik dziala jak dotad
+ if(!U.cv._prz){U.cv._prz=1;const cv=U.cv;let trzyma=false,klatka=0,ost=null;
+  const ustaw=()=>{klatka=0;const U2=l3MiniUkl();if(!U2||!L3.sek||!ost)return;const r=cv.getBoundingClientRect(),p=U2.o([(ost[0]-r.left)*cv.width/r.width,(ost[1]-r.top)*cv.height/r.height]);
+   const q=l3SekLinie()[L3.sek.i],dl=Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])||1,n=[-(q.b[1]-q.a[1])/dl,(q.b[0]-q.a[0])/dl];
+   const off=Math.round(((p[0]-q.a[0])*n[0]+(p[1]-q.a[1])*n[1])*100);if(off===L3.sek.off)return;
+   L3.sek.off=off;const sl=$('l3sek').querySelectorAll('input[type=range]')[1];if(sl)sl.value=off;l3SekUst()};
+  const ruch=e=>{ost=[e.clientX,e.clientY];if(!klatka)klatka=requestAnimationFrame(ustaw)};
+  cv.addEventListener('pointerdown',e=>{trzyma=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}cv.style.cursor='grabbing';ruch(e);e.preventDefault()});
+  cv.addEventListener('pointermove',e=>{if(trzyma)ruch(e)});
+  const pusc=e=>{if(!trzyma)return;trzyma=false;try{cv.releasePointerCapture(e.pointerId)}catch(_){}cv.style.cursor='grab'};
+  cv.addEventListener('pointerup',pusc);cv.addEventListener('pointercancel',pusc)}}
 function l3SekWprost(){if(!L3.sek)return;const T=L3.T,G=l3SekGeom(),zm=L3.zmax||3,M=L3.sc.matrixWorld;
  const tg=new T.Vector3(G.a[0]+G.t[0]*G.dl/2,G.a[1]+G.t[1]*G.dl/2,zm/2).applyMatrix4(M),f=new T.Vector3(G.n[0],G.n[1],0).transformDirection(M);
  const d=Math.max(G.dl,zm)*0.6/Math.tan(L3.cam.fov*Math.PI/360)+1;L3.cam.up.set(0,0,1);L3.cam.position.copy(tg).addScaledVector(f,-d);L3.ctl.target.copy(tg);L3.cam.lookAt(tg);L3.ctl.update();l3SekUst()}
