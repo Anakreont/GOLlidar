@@ -9,6 +9,7 @@
 #   L2_PETLE_WAGA=1    waga petli z samego dopasowania (slabe kierunki mniej wazne)
 #   L2_GESTA_BLIND=0.3 strefa martwa gestej chmury 0,3 m zamiast 0,5 m
 #   L2_KAT_PADANIA=75  pomiary slizgajace sie po powierzchni odkladane
+#   L2_WYR_NIEBO=1     na zewnatrz (nic nad glowa) grunt nie jest traktowany jak podloga kondygnacji
 # --rzut: dodatkowo rzut (sciany, pomieszczenia) kazdego wariantu i porownanie z wymiarami kontrolnymi nagrania.
 # Wlasna lista: WARIANTY="nazwa|ZMIENNA=1 ZMIENNA2=x;nazwa2|..." bash l2_porownaj.sh ...
 set -uo pipefail
@@ -65,7 +66,6 @@ for n in war:
     for o in pe.get('ostrzezenia') or []:
         print(f"{'':22s}   UWAGA: {o}")
     pl = cz(os.path.join(d, 'plan.json'))
-    if pl:
     pj = os.path.join(d, 'pomieszczenia.json')
     if pl:
         pm = {k.get('nr'): len(k.get('pomieszczenia') or []) for k in (cz(pj) or {}).get('kondygnacje', [])}

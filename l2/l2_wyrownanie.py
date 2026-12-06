@@ -201,7 +201,13 @@ def _plas_klatki(k, poz, skany, czasy, okno=1.5, zasieg=3.5):
         p0 = poz[k][:3, 3]
         Q = PT.woksel(np.vstack([PT.przeksztalc(poz[i], skany[i]) for i in idx]), 0.06) - p0
         d = np.hypot(Q[:, 0], Q[:, 1])
+        # 6.12.2026 (L2_WYR_NIEBO=1): na zewnatrz (nic nad glowa w promieniu 1 m) grunt nie jest podloga kondygnacji - pochyly
+        # podjazd byl "poziomowany" i sciagany na poziom podlogi parteru, co przechylalo ten odcinek trasy razem ze wszystkim,
+        # co z niego widac (test 3: garaz widziany z podjazdu pochylony ok. 5 st., podwojny sufit). Wtedy bez plaszczyzny 'f'.
+        niebo = os.environ.get('L2_WYR_NIEBO', '0') == '1' and int(((Q[:, 2] > 0.4) & (d < 1.0)).sum()) < 30
         for nazwa, m in (('s', (Q[:, 2] > 0.4) & (Q[:, 2] < 3.0) & (d < zasieg)), ('f', (Q[:, 2] < -0.8) & (Q[:, 2] > -2.4) & (d > 1.0) & (d < 4.5))):
+            if niebo and nazwa == 'f':
+                continue
             pl = PT._plaszczyzna_pozioma(Q[m])
             if pl and math.degrees(math.atan(math.hypot(pl[0], pl[1]))) < 6.0:
                 n = np.array([-pl[0], -pl[1], 1.0]); n /= np.linalg.norm(n)           # normalna w ukladzie mapy (wg obecnej pozycji)
