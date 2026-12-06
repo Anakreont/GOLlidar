@@ -9,6 +9,13 @@ czas() { echo "[czas] $1: $((SECONDS - TL)) s (od startu $SECONDS s)"; TL=$SECON
 # twarze (kamera_anon.bin, _anon/) w tle, rownolegle z dekodowaniem i SLAM - nic dalej ich nie potrzebuje
 TW=""
 twarze_w_tle() { /usr/bin/python3 "$TU/twarze.py" "$WE" > "$WY/twarze.log" 2>&1 || echo "UWAGA: zamazywanie twarzy nie wyszlo - $WY/twarze.log" >> "$WY/twarze.log" & TW=$!; }
+# 6.12.2026: ustawienia liczenia JEDNEGO nagrania - plik l2_env.txt w katalogu sesji (wiersze L2_NAZWA=wartosc, # = komentarz).
+# Dziala takze przy "Policz mape od nowa" z przegladarki (liczenie obok przegladarki klocilo sie z jej automatem wznawiania).
+if [ -d "$WE" ] && [ -f "$WE/l2_env.txt" ]; then
+  while IFS='=' read -r K V; do
+    case "$K" in L2_[A-Z0-9_]*) export "$K=$V"; echo "== ustawienie nagrania (l2_env.txt): $K=$V";; esac
+  done < <(grep -v '^[[:space:]]*#' "$WE/l2_env.txt" | tr -d '\r')
+fi
 # czujnik: Livox Mid-360S (livox.bin z rejestratora) albo Unitree L2 (l2.bin) - ta sama dalsza droga (rosbag -> SLAM -> rzut)
 CZUJNIK=l2
 if [ -d "$WE" ] && [ -s "$WE/livox.bin" ] && [ "$(stat -c %s "$WE/livox.bin")" -gt "$(stat -c %s "$WE/l2.bin" 2>/dev/null || echo 0)" ]; then
