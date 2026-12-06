@@ -50,6 +50,40 @@ def plaszczyzna(P, zc, pas=0.25):
     return float(np.degrees(np.arctan(np.hypot(w[0], w[1]))))
 
 
+def plaskosc(P, T, l, kom=2.0):
+    """6.12.2026: plaskosc podlogi i sufitu liczona POD TRASA: w kratkach `kom` x `kom`, przez ktore przechodzi trasa
+    kondygnacji, najczestsza wysokosc podlogi 0,9-2,6 m ponizej lokalnej wysokosci trasy i sufitu 0,3-2,2 m powyzej.
+    Dawna miara (pasy 2 m przez caly budynek, staly zakres wysokosci) mieszala sufit parteru z podloga poddasza
+    (test 3: "rozstep 32 cm" przy rownej mapie). Zwraca {'podloga': {...}, 'sufit': {...}} - rozstep, p10-p90, odch. std [cm]."""
+    m = np.abs(T[:, 3] - l) < 0.9
+    if m.sum() < 20:
+        return {}
+    Tk = T[m]; ij = np.floor(Tk[:, 1:3] / kom).astype(np.int64)
+    kl, inv = np.unique(ij, axis=0, return_inverse=True); inv = np.asarray(inv).ravel()
+    x0, y0 = kl.min(0) * kom; x1, y1 = (kl.max(0) + 1) * kom
+    Q = P[(P[:, 0] >= x0) & (P[:, 0] < x1) & (P[:, 1] >= y0) & (P[:, 1] < y1) & (P[:, 2] > l - 3.6) & (P[:, 2] < l + 3.2)]
+    qi = np.floor(Q[:, :2] / kom).astype(np.int64)
+    klucz = lambda a: a[:, 0] * 100003 + a[:, 1]
+    o = np.argsort(klucz(qi), kind='stable'); Q = Q[o]; kq = klucz(qi)[o]
+    wyn = {'podloga': [], 'sufit': []}
+    for c in range(len(kl)):
+        if (inv == c).sum() < 5:
+            continue
+        zs = float(np.median(Tk[inv == c, 3])); kk = kl[c, 0] * 100003 + kl[c, 1]
+        a, b = np.searchsorted(kq, [kk, kk + 1]); z = Q[a:b, 2]
+        for nazwa, z0, z1 in (('podloga', zs - 2.6, zs - 0.9), ('sufit', zs + 0.3, zs + 2.2)):
+            v = z[(z > z0) & (z < z1)]
+            if len(v) > 3000:
+                h, e = np.histogram(v, bins=np.arange(z0, z1, 0.02)); wyn[nazwa].append(e[int(np.argmax(h))] + 0.01)
+    out = {}
+    for nazwa, v in wyn.items():
+        if len(v) >= 3:
+            v = np.array(v)
+            out[nazwa] = {'kratek': int(len(v)), 'rozstep_cm': round(float(np.ptp(v)) * 100), 'p10_p90_cm': round(float(np.percentile(v, 90) - np.percentile(v, 10)) * 100),
+                          'std_cm': round(float(np.std(v)) * 100, 1), 'mediana_m': round(float(np.median(v)), 2)}
+    return out
+
+
 def ocen(P, T, log=print):
     from scipy.spatial import cKDTree
     c = T[:, 1:3].mean(0); u = np.linalg.svd(T[:, 1:3] - c, full_matrices=False)[2][0]
@@ -75,6 +109,10 @@ def ocen(P, T, log=print):
             if g:
                 r.update(sciany_p50_cm=g['grubosc_p50_cm'], sciany_p90_cm=g['grubosc_p90_cm'])
         r['_Pk'] = Pk
+        try:
+            r['plaskosc'] = plaskosc(P, T, l)
+        except Exception as e:
+            log(f'  plaskosc pominieta ({e})')
         wyn.append(r)
     # 6.12.2026: PRZESUNIECIE POZIOME kondygnacji wzgledem najnizszej (dotad tylko obrot). Sciany najnizszej (0,3 m nad
     # podloga do 0,15 m pod sufitem) kontra dolny pas wyzszej (0,15-0,8 m nad jej podloga: scianki kolankowe, szczyty,
@@ -92,6 +130,8 @@ def ocen(P, T, log=print):
                     continue
                 R_, t_, med, udz = icp2d(B, A)
                 c_ = B.mean(0); prz = (c_ @ R_.T + t_) - c_
+                if udz < 0.5:                             # za malo zgodnych punktow obrysu - wynik bez wartosci (test 3: 54-241 cm przy 7-13 %)
+                    r['przesuniecie_niewiarygodne_zgodnych_proc'] = round(udz * 100); continue
                 r.update(przesuniecie_wzgl_najnizszej_cm=round(float(np.linalg.norm(prz)) * 100, 1),
                          przesuniecie_xy_cm=[round(float(prz[0]) * 100, 1), round(float(prz[1]) * 100, 1)],
                          przesuniecie_zgodnych_proc=round(udz * 100))
@@ -108,6 +148,9 @@ def ocen(P, T, log=print):
             f"podloga rozstep {r.get('podloga_rozstep_cm', '-')} cm, nach. {f(r.get('podloga_nachylenie_st'))} st. | H {r.get('wysokosc_m', '-')} m | "
             f"sciany {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')} cm | obrot wzgl. k0 {r.get('obrot_wzgl_najnizszej_st', '-')} st."
             + (f" | przesuniecie wzgl. k0 {r['przesuniecie_wzgl_najnizszej_cm']} cm (zgodnych {r['przesuniecie_zgodnych_proc']} %)" if 'przesuniecie_wzgl_najnizszej_cm' in r else ''))
+        pk = r.get('plaskosc') or {}
+        if pk:
+            log('      pod trasa (kratki 2 m): ' + '; '.join(f"{n_} p10-p90 {v_['p10_p90_cm']} cm, rozstep {v_['rozstep_cm']} cm, std {v_['std_cm']} cm ({v_['kratek']} kratek)" for n_, v_ in pk.items()))
     return wyn
 
 

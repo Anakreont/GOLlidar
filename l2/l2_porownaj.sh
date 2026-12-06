@@ -53,7 +53,7 @@ def cz(p):
     except (OSError, ValueError):
         return None
 print(f'POROWNANIE WARIANTOW: {os.path.basename(out)}')
-print(f"{'wariant':22s} {'czas':>5s} {'petli':>5s} {'schody':>6s} {'poprawka':>9s} | kondygnacje: sufit rozstep cm / sciany p50 / p90 cm / przesuniecie wzgl. k0 cm")
+print(f"{'wariant':22s} {'czas':>5s} {'petli':>5s} {'schody':>6s} {'poprawka':>9s} | kondygnacje: podloga / sufit pod trasa p10-p90 cm / sciany p50 / p90 cm")
 for n in war:
     d = os.path.join(out, n); pe = cz(os.path.join(d, 'petle.json')) or {}; oc = cz(os.path.join(d, 'ocena_mapy.json')) or []
     try:
@@ -61,7 +61,8 @@ for n in war:
     except OSError:
         t = '-'
     pr = pe.get('przebieg_2') or pe.get('przebieg_1') or {}
-    kon = '; '.join(f"k{r.get('kondygnacja')}: {r.get('sufit_rozstep_cm', '-')} / {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')} / {r.get('przesuniecie_wzgl_najnizszej_cm', '-')}" for r in oc)
+    pp = lambda r, n_: ((r.get('plaskosc') or {}).get(n_) or {}).get('p10_p90_cm', '-')
+    kon = '; '.join(f"k{r.get('kondygnacja')}: {pp(r, 'podloga')} / {pp(r, 'sufit')} / {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')}" for r in oc)
     print(f"{n:22s} {t:>5s} {str(pe.get('petli', '-')):>5s} {str(pr.get('petle_miedzy_kondygnacjami', '-')):>6s} {str(pe.get('srednie_przesuniecie_trasy_cm', '-')):>9s} | {kon}")
     for o in pe.get('ostrzezenia') or []:
         print(f"{'':22s}   UWAGA: {o}")
@@ -74,6 +75,6 @@ for n in war:
         import l2_kontrolne as LK
         _, P = LK.porownaj(LK.wczytaj(kontr), LK.pomieszczenia(pj))
         print(f"{'':22s}   dalmierz: dobranych {P['dobranych']}/{P['wierszy']}, boki srednio {P['boki_srednio_cm']} cm (max {P['boki_max_cm']}), wysokosc srednio {P['wys_srednio_cm']} cm")
-print('Mniej = lepiej: sufit rozstep (plaskosc), sciany p50 / p90 (grubosc warstwy punktow; p90 rosnie przy podwojnych scianach), przesuniecie kondygnacji.')
+print('Mniej = lepiej: podloga / sufit pod trasa (rozrzut wysokosci w kratkach 2 m; sufit pod skosami bywa z natury nierowny), sciany p50 / p90 (grubosc warstwy punktow; p90 rosnie przy podwojnych scianach).')
 PY
 echo "== wynik: $OUT/porownanie.txt"
