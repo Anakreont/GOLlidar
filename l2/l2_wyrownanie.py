@@ -276,7 +276,7 @@ def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, 
 
 def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
           s_odo_t=0.02, s_odo_r=math.radians(0.3), s_pet_t=0.04, s_pet_r=math.radians(0.4),
-          s_pion=math.radians(1.2), s_plas_r=math.radians(0.35), s_wys=0.025):
+          s_pion=math.radians(1.2), s_plas_r=math.radians(0.35), s_wys=0.025, norm=True, wys_wl=True):
     """Wyrownanie: niewiadome = poprawka kazdej klatki w jej ukladzie (przesuniecie 3 + obrot 3) oraz poziom podlogi kazdej
     kondygnacji. Zwraca (nowe pozycje klatek, poziomy podlog, raport)."""
     n = len(pozK); nk = len(lv)
@@ -300,7 +300,12 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
             wys.append((i, kd[i], 'f', f[0], f[1]))
         if s is not None and hk is not None and (zwykly or f is None):
             wys.append((i, kd[i], 's', s[0], s[1]))
-    nrow = 6 + 6 * len(kraw) + 2 * len(pion) + 2 * sum(len(r) for r in plas) + len(wys)
+    # 6.12.2026: wiezy plaszczyzn rozdzielone - norm=False: bez 'normalna pionowa' (poziomowanie sufitu / podlogi),
+    # wys_wl=False: bez wspolnego poziomu kondygnacji (L2_WYR_NORM=0 / L2_WYR_WYS=0)
+    if not wys_wl:
+        wys = []
+    plasN = plas if norm else [{} for _ in plas]
+    nrow = 6 + 6 * len(kraw) + 2 * len(pion) + 2 * sum(len(r) for r in plasN) + len(wys)
     nx = 6 * n + nk
     lf0 = []
     for k in range(nk):
@@ -319,7 +324,7 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
             r.append(np.r_[E[:3, 3] / st, PT.log_so3(E[:3, :3]) / sr])
         for i, (u, w) in pion.items():                        # pion z akcelerometru: R u = (0, 0, 1)
             r.append((P[i][:3, :3] @ u)[:2] / s_pion)
-        for i, pl in enumerate(plas):                         # plaski sufit / podloga: normalna pionowa
+        for i, pl in enumerate(plasN):                        # plaski sufit / podloga: normalna pionowa
             for nazwa in pl:
                 r.append((P[i][:3, :3] @ pl[nazwa][0])[:2] / s_plas_r)
         for i, k, rodz, nb, dist in wys:                      # wysokosc: czujnik nad wspolna podloga kondygnacji
@@ -335,7 +340,7 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     eI = np.array([e[0] for e in kraw], int); eJ = np.array([e[1] for e in kraw], int)
     Mi = np.array([PT.odwr(e[2]) for e in kraw]).reshape(-1, 4, 4); eST = np.array([e[3] for e in kraw], float); eSR = np.array([e[4] for e in kraw], float)
     pI = np.array(list(pion.keys()), int); pU = np.array([v[0] for v in pion.values()], float).reshape(-1, 3)
-    lI = np.array([i for i, pl in enumerate(plas) for _ in pl], int); lN = np.array([pl[nz][0] for pl in plas for nz in pl], float).reshape(-1, 3)
+    lI = np.array([i for i, pl in enumerate(plasN) for _ in pl], int); lN = np.array([pl[nz][0] for pl in plasN for nz in pl], float).reshape(-1, 3)
     wI = np.array([w[0] for w in wys], int); wK = np.array([w[1] for w in wys], int); wF = np.array([w[2] == 'f' for w in wys], bool)
     wD = np.array([w[4] for w in wys], float); Hk = np.array([0.0 if h is None else h for h in H], float)
 
@@ -402,7 +407,7 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
         S[w_:w_ + 6, 6 * i:6 * i + 6] = 1; S[w_:w_ + 6, 6 * j:6 * j + 6] = 1; w_ += 6
     for i in pion:
         S[w_:w_ + 2, 6 * i:6 * i + 6] = 1; w_ += 2
-    for i, pl in enumerate(plas):
+    for i, pl in enumerate(plasN):
         for _ in pl:
             S[w_:w_ + 2, 6 * i:6 * i + 6] = 1; w_ += 2
     for i, k, *_ in wys:
@@ -431,7 +436,7 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     rr = res(x)[6:6 + 6 * len(kraw)].reshape(-1, 6)
     odrz = [bool(np.abs(rr[len(odo) + e]).max() > 6) for e in range(len(petle))]
     rap = {'klatek': n, 'petli': len(petle), 'petli_odrzuconych_w_grafie': int(sum(odrz)), 'pion_z_akcelerometru': len(pion),
-           'plaszczyzn': int(sum(len(r) for r in plas)), 'wysokosci': len(wys), 'poziomy_podlog': [round(float(v), 3) for v in x[6 * n:]],
+           'plaszczyzn': int(sum(len(r) for r in plasN)), 'wysokosci': len(wys), 'poziomy_podlog': [round(float(v), 3) for v in x[6 * n:]],
            'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev), 'limit_iteracji': max_it, 'zbiezny': bool(wynik.status > 0),
            'pion_niezgodnosc_st': {'mediana': round(float(np.median(pv)), 2), 'p90': round(float(np.percentile(pv, 90)), 2), 'max': round(float(pv.max()), 2)},
            'petli_z_waga_kierunkowa': int(len(aE))}
@@ -456,7 +461,8 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
         except ValueError:
             return d_
     pion = pion_z_akcelerometru(poz, czasy, K, imu, okno=_env('L2_PION_OKNO', 1.5))
-    kw_graf = {'s_pion': math.radians(_env('L2_PION_SIGMA', 1.2))}
+    kw_graf = {'s_pion': math.radians(_env('L2_PION_SIGMA', 1.2)), 'norm': os.environ.get('L2_WYR_NORM', '1') != '0', 'wys_wl': os.environ.get('L2_WYR_WYS', '1') != '0',
+               's_wys': _env('L2_WYS_SIGMA', 0.025)}
     bez_plas = os.environ.get('L2_WYR_PLAS', '1') == '0'
     t_ = time.time(); czas_etapow = {}
     # podmapy klatek - w ich ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
