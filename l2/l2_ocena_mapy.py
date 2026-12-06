@@ -66,12 +66,18 @@ def plaskosc(P, T, l, kom=2.0):
     klucz = lambda a: a[:, 0] * 100003 + a[:, 1]
     o = np.argsort(klucz(qi), kind='stable'); Q = Q[o]; kq = klucz(qi)[o]
     wyn = {'podloga': [], 'sufit': []}
+    # typowa wysokosc czujnika nad podloga na tej kondygnacji (z calosci) - potem w kazdej kratce podloga szukana tylko
+    # w pasie +-25 cm wokol niej: pod podloga poddasza lezy sufit parteru (strop ok. 30 cm), ktory inaczej bywal brany za podloge
+    zsr = float(np.median(Tk[:, 3]))
+    hh, ee = np.histogram(zsr - Q[(Q[:, 2] < zsr - 0.9) & (Q[:, 2] > zsr - 2.6), 2], bins=np.arange(0.9, 2.6, 0.02))
+    h0 = float(ee[int(np.argmax(np.convolve(hh, np.ones(3), 'same')))] + 0.01) if hh.sum() > 5000 else None
     for c in range(len(kl)):
         if (inv == c).sum() < 5:
             continue
         zs = float(np.median(Tk[inv == c, 3])); kk = kl[c, 0] * 100003 + kl[c, 1]
         a, b = np.searchsorted(kq, [kk, kk + 1]); z = Q[a:b, 2]
-        for nazwa, z0, z1 in (('podloga', zs - 2.6, zs - 0.9), ('sufit', zs + 0.3, zs + 2.2)):
+        zf = (zs - h0 - 0.25, zs - h0 + 0.25) if h0 else (zs - 2.6, zs - 0.9)
+        for nazwa, z0, z1 in (('podloga', zf[0], zf[1]), ('sufit', zs + 0.3, zs + 2.2)):
             v = z[(z > z0) & (z < z1)]
             if len(v) > 3000:
                 h, e = np.histogram(v, bins=np.arange(z0, z1, 0.02)); wyn[nazwa].append(e[int(np.argmax(h))] + 0.01)

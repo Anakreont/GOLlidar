@@ -421,6 +421,8 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     wynik = least_squares(res, x0, jac_sparsity=S, loss='soft_l1', f_scale=3.0, x_scale='jac', max_nfev=max_it)
     x = wynik.x
     # diagnostyka: o ile koncowe pozycje klatek sa niezgodne z pionem z akcelerometru i z poziomem lokalnych plaszczyzn
+    pv0 = np.array([math.degrees(math.atan2(math.hypot(*(R0[i] @ u)[:2]), (R0[i] @ u)[2])) for i, (u, w) in pion.items()] or [0.0])
+    log(f'  graf: niezgodnosc z pionem PRZED wyrownaniem (pozycje wejsciowe): mediana {np.median(pv0):.2f} st., p90 {np.percentile(pv0, 90):.2f}, max {pv0.max():.2f} st.')
     Pk_ = [poza(x, i) for i in range(n)]
     dg = {}
     for i, (u, w) in pion.items():
@@ -438,6 +440,7 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     rap = {'klatek': n, 'petli': len(petle), 'petli_odrzuconych_w_grafie': int(sum(odrz)), 'pion_z_akcelerometru': len(pion),
            'plaszczyzn': int(sum(len(r) for r in plasN)), 'wysokosci': len(wys), 'poziomy_podlog': [round(float(v), 3) for v in x[6 * n:]],
            'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev), 'limit_iteracji': max_it, 'zbiezny': bool(wynik.status > 0),
+           'pion_przed_st': {'mediana': round(float(np.median(pv0)), 2), 'p90': round(float(np.percentile(pv0, 90)), 2), 'max': round(float(pv0.max()), 2)},
            'pion_niezgodnosc_st': {'mediana': round(float(np.median(pv)), 2), 'p90': round(float(np.percentile(pv, 90)), 2), 'max': round(float(pv.max()), 2)},
            'petli_z_waga_kierunkowa': int(len(aE))}
     return [poza(x, i) for i in range(n)], x[6 * n:], rap, odrz
