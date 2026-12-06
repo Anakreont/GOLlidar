@@ -74,7 +74,31 @@ def ocen(P, T, log=print):
             g = grubosc_scian(Pk[::max(1, len(Pk) // 600000)], r['podloga'])
             if g:
                 r.update(sciany_p50_cm=g['grubosc_p50_cm'], sciany_p90_cm=g['grubosc_p90_cm'])
+        r['_Pk'] = Pk
         wyn.append(r)
+    # 6.12.2026: PRZESUNIECIE POZIOME kondygnacji wzgledem najnizszej (dotad tylko obrot). Sciany najnizszej (0,3 m nad
+    # podloga do 0,15 m pod sufitem) kontra dolny pas wyzszej (0,15-0,8 m nad jej podloga: scianki kolankowe, szczyty,
+    # sciany nosne stoja na scianach parteru); obrys zewnetrzny obu, dopasowanie 2D -> ile trzeba by przesunac / obrocic.
+    try:
+        from l2_walidacja import sciany_pas, zewnetrzne, icp2d
+        baza = next((r for r in wyn if 'podloga' in r and 'sufit' in r), None)
+        if baza is not None:
+            A = zewnetrzne(sciany_pas(baza['_Pk'], baza['podloga'] + 0.3, baza['sufit'] - 0.15))
+            for r in wyn:
+                if r is baza or 'podloga' not in r:
+                    continue
+                B = zewnetrzne(sciany_pas(r['_Pk'], r['podloga'] + 0.15, r['podloga'] + 0.8))
+                if len(A) < 100 or len(B) < 100:
+                    continue
+                R_, t_, med, udz = icp2d(B, A)
+                c_ = B.mean(0); prz = (c_ @ R_.T + t_) - c_
+                r.update(przesuniecie_wzgl_najnizszej_cm=round(float(np.linalg.norm(prz)) * 100, 1),
+                         przesuniecie_xy_cm=[round(float(prz[0]) * 100, 1), round(float(prz[1]) * 100, 1)],
+                         przesuniecie_zgodnych_proc=round(udz * 100))
+    except Exception as e:
+        log(f'  przesuniecie kondygnacji pominiete ({e})')
+    for r in wyn:
+        r.pop('_Pk', None)
     k0 = next((r.get('kierunek_scian_st') for r in wyn if 'kierunek_scian_st' in r), None)
     for r in wyn:
         if k0 is not None and 'kierunek_scian_st' in r:
@@ -82,7 +106,8 @@ def ocen(P, T, log=print):
         f = lambda x: '-' if x is None else (f'{x:.2f}' if isinstance(x, float) else str(x))
         log(f"  k{r['kondygnacja']}: sufit rozstep {r.get('sufit_rozstep_cm', '-')} cm, nach. {f(r.get('sufit_nachylenie_st'))} st. | "
             f"podloga rozstep {r.get('podloga_rozstep_cm', '-')} cm, nach. {f(r.get('podloga_nachylenie_st'))} st. | H {r.get('wysokosc_m', '-')} m | "
-            f"sciany {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')} cm | obrot wzgl. k0 {r.get('obrot_wzgl_najnizszej_st', '-')} st.")
+            f"sciany {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')} cm | obrot wzgl. k0 {r.get('obrot_wzgl_najnizszej_st', '-')} st."
+            + (f" | przesuniecie wzgl. k0 {r['przesuniecie_wzgl_najnizszej_cm']} cm (zgodnych {r['przesuniecie_zgodnych_proc']} %)" if 'przesuniecie_wzgl_najnizszej_cm' in r else ''))
     return wyn
 
 

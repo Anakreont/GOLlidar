@@ -88,8 +88,10 @@ OKNO_KLATKI = 2.0 if WSPOLNA else 1.0
 KANDYDATOW = 3 if WSPOLNA else 1
 
 
-def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None, src_iter=None):
-    """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji).
+def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None, src_iter=None, pelne=False):
+    """ICP punkt-plaszczyzna src -> dst od T0. Zwraca (T, fitness, rmse, min_wart_wlasna_translacji);
+    pelne=True: dodatkowo macierz 6x6 J'WJ / N z ostatniej iteracji (kolejnosc: obrot 3, przesuniecie 3; uklad dst,
+    poprawka z lewej: T <- exp(dx) T) - z niej waga petli w grafie (6.12.2026).
     prep = normalne(dst) policzone wczesniej (ta sama podmapa jest celem wielu dopasowan)."""
     tr, N, plas = prep if prep is not None else normalne(dst)
     dobre = plas < 0.08
@@ -101,7 +103,7 @@ def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None, src_ite
             m = np.isfinite(d)
             m[m] &= dobre[i[m]]
             if m.sum() < 30:
-                return T, 0.0, 1.0, 0.0
+                return (T, 0.0, 1.0, 0.0, None) if pelne else (T, 0.0, 1.0, 0.0)
             p, q, n = P[m], dst[i[m]], N[i[m]]
             r = ((p - q) * n).sum(1)
             J = np.hstack([np.cross(p, n), n])
@@ -126,6 +128,8 @@ def icp(src, dst, T0, iters=40, progi=(0.6, 0.3, 0.15, 0.08), prep=None, src_ite
     rmse = float(np.sqrt(np.mean(d[m] ** 2))) if m.any() else 1.0
     Ht = H[3:, 3:] / max(1, len(src) if src_iter is None else len(src_iter))
     ev = float(np.linalg.eigvalsh(Ht)[0])
+    if pelne:
+        return T, fit, rmse, ev, H / max(1, len(src) if src_iter is None else len(src_iter))
     return T, fit, rmse, ev
 
 
@@ -753,6 +757,52 @@ def _kier_bin(P, d, krok_st):
 
 _GK = {}        # dane dla procesow gestej chmury (fork - bez kopiowania)
 
+KOM_NM = 0.10   # komorka zgrubnej mapy normalnych (m)
+
+
+def _kat_padania():
+    """L2_KAT_PADANIA [st.]: pomiary padajace na powierzchnie pod katem (od normalnej) wiekszym niz ten sa odkladane
+    osobno i wracaja do chmury tylko tam, gdzie nie ma innych pomiarow. 0 = wylaczone (domyslnie)."""
+    try:
+        k = float(os.environ.get('L2_KAT_PADANIA', '0') or 0)
+    except ValueError:
+        return 0.0
+    return k if 30.0 <= k < 90.0 else 0.0
+
+
+def _klucz_kom(P, kom):
+    q = np.floor(P / kom).astype(np.int64) + (1 << 20)
+    return (q[:, 0] << 42) | (q[:, 1] << 21) | q[:, 2]
+
+
+def mapa_normalnych(P, kom=KOM_NM, min_pkt=4):
+    """Zgrubna mapa normalnych z rzadkiej mapy SLAM (punkty po wyrownaniu): komorki `kom` ze srednia punktow, normalna
+    z 12 sasiednich komorek, tylko miejsca plaskie. Zwraca (klucze posortowane int64, normalne N x 3) albo None."""
+    if len(P) < 5000:
+        return None
+    K = _klucz_kom(P, kom)
+    u, inv, n = np.unique(K, return_inverse=True, return_counts=True)
+    S = np.stack([np.bincount(inv, P[:, i], len(u)) for i in range(3)], 1) / n[:, None]
+    ok = n >= min_pkt
+    u, S = u[ok], S[ok]
+    if len(u) < 500:
+        return None
+    _, N, plas = normalne(S)
+    ok = plas < 0.05
+    # klucz liczony z komorki, w ktorej lezy SREDNIA (ta sama komorka, bo srednia punktow komorki w niej zostaje)
+    return u[ok], N[ok]
+
+
+def _slizgajace(Q, zr, NM, kat_cos):
+    """Maska punktow Q (uklad mapy), ktorych promien (od zr) pada na znana powierzchnie bardziej plasko niz prog."""
+    klucze, N = NM
+    k = _klucz_kom(Q, KOM_NM)
+    i = np.clip(np.searchsorted(klucze, k), 0, len(klucze) - 1)
+    jest = klucze[i] == k
+    v = Q - zr
+    c = np.abs(np.einsum('ij,ij->i', v, N[i])) / np.maximum(np.linalg.norm(v, axis=1), 1e-9)
+    return jest & (c < kat_cos)
+
 
 def _stan(z):
     z._zrzut()
@@ -768,6 +818,7 @@ def _gesta_kawalek(zakres):
     G = _GK; czasy, dtc, Rk, tk, wk = G['czasy'], G['dtc'], G['Rk'], G['tk'], G['wk']
     zb = {k: Woksele(G['wok']) for k in G['zest']}
     zbS = {k: [Woksele(G['wok']) for _ in G['PZ'][k]] for k in G['zbS']}
+    zbG = Woksele(G['wok']) if G.get('NM') is not None else None      # pomiary slizgajace sie po powierzchni (L2_KAT_PADANIA)
     n_ch = n_pkt = 0; pr_k, pr_i = [], []
     op, OP_R, blind, zasieg, ext = G['op'], G['OP_R'], G['blind'], G['zasieg'], G['ext']
     with AnyReader([Path(G['bag'])], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
@@ -801,25 +852,32 @@ def _gesta_kawalek(zakres):
             w = 1.0 / (1.0 + (d / 6.0) ** 2)
             for k in G['zest']:
                 Q = _obroc_wektorowo(wk[k][j] * a[:, None], P)
-                Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
-                if k in zbS:
-                    ip = np.where(d <= PO.ZASIEG, PO.w_postoju(tp, G['PZ'][k]), -1)
-                    for i_ in np.unique(ip[ip >= 0]):
-                        zbS[k][i_].dodaj(Q[ip == i_], w[ip == i_])
-                    if (ip < 0).any():
-                        zb[k].dodaj(Q[ip < 0], w[ip < 0])
-                else:
-                    zb[k].dodaj(Q, w)
-                if k == G['promienie'] and G['promienie_co'] > 0:
+                zr_ = tk[k][j - 1] + a[:, None] * (tk[k][j] - tk[k][j - 1])
+                Q = np.einsum('nij,nj->ni', Rk[k][j - 1], Q) + zr_
+                if k == G['promienie'] and G['promienie_co'] > 0:        # promienie ze wszystkich pomiarow (takze slizgajacych sie)
                     pc = G['promienie_co']
                     pr_k.append(Q[::pc].astype(np.float32))
                     pr_i.append(np.round((tp[::pc] - czasy[0]) / G['KROK_ZR']).astype(np.uint32))
+                w_ = w; tp_ = tp; d_ = d
+                if zbG is not None and k == G['kat_zest']:
+                    sl = _slizgajace(Q, zr_, G['NM'], G['kat_cos'])
+                    if sl.any():
+                        zbG.dodaj(Q[sl], w[sl]); Q, w_, tp_, d_ = Q[~sl], w[~sl], tp[~sl], d[~sl]
+                if k in zbS:
+                    ip = np.where(d_ <= PO.ZASIEG, PO.w_postoju(tp_, G['PZ'][k]), -1)
+                    for i_ in np.unique(ip[ip >= 0]):
+                        zbS[k][i_].dodaj(Q[ip == i_], w_[ip == i_])
+                    if (ip < 0).any():
+                        zb[k].dodaj(Q[ip < 0], w_[ip < 0])
+                elif len(Q):
+                    zb[k].dodaj(Q, w_)
     return {'zb': {k: _stan(z) for k, z in zb.items()}, 'zbS': {k: [_stan(z) for z in L] for k, L in zbS.items()},
+            'zbG': _stan(zbG) if zbG is not None else None,
             'pr_k': pr_k, 'pr_i': pr_i, 'n_ch': n_ch, 'n_pkt': n_pkt}
 
 
 def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=25.0, ext_T=(0.007698, 0.014655, -0.00667),
-                 promienie=None, promienie_co=None, promienie_max=6_000_000):
+                 promienie=None, promienie_co=None, promienie_max=6_000_000, normalne_mapy=None):
     """WSZYSTKIE punkty z surowych chmur (l2.bag) ustawione pozycjami z Point-LIO / FAST-LIO2 po petlach i korektach.
     3.12.2026 (R1 analizy mapowania):
     - pozycja liczona dla KAZDEGO punktu osobno z jego czasu (dawniej raz na cwiartke chmury = 25 ms; przy obrocie
@@ -838,6 +896,14 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
         log(f'[czas]     gesta: {op}: {_tm.time() - _tc[0]:.1f} s'); _tc[0] = _tm.time()
     ext = np.asarray(ext_T)
     czasy0 = np.asarray(czasy, float)
+    # 6.12.2026: strefa martwa gestej chmury osobno od SLAM (L2_GESTA_BLIND, m). Czujnik na maszcie nad glowa mija nadproza,
+    # oscieza i skosy blizej niz 0,5 m - przy 0,5 te pomiary wypadaly. Domyslnie bez zmian (0,5).
+    try:
+        blind = float(os.environ.get('L2_GESTA_BLIND', '') or blind)
+    except ValueError:
+        pass
+    if abs(blind - 0.5) > 1e-6:
+        log(f'gesta chmura: strefa martwa {blind:.2f} m (L2_GESTA_BLIND)')
     zb = {k: Woksele(wok) for k in zestawy}
     zyro = None
     if os.environ.get('L2_GESTA_ZYRO', '1') != '0':
@@ -876,7 +942,10 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
     _cz('kierunki operatora')
     # 4.12.2026: nagranie dzielone na odcinki czasu liczone rownolegle (fork, L2_RDZENIE jak w l2_wyrownanie; dawniej
     # jeden rdzen - 40-51 s na nagranie). Woksele trzymaja sumy, wiec polaczenie odcinkow daje te same srednie i trafienia.
+    kat_max = _kat_padania() if normalne_mapy is not None else 0.0
     _GK.clear(); _GK.update(bag=bag_l2, con=[c.topic for c in con], op=op, OP_R=OP_R, blind=blind, zasieg=zasieg, ext=ext,
+                            NM=normalne_mapy if kat_max > 0 else None, kat_cos=math.cos(math.radians(kat_max)) if kat_max > 0 else 0.0,
+                            kat_zest=promienie if promienie in zestawy else next(iter(zestawy)),
                             czasy=czasy, dtc=dtc, Rk=Rk, tk=tk, wk=wk, zest=list(zestawy), PZ=PZ, zbS=list(zbS), wok=wok,
                             promienie=promienie, promienie_co=promienie_co, KROK_ZR=KROK_ZR)
     try:
@@ -892,6 +961,7 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             czesci = pula.map(_gesta_kawalek, zak)
     else:
         czesci = [_gesta_kawalek(z_) for z_ in zak]
+    _GK_kat_zest = _GK.get('kat_zest')
     _GK.clear()
     _cz(f'surowe chmury ({len(zak)} odcinkow, {min(nr, len(zak))} procesow)')
     n_ch = sum(c['n_ch'] for c in czesci); n_pkt = sum(c['n_pkt'] for c in czesci)
@@ -901,6 +971,9 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
             z.cz = [c['zbS'][k][i_] for c in czesci if c['zbS'][k][i_] is not None]
     pr_k = [a_ for c in czesci for a_ in c['pr_k']]; pr_i = [a_ for c in czesci for a_ in c['pr_i']]
     out = {}; stp = {}
+    zG = None
+    if kat_max > 0:
+        zG = Woksele(wok); zG.cz = [c['zbG'] for c in czesci if c.get('zbG') is not None]
     for k in zestawy:
         out[k] = zb[k].wynik()
         if k in zbS:
@@ -917,6 +990,21 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
                 log(f'postoje pominiete ({e})')
                 out[k] = (np.vstack([out[k][0]] + [c[0] for c in cz_]), np.r_[out[k][1], np.concatenate([c[1] for c in cz_])])
     _cz('postoje (polaczenie z marszem)' if zbS else 'laczenie wokseli')
+    if zG is not None:
+        # pomiary slizgajace sie wracaja tylko do komorek 10 cm, w ktorych nie ma zadnego innego pomiaru (miejsca
+        # widziane wylacznie pod ostrym katem nie moga zniknac z mapy)
+        kz = _GK_kat_zest
+        PG, nG = zG.wynik()
+        if len(PG):
+            mam = np.unique(_klucz_kom(out[kz][0], KOM_NM))
+            zost = ~np.isin(_klucz_kom(PG, KOM_NM), mam)
+            out['_kat'] = {'prog_st': kat_max, 'slizgajacych_wokseli': int(len(PG)), 'przywroconych': int(zost.sum())}
+            log(f"kat padania > {kat_max:.0f} st.: {len(PG)} wokseli odlozonych, {int(zost.sum())} przywroconych (brak innych pomiarow)")
+            if zost.any():
+                out[kz] = (np.vstack([out[kz][0], PG[zost]]), np.r_[out[kz][1], nG[zost]])
+                if kz in out.get('_pelna', {}):
+                    pp = out['_pelna'][kz]; out['_pelna'][kz] = (np.vstack([pp[0], PG[zost]]), np.r_[pp[1], nG[zost]])
+        _cz('kat padania')
     if stp:
         out['_postoje'] = stp
     if promienie in zestawy and pr_k:
@@ -1002,11 +1090,12 @@ def rysuj_trase(sciezka, poz, nowe, raport):
     fig.tight_layout(); fig.savefig(sciezka, dpi=100); plt.close(fig)
 
 
-def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
+def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None, normalne_mapy=None):
     """Gesta chmura (+ liczba trafien) i promienie na dysk. Zwraca wpisy do raportu."""
     ext = os.environ.get('L2_EXT_T')        # polozenie lidaru w ukladzie IMU (Livox: z l2_mapa.sh)
     import time as _tm
-    G = gesta_chmura(surowe, zest, czasy, promienie='petle', **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
+    G = gesta_chmura(surowe, zest, czasy, promienie='petle', normalne_mapy=normalne_mapy,
+                     **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
     rap = {}; _t0 = _tm.time()
     P, n = G['petle']
     if len(P) > 1000:
@@ -1015,6 +1104,8 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None):
         zapisz_pcd(gesta_bez, *G['bez'])
     if G.get('_postoje', {}).get('petle'):
         rap['postoje'] = G['_postoje']['petle']
+    if G.get('_kat'):
+        rap['kat_padania'] = G['_kat']
     # chmura_gesta.pcd = do rzutu, przekrojow i LAS (lica z postojow jako cienka warstwa, bez rozmycia z marszu obok nich);
     # chmura_pelna.pcd = wszystkie punkty, tylko do podgladu 3D (Piotr 3.12: po postojach "niektore miejsca bardzo malo punktow")
     pp_ = os.path.join(wyjscie, 'chmura_pelna.pcd')
@@ -1043,7 +1134,18 @@ def main():
         zest = {'petle': list(Z['petle'])}
         if a.gesta_bez:
             zest['bez'] = list(Z['bez'])
-        print(zapisz_geste(a.surowe, zest, Z['czasy'], a.wyjscie, a.gesta_bez)); return
+        nm_ = None
+        if _kat_padania() > 0:                             # mapa normalnych z rzadkiej chmury poprzedniego liczenia (obok pozy.npz)
+            kat_ = os.path.dirname(os.path.abspath(a.bag))
+            pc_ = next((q for q in (os.path.join(kat_, n) for n in ('chmura_rzadka.pcd', 'chmura.oryg.pcd', 'chmura.pcd')) if os.path.isfile(q)),
+                       os.path.join(kat_, 'chmura_rzadka.pcd'))
+            if os.path.isfile(pc_):
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                from l2_rzut import czytaj_pcd
+                nm_ = mapa_normalnych(czytaj_pcd(pc_)[:, :3].astype(float))
+            else:
+                print(f'L2_KAT_PADANIA: brak {pc_} (powstaje przy pelnym liczeniu) - odsiew pominiety')
+        print(zapisz_geste(a.surowe, zest, Z['czasy'], a.wyjscie, a.gesta_bez, normalne_mapy=nm_)); return
     import time as _t
     _t0 = [_t.time()]
     def czas(op):                                  # 4.12.2026: czasy etapow do przyspieszania
@@ -1062,7 +1164,9 @@ def main():
             import l2_wyrownanie as WY
             imu = WY.czytaj_akcel(a.surowe) if (a.surowe and os.path.isfile(a.surowe)) else None
             czas('czytanie IMU z surowego nagrania')
-            nowe, raport = WY.wyrownaj(poz, skany, czasy, imu=imu)
+            ext_ = os.environ.get('L2_EXT_T')
+            nowe, raport = WY.wyrownaj(poz, skany, czasy, imu=imu, surowe=a.surowe if (a.surowe and os.path.isfile(a.surowe)) else None,
+                                       ext=tuple(float(x) for x in ext_.split(',')) if ext_ else None)
             czas('wspolne wyrownanie')
             raport['metoda'] = 'wspolne wyrownanie 6 st. swobody'
             wyrownane = True
@@ -1110,14 +1214,41 @@ def main():
             zest = {'petle': nowe}
             if a.gesta_bez:
                 zest['bez'] = poz
-            raport.update(zapisz_geste(a.surowe, zest, czasy, a.wyjscie, a.gesta_bez))
+            nm_ = None
+            if _kat_padania() > 0:                         # zgrubna mapa normalnych z rzadkich skanow SLAM po wyrownaniu
+                try:
+                    nm_ = mapa_normalnych(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]))
+                except Exception as e:
+                    print(f'mapa normalnych pominieta ({e})')
+            raport.update(zapisz_geste(a.surowe, zest, czasy, a.wyjscie, a.gesta_bez, normalne_mapy=nm_))
         except Exception as e:
             print(f'gesta chmura nieudana ({e}) - zostaja skany Point-LIO')
         czas('gesta chmura')
     if mapa is None:
         mapa = woksel(np.vstack([przeksztalc(T, P) for T, P in zip(nowe, skany)]), 0.02)
+    try:                                               # rzadka mapa SLAM po wyrownaniu - do mapy normalnych przy --tylko-gesta
+        zapisz_pcd(os.path.join(a.wyjscie, 'chmura_rzadka.pcd'), woksel(mapa, 0.05))
+    except Exception as e:
+        print(f'chmura_rzadka.pcd pominieta ({e})')
     zapisz_pcd(os.path.join(a.wyjscie, 'chmura.pcd'), mapa)
     czas('chmura.pcd')
+    # 6.12.2026: ostrzezenia dla przegladarki (ostrzezenia.txt) - rzeczy, ktore dotad ginely w dzienniku
+    ostrz = []
+    if wyrownane:
+        for nr_ in (1, 2):
+            pr_ = raport.get(f'przebieg_{nr_}') or {}
+            if pr_ and (pr_.get('zbiezny') is False or pr_.get('iteracji', 0) >= 60):
+                ostrz.append(f"wyrownanie trasy: przebieg {nr_} skonczyl na limicie iteracji ({pr_.get('iteracji')}) - wynik moze byc niedokladny")
+        if raport.get('petli', 0) == 0 and raport.get('trasa_m', 0) > 30:
+            ostrz.append(f"brak zamknietych petli na trasie {raport.get('trasa_m')} m - mapa trzyma sie tylko na odometrii; wracaj przez te same miejsca")
+        pk_ = (raport.get('przebieg_2') or raport.get('przebieg_1') or {}).get('kondygnacje') or []
+        if len(pk_) > 1 and (raport.get('przebieg_2') or {}).get('petle_miedzy_kondygnacjami', 0) == 0:
+            ostrz.append('kondygnacje nie sa zwiazane petla przez schody - przejdz schody w obie strony')
+    else:
+        ostrz.append('wspolne wyrownanie trasy nie zadzialalo - mapa policzona dawna droga (szczegoly w dzienniku)')
+    raport['ostrzezenia'] = ostrz
+    with open(os.path.join(a.wyjscie, 'ostrzezenia.txt'), 'w', encoding='utf-8') as f:
+        f.write(''.join(o + '\n' for o in ostrz))
     with open(os.path.join(a.wyjscie, 'petle.json'), 'w', encoding='utf-8') as f:
         json.dump({k: v for k, v in raport.items() if not k.startswith('_')}, f, ensure_ascii=False, indent=1)
     print(f"zapisano chmura.pcd ({len(mapa)} pkt), petle.json, trasa.png")

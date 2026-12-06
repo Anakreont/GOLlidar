@@ -115,6 +115,15 @@ while [ "$TEMPO" != 1 ] && [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; do
     break
   fi
 done
+# 6.12.2026: ile chmur SLAM zgubil (dotad do 3 % przepadalo bez sladu, a przy tempie x1 nikt nie liczyl) -> ostrzezenia.txt
+rm -f "$WY/ostrzezenia.txt"
+if [ -n "$RB" ] && [ -f "$WY/pointlio_wynik.bag" ]; then
+  read NCH NPOZ <<< "$(ile_skanow)"
+  echo "== SLAM: chmur w nagraniu ${NCH:-0}, pozycji ${NPOZ:-0} (tempo x$TEMPO)"
+  if [ "${NCH:-0}" -gt 0 ] && [ $((NPOZ * 1000)) -lt $((NCH * 995)) ]; then
+    echo "SLAM zgubil $((NCH - NPOZ)) z $NCH chmur nagrania (tempo x$TEMPO) - trasa moze miec dziury; przelicz przy mniej zajetym serwerze albo z L2_TEMPO=2" >> "$WY/ostrzezenia.txt"
+  fi
+fi
 [ -f "$PCD" ] || { echo "brak $PCD - zobacz $WY/pointlio.log"; exit 1; }
 cp "$PCD" "$WY/chmura.pcd"
 # trasa (wysokosc glowicy) -> podzial jednego nagrania na kondygnacje (parter + pietro + poddasze bez zatrzymywania)

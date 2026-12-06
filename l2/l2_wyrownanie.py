@@ -67,7 +67,7 @@ def _z_icp(z):
     # 4.12.2026 (Livox: gestsze podmapy): iteracje ICP na co najwyzej L2_ICP_PKT punktach zrodla (staly los), cel i normalne pelne
     mx = int(os.environ.get('L2_ICP_PKT', '6000'))
     it_src = src[np.random.default_rng(a * 100003 + b).choice(len(src), mx, replace=False)] if mx and len(src) > mx else None
-    return PT.icp(src, _D['chm'][a], T0, prep=nrm[a], src_iter=it_src)
+    return PT.icp(src, _D['chm'][a], T0, prep=nrm[a], src_iter=it_src, pelne=True)
 
 
 def _z_plas(k):
@@ -76,6 +76,72 @@ def _z_plas(k):
 
 def _R(w):
     return PT.exp_so3(np.asarray(w, float))
+
+
+def podmapy_surowe(bag, poz, czasy, K, ext=None, okno=None, wok=None, zasieg=12.0, blind=0.5, co=None, log=print):
+    """6.12.2026 (L2_PETLE_GESTE=1): podmapy klatek kluczowych z SUROWYCH chmur nagrania zamiast ze skanow oddanych przez SLAM
+    (filtr 0,2 m, co drugi punkt, woksel 8 cm). Petle byly dopasowywane na rzadkich danych, a ich wynik przenoszony na
+    chmure 2 cm. Tu: kazdy punkt surowej chmury ustawiony pozycja ze swojego czasu (obrot z zyroskopu, jak w gestej
+    chmurze), przeniesiony do ukladu klatki, woksel `wok` ze srednia. Pozycje ORYGINALNE ze SLAM (lokalnie dokladne).
+    Zwraca {nr skanu klatki: punkty N x 3 w ukladzie klatki}."""
+    from rosbags.highlevel import AnyReader
+    from rosbags.typesys import Stores, get_typestore
+    from pathlib import Path
+    okno = PT.OKNO_KLATKI if okno is None else okno
+    wok = float(os.environ.get('L2_PETLE_GESTE_WOK', '0.05')) if wok is None else wok
+    co = int(os.environ.get('L2_PETLE_GESTE_CO', '3')) if co is None else co
+    ext = np.asarray(ext if ext is not None else (0.007698, 0.014655, -0.00667), float)
+    czasy = np.asarray(czasy, float)
+    zyro = PT.czytaj_zyro(bag)
+    tt, RR, th = PT.pozy_geste(poz, czasy, zyro, log=lambda *a_: None)
+    wk = np.array([np.zeros(3)] + [PT.log_so3(RR[j - 1].T @ RR[j]) for j in range(1, len(tt))])
+    dtc = np.r_[1.0, np.diff(tt)]
+    tK = czasy[K]; RK = np.array([poz[k][:3, :3] for k in K]); pK = np.array([poz[k][:3, 3] for k in K])
+    zb = {}; wyn = {}; gotowe = 0; n_pkt = 0
+
+    def zamknij(do):                                          # klatki, ktorych okno juz minelo - koniec zbierania (pamiec)
+        nonlocal gotowe
+        while gotowe < len(K) and (do is None or tK[gotowe] + okno < do):
+            z = zb.pop(gotowe, None)
+            wyn[K[gotowe]] = z.wynik()[0] if z is not None else np.zeros((0, 3))
+            gotowe += 1
+
+    with AnyReader([Path(bag)], default_typestore=get_typestore(Stores.ROS1_NOETIC)) as r:
+        con = [c for c in r.connections if c.msgtype.endswith('PointCloud2')]
+        for c, t, raw in r.messages(connections=con):
+            m = r.deserialize(raw, c.msgtype)
+            st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+            if st + 0.2 < tK[0] - okno or st > tK[-1] + okno:
+                continue
+            pola = {f.name: f.offset for f in m.fields}
+            A = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)[::co]
+            P = np.stack([A[:, pola[q]:pola[q] + 4].copy().view(np.float32)[:, 0] for q in 'xyz'], 1).astype(float)
+            tp = st + (A[:, pola['time']:pola['time'] + 4].copy().view(np.float32)[:, 0].astype(np.float64) if 'time' in pola else np.zeros(len(P)))
+            d = np.linalg.norm(P, axis=1)
+            ok = np.isfinite(P).all(1) & (d > blind) & (d < zasieg) & (tp >= tt[0]) & (tp <= tt[-1])
+            if not ok.any():
+                continue
+            P, tp = P[ok] + ext, tp[ok]
+            j = np.clip(np.searchsorted(tt, tp), 1, len(tt) - 1)
+            ok = dtc[j] <= 0.3
+            if not ok.any():
+                continue
+            P, tp, j = P[ok], tp[ok], j[ok]
+            a = np.clip((tp - tt[j - 1]) / np.maximum(1e-6, dtc[j]), 0.0, 1.0)
+            Q = PT._obroc_wektorowo(wk[j] * a[:, None], P)
+            Q = np.einsum('nij,nj->ni', RR[j - 1], Q) + th[j - 1] + a[:, None] * (th[j] - th[j - 1])
+            tc = float(tp.mean())
+            zamknij(tc - 0.2)
+            lo, hi = np.searchsorted(tK, [tc - okno, tc + okno])
+            for q in range(max(lo, gotowe), hi):
+                if q not in zb:
+                    zb[q] = PT.Woksele(wok, co=400_000)
+                zb[q].dodaj((Q - pK[q]) @ RK[q], np.ones(len(Q)))
+            n_pkt += len(Q)
+    zamknij(None)
+    il = np.array([len(v) for v in wyn.values()])
+    log(f'  geste podmapy: {len(K)} klatek, woksel {wok * 100:.0f} cm, co {co}. punkt, mediana {int(np.median(il))} pkt (max {int(il.max())}), {n_pkt} punktow surowych')
+    return wyn
 
 
 def czytaj_akcel(bag):
@@ -183,10 +249,10 @@ def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, 
             continue
         st['kandydatow'] += 1; najl = None
         for i in gdzie[b]:
-            T, fit, rmse, ev = wyn[i]
+            T, fit, rmse, ev, Hn = wyn[i]
             if najl is None or (fit, -rmse) > (najl[2], -najl[3]):
-                najl = (zad[i][3], zad[i][2], fit, rmse, ev, T)
-        a, T0, fit, rmse, ev, T = najl
+                najl = (zad[i][3], zad[i][2], fit, rmse, ev, T, Hn)
+        a, T0, fit, rmse, ev, T, Hn = najl
         dT = PT.odwr(T0) @ T
         pt, pa = float(np.linalg.norm(dT[:3, 3])), math.degrees(float(np.linalg.norm(PT.log_so3(dT[:3, :3]))))
         if fit < 0.45 or rmse > 0.06:
@@ -196,7 +262,7 @@ def szukaj_petli(pozK, K, trasa, chm, log, juz=(), max_odl=4.0, min_trasa=12.0, 
         if pt > 2.0 or pa > 12:
             st['poprawka'] += 1; continue
         petle.append((a, b, T, dict(fit=round(fit, 2), rmse_mm=round(rmse * 1000, 1), poprawka_cm=round(pt * 100, 1), poprawka_st=round(pa, 2),
-                                    dz_m=round(float(pK[b, 2] - pK[a, 2]), 2), trasa_m=round(float(trasa[K[b]] - trasa[K[a]]), 1))))
+                                    dz_m=round(float(pK[b, 2] - pK[a, 2]), 2), trasa_m=round(float(trasa[K[b]] - trasa[K[a]]), 1), _inf=Hn)))
         ost = trasa[K[b]]
     log(f"petle: kandydatow {st['kandydatow']} ({len(zad)} dopasowan), przyjetych {len(petle)}, odrzuconych dopasowanie {st['dopasowanie']} / degeneracja {st['degeneracja']} / poprawka {st['poprawka']}")
     return petle, st
@@ -214,6 +280,8 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
         Ri = R0[i] @ _R(x[6 * i + 3:6 * i + 6])
         return PT.T_z(Ri, t0[i] + R0[i] @ x[6 * i:6 * i + 3])
 
+    inf_p = [p[3] if len(p) > 3 else None for p in petle]
+    petle = [p[:3] for p in petle]
     kraw = [(i, j, T, s_odo_t * (1 + np.linalg.norm(T[:3, 3])), s_odo_r) for i, j, T in odo] + [(i, j, T, s_pet_t, s_pet_r) for i, j, T in petle]
     wys = []                                                # (klatka, kondygnacja, rodzaj, normalna_cz, odleglosc)
     for i, r in enumerate(plas):
@@ -278,6 +346,27 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
         f = np.where(th < 1e-9, 0.0, th / (2 * np.sin(np.where(th < 1e-9, 1.0, th))))
         return v * f[:, None]
 
+    # 6.12.2026 (L2_PETLE_WAGA=1): waga petli z samego dopasowania ICP. Dotad kazda petla miala 4 cm / 0,4 st. we wszystkich
+    # kierunkach - takze wzdluz korytarza, gdzie ICP nic nie trzyma. Teraz: kierunki wlasne blokow J'WJ (przesuniecie, obrot)
+    # dostaja sigme s * sqrt(lambda_max / lambda), najwyzej WAGA_MAX razy wieksza; najlepiej okreslony kierunek ma wage
+    # jak dotad, slabsze - mniejsza. Blad liczony w ukladzie klatki a (ten sam, w ktorym ICP liczyl macierz).
+    WAGA_MAX = 8.0
+    aE, aWt, aWr = [], [], []
+    if os.environ.get('L2_PETLE_WAGA', '0') == '1' and os.environ.get('L2_GRAF_WEKTOR', '1') != '0':
+        for e, Hn in enumerate(inf_p):
+            if Hn is None or not np.isfinite(Hn).all():
+                continue
+            W_ = []
+            for blok, s0 in ((Hn[3:, 3:], s_pet_t), (Hn[:3, :3], s_pet_r)):
+                lam, V = np.linalg.eigh((blok + blok.T) / 2)
+                lam = np.maximum(lam, 1e-12)
+                sig = s0 * np.minimum(WAGA_MAX, np.sqrt(lam.max() / lam))
+                W_.append((V / sig).T)                     # wiersze: kierunek wlasny / sigma
+            aE.append(len(odo) + e); aWt.append(W_[0]); aWr.append(W_[1])
+    aE = np.array(aE, int); aWt = np.array(aWt).reshape(-1, 3, 3); aWr = np.array(aWr).reshape(-1, 3, 3)
+    Tm_a = np.array([kraw[e][2] for e in aE]).reshape(-1, 4, 4)
+    Mi_a = np.array([PT.odwr(T) for T in Tm_a]).reshape(-1, 4, 4)
+
     def res_w(x):
         X = x[:6 * n].reshape(n, 6)
         Ra = R0a @ _exp(X[:, 3:6]); ta = t0a + np.einsum('nij,nj->ni', R0a, X[:, :3])
@@ -285,7 +374,11 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
         if len(eI):
             A = np.einsum('nji,njk->nik', Ra[eI], Ra[eJ]); a_ = np.einsum('nji,nj->ni', Ra[eI], ta[eJ] - ta[eI])
             ER = Mi[:, :3, :3] @ A; Et = np.einsum('nij,nj->ni', Mi[:, :3, :3], a_) + Mi[:, :3, 3]
-            r.append(np.concatenate([Et / eST[:, None], _log(ER) / eSR[:, None]], 1).ravel())
+            rk = np.concatenate([Et / eST[:, None], _log(ER) / eSR[:, None]], 1)
+            if len(aE):                                    # petle z waga kierunkowa: E' = (Pi^-1 Pj) Tm^-1 = exp(blad w ukladzie a)
+                A2 = A[aE] @ Mi_a[:, :3, :3]; t2 = np.einsum('nij,nj->ni', A[aE], Mi_a[:, :3, 3]) + a_[aE]
+                rk[aE, :3] = np.einsum('nij,nj->ni', aWt, t2); rk[aE, 3:] = np.einsum('nij,nj->ni', aWr, _log(A2))
+            r.append(rk.ravel())
         if len(pI):
             r.append((np.einsum('nij,nj->ni', Ra[pI], pU)[:, :2] / s_pion).ravel())
         if len(lI):
@@ -315,11 +408,12 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     odrz = [bool(np.abs(rr[len(odo) + e]).max() > 6) for e in range(len(petle))]
     rap = {'klatek': n, 'petli': len(petle), 'petli_odrzuconych_w_grafie': int(sum(odrz)), 'pion_z_akcelerometru': len(pion),
            'plaszczyzn': int(sum(len(r) for r in plas)), 'wysokosci': len(wys), 'poziomy_podlog': [round(float(v), 3) for v in x[6 * n:]],
-           'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev)}
+           'koszt': round(float(wynik.cost), 1), 'iteracji': int(wynik.nfev), 'zbiezny': bool(wynik.status > 0),
+           'petli_z_waga_kierunkowa': int(len(aE))}
     return [poza(x, i) for i in range(n)], x[6 * n:], rap, odrz
 
 
-def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
+def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, ext=None):
     """poz: pozycje skanow (4x4) z odometrii SLAM, skany: punkty w ukladzie czujnika, czasy [s]; imu = (t, acc) albo None.
     Zwraca (nowe pozycje skanow, raport)."""
     czasy = np.asarray(czasy, float)
@@ -332,9 +426,17 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
     t_ = time.time(); czas_etapow = {}
     # podmapy klatek - w ich ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
     _D.update(poz=poz, skany=skany, czasy=czasy)
-    chm = dict(zip(K, _rownolegle(_z_podmapa, K)))
+    chm = None; geste = False
+    if surowe and os.environ.get('L2_PETLE_GESTE', '0') == '1':
+        try:
+            chm = podmapy_surowe(surowe, poz, czasy, K, ext, log=log); geste = True
+        except Exception as e:
+            import traceback; traceback.print_exc()
+            log(f'geste podmapy nieudane ({e}) - podmapy ze skanow SLAM')
+    if chm is None:
+        chm = dict(zip(K, _rownolegle(_z_podmapa, K)))
     czas_etapow['podmapy'] = time.time() - t_
-    log(f'  procesow roboczych {_rdzenie()}; podmapy {czas_etapow["podmapy"]:.0f} s')
+    log(f'  procesow roboczych {_rdzenie()}; podmapy {czas_etapow["podmapy"]:.0f} s' + (' (geste, z surowych chmur)' if geste else ''))
     pozK = pozK0; petle = []; rap = {}
     for nr in range(przebiegi):
         # plaszczyzny i kondygnacje z aktualnych pozycji (po pierwszym przebiegu przechyl i wysokosc sa juz poprawione)
@@ -354,7 +456,7 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
         petle = petle + nowe_p
         # plaszczyzny sa wyznaczone wzgledem pozycji `akt`; graf startuje z tych samych pozycji klatek
         pozK_start = [akt[k] for k in K]
-        pozK, lf, rg, odrz = graf6(pozK_start, odo, [(a, b, T) for a, b, T, _ in petle], pion, plas, kd, lv, H, log)
+        pozK, lf, rg, odrz = graf6(pozK_start, odo, [(a, b, T, i_.get('_inf')) for a, b, T, i_ in petle], pion, plas, kd, lv, H, log)
         petle = [p for p, o in zip(petle, odrz) if not o]
         czas_etapow[f'przebieg_{nr + 1}'] = {'plaszczyzny_s': round(tp_), 'petle_s': round(ti_), 'graf_s': round(time.time() - t_)}
         log(f'  czasy przebiegu {nr + 1}: plaszczyzny {tp_:.0f} s, petle {ti_:.0f} s, graf {time.time() - t_:.0f} s')
@@ -370,7 +472,8 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2):
             w = np.array([np.interp(czasy[s], tK, dw[:, i]) for i in range(3)]); t = np.array([np.interp(czasy[s], tK, dt[:, i]) for i in range(3)])
             akt.append(poz[s] @ PT.T_z(_R(w), t))
     zm = [np.linalg.norm(a[:3, 3] - p[:3, 3]) for a, p in zip(akt, poz)]
-    rap.update(skanow=len(poz), klatek=len(K), trasa_m=round(float(trasa[-1]), 1), petli=len(petle), petle=[p[3] for p in petle],
+    rap.update(skanow=len(poz), klatek=len(K), trasa_m=round(float(trasa[-1]), 1), petli=len(petle),
+               petle=[{k_: v_ for k_, v_ in p[3].items() if not k_.startswith('_')} for p in petle], podmapy_geste=geste,
                max_przesuniecie_trasy_cm=round(float(max(zm)) * 100, 1), srednie_przesuniecie_trasy_cm=round(float(np.mean(zm)) * 100, 1))
     rap['czasy_s'] = czas_etapow
     rap['_petle_ij'] = [(K[a], K[b]) for a, b, _, _ in petle]

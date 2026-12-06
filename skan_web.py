@@ -1758,7 +1758,10 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 <div class="w"><input id="kon" placeholder="kondygnacja" autocomplete="off">
  <button id="bk" class="sz rec" style="flex:0 0 96px" onclick="cmd('kondygnacja?k='+encodeURIComponent($('kon').value),wibr)">Zmień</button></div>
 <div class="chips"><button class="chip" onclick="$('kon').value='piwnica'">piwnica</button><button class="chip" onclick="$('kon').value='parter'">parter</button><button class="chip" onclick="$('kon').value='1 piętro'">1 piętro</button><button class="chip" onclick="$('kon').value='2 piętro'">2 piętro</button><button class="chip" onclick="$('kon').value='3 piętro'">3 piętro</button><button class="chip" onclick="$('kon').value='poddasze'">poddasze</button></div>
-<div class="w nrec"><button id="bs" onclick="cmd('start?budynek='+encodeURIComponent($('bud').value)+'&kondygnacja='+encodeURIComponent($('kon').value),()=>{if($('snr').value.trim())setTimeout(zapSala,700)})">START</button></div>
+<details class="nrec" style="margin:6px 0"><summary style="padding:6px 2px;font-size:15px">🧪 Nagrania wzorcowe domu (A–G)</summary>
+<div class="chips" id="wzl"></div><div id="wzo" style="font-size:14px;line-height:1.35;padding:4px 2px"></div></details>
+<div id="odl" style="display:none;margin:6px 0;padding:10px;border-radius:10px;background:#b45309;color:#fff;font-size:18px;text-align:center">Stój bez ruchu: <b id="odls">10</b> s</div>
+<div class="w nrec"><button id="bs" onclick="cmd('start?budynek='+encodeURIComponent($('bud').value)+'&kondygnacja='+encodeURIComponent($('kon').value),()=>{if(WZW)odlicz();if($('snr').value.trim())setTimeout(zapSala,700)})">START</button></div>
 <div class="w"><input id="snr" placeholder="pomieszczenie, w którym stoisz, np. sala 12" autocomplete="off" enterkeyhint="done" oninput="$('pnr').value=$('gnr').value=$('onr').value=this.value" onkeydown="if(event.key=='Enter'){zapSala();this.blur()}">
  <button class="nb rec" style="flex:0 0 110px" onclick="zapSala()">Jestem tu</button></div>
 <div class="w"><small id="sost" style="color:#9ab;padding:0 6px"></small></div>
@@ -1866,6 +1869,17 @@ h2{font-size:13px;color:#9ab;margin:14px 10px 2px;text-transform:uppercase;lette
 const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d');let ost=null;
 function cmd(u,ok){fetch('/'+u,{method:'POST'}).then(r=>r.json()).then(j=>{if(j.blad)alert(j.blad);else if(ok)ok()}).catch(()=>alert('Brak połączenia z Raspberry Pi'))}
 function wibr(){if(navigator.vibrate)navigator.vibrate(40)}
+// 6.12.2026: seria nagran wzorcowych domu (walidacja map) - wybor wpisuje budynek i nazwe nagrania, po START odliczanie postoju
+const WZ=[['A wzorzec','Cały dom i obejście z zewnątrz w jednym nagraniu. Wolno, drzwi otwarte, postój 5–10 s w środku każdego pomieszczenia, schody w obie strony.'],
+['B zwykle','Ta sama trasa co A, zwykłe tempo, bez postojów.'],['C powtorka','Powtórka B – ta sama trasa, to samo tempo.'],
+['D drzwi','Jedna kondygnacja, drzwi zamknięte, otwierane dopiero przy przejściu.'],
+['E parter','Sam parter (osobne nagranie).'],['E poddasze','Samo poddasze (osobne nagranie).'],['E zewnatrz','Samo obejście budynku z zewnątrz, 2–3 m od elewacji.'],
+['F postoj','60 s nieruchomo w salonie, urządzenie odstawione albo stoisz bez ruchu.'],['G szybko','Trasa B w szybkim tempie, z szybkimi obrotami.']];
+let WZW=0,odlT=null;
+function wzRys(){const e=$('wzl');if(e)e.innerHTML=WZ.map((w,i)=>'<button class="chip" onclick="wzWyb('+i+')">'+w[0]+'</button>').join('')}
+function wzWyb(i){$('bud').value='Dom wzorzec';$('kon').value=WZ[i][0];WZW=1;$('wzo').textContent=WZ[i][1]+' Zawsze: 10 s bez ruchu po START i przed STOP, koniec w miejscu startu, „Jestem tu” z nazwą w każdym pomieszczeniu, do pomieszczenia wejdź na co najmniej 1,5 m, przez drzwi środkiem i wolno.'}
+function odlicz(){let n=10;clearInterval(odlT);$('odl').style.display='block';$('odls').textContent=n;odlT=setInterval(()=>{n--;$('odls').textContent=n;if(n<=0){clearInterval(odlT);$('odl').style.display='none';WZW=0;if(navigator.vibrate)navigator.vibrate([80,60,80])}},1000)}
+wzRys();
 let ac=null,pf=0;
 function dzw(f,ms,kiedy){if(!ac)return;const o=ac.createOscillator(),w=ac.createGain();o.frequency.value=f;o.connect(w);w.connect(ac.destination);
  const t=ac.currentTime+(kiedy||0);w.gain.setValueAtTime(.5,t);o.start(t);o.stop(t+ms/1000)}

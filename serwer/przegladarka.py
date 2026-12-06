@@ -354,6 +354,8 @@ def zatrzymaj_i_czekaj(n, limit=20.0):
 
 def do_kosza(n):
     """Przenosi sesje do kosza, najpierw zatrzymujac jej liczenie. Zwraca komunikat bledu albo None."""
+    if wzorcowe(katalog(n)):
+        return 'nagranie wzorcowe (chronione) - najpierw zdejmij oznaczenie w „Usuń surowe nagrania”'
     if not zatrzymaj_i_czekaj(n):
         return 'nie udalo sie zatrzymac liczenia tej sesji - sprobuj za chwile'
     k = os.path.join(ARGS.katalog, n)
@@ -1063,6 +1065,13 @@ SUROWE_3D = ('livox.bin', 'l2.bin', 'l2.bag')       # surowe nagrania LiDAR-u 3D
 PLIK_USUNIETE = 'usuniete_surowe.json'          # spis usunietych surowych plikow (nazwa -> rozmiar); czyta go tez lidar_upload.py
 
 
+PLIK_WZORCOWE = 'wzorcowe.txt'                  # 6.12.2026: nagranie wzorcowe (seria testowa) - surowych danych nie wolno usunac
+
+
+def wzorcowe(k):
+    return bool(k) and os.path.exists(os.path.join(k, PLIK_WZORCOWE))
+
+
 def usuniete_surowe(k):
     try:
         return json.load(open(os.path.join(k, PLIK_USUNIETE), encoding='utf-8'))
@@ -1093,7 +1102,7 @@ def surowe_lista():
             liczy = s_['n'] in W_L2 or s_['n'] in W_TOKU
         out.append({'n': s_['n'], 'budynek': s_['budynek'], 'kondygnacja': s_['kondygnacja'], 'start': s_['start'],
                     'pliki': {p: rozmiar(os.path.join(k, p)) for p in pl}, 'mb': round(sum(rozmiar(os.path.join(k, p)) for p in pl) / 1e6, 1),
-                    'mapa': chmura and s_.get('l2_stan') == 'gotowe', 'liczy': liczy,
+                    'mapa': chmura and s_.get('l2_stan') == 'gotowe', 'liczy': liczy, 'wzorcowe': wzorcowe(k),
                     'usuniete_mb': round(sum(us.values()) / 1e6, 1) if us else 0})
     return out
 
@@ -1103,6 +1112,8 @@ def usun_surowe(n):
     k = katalog(n)
     if not k:
         return 0, 'nie ma takiej sesji'
+    if wzorcowe(k):
+        return 0, 'nagranie wzorcowe (chronione) - najpierw zdejmij oznaczenie'
     with BLOK:
         if n in W_L2 or n in W_TOKU:
             return 0, 'ta sesja sie liczy - poczekaj'
@@ -1206,11 +1217,47 @@ def stan_l2(n, k):
             'wybor': wybor_mapy(wy, wybor, petle),
             'liczy_s': round(time.time() - t0) if t0 else None, 'nagranie_s': czas, 'mb': round(rozmiar_l2(k) / 1e6, 1),
             'postep': postep_l2(n, k),
-            'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)),
+            'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)), 'wzorcowe': wzorcowe(k), 'ostrzezenia': ostrzezenia_l2(wy),
             'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Livox Mid-360 (cudzy rosbag)' if czujnik_bag(k) == 'livox' else 'Unitree L2',
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
             'narzedzia': {w_: W_L2N.get((n, w_)) for w_ in ('bez', 'petle') if W_L2N.get((n, w_))}}
+
+
+PLIK_KONTROLNE = 'wymiary_kontrolne.csv'
+
+
+def kontrolne_l2(n, k):
+    """6.12.2026: wymiary kontrolne z dalmierza (l2/l2_kontrolne.py). Plik tego nagrania, a gdy go nie ma - najnowszy z innego
+    nagrania tego samego budynku (te same wymiary sluza kazdemu nagraniu budynku). -> slownik dla strony."""
+    sys.path.insert(0, os.path.join(REPO, 'l2'))
+    import l2_kontrolne as LK
+    plik = os.path.join(k, PLIK_KONTROLNE); zrodlo = None
+    if not os.path.isfile(plik):
+        bud = (info(k).get('budynek') or '').strip()
+        kand = []
+        for s_ in sesje():
+            k2 = katalog(s_['n'])
+            if bud and k2 and k2 != k and (s_.get('budynek') or '').strip() == bud and os.path.isfile(os.path.join(k2, PLIK_KONTROLNE)):
+                kand.append((os.path.getmtime(os.path.join(k2, PLIK_KONTROLNE)), s_['n'], os.path.join(k2, PLIK_KONTROLNE)))
+        if kand:
+            _, zrodlo, plik = max(kand)
+    W = LK.wczytaj(plik)
+    wy = os.path.join(k, '_wynik', 'l2')
+    pj = next((p for p in (os.path.join(wy, 'petle', 'pomieszczenia.json'), os.path.join(wy, 'pomieszczenia.json')) if os.path.isfile(p)), None)
+    R, P = LK.porownaj(W, LK.pomieszczenia(pj)) if pj else ([dict(w, mapa=None, dobor=None, roznica_cm={}) for w in W], None)
+    return {'ok': True, 'wiersze': R, 'podsumowanie': P, 'z_nagrania': zrodlo, 'jest_mapa': bool(pj)}
+
+
+def ostrzezenia_l2(wy):
+    """6.12.2026: ostrzezenia z liczenia mapy (l2_mapa.sh: zgubione skany SLAM; l2_petle.py: graf, petle) -> lista napisow."""
+    out = []
+    for p in (os.path.join(wy, 'ostrzezenia.txt'), os.path.join(wy, 'petle', 'ostrzezenia.txt')):
+        try:
+            out += [x.strip() for x in open(p, encoding='utf-8') if x.strip()]
+        except OSError:
+            pass
+    return out[:20]
 
 
 def zlec(n, pilne=False):
@@ -1454,6 +1501,8 @@ class H(BaseHTTPRequestHandler):
             po = open(pp, 'rb').read() if os.path.exists(pp) else b'null'
             return self._wyslij(200, 'application/json; charset=utf-8', b'{"mapa":' + dane + b',"nazwy":' + nz.encode() + b',"kontrola":' + ko +
                                 b',"pomieszczenia":' + po + b'}')
+        if u.path == '/api/l2_kontrolne':
+            return self._json(kontrolne_l2(q.get('n'), k))
         if u.path == '/api/l2_ciecie':
             # plaster poziomy chmury L2 na wysokosci h nad podloga wybranej kondygnacji - warstwa "Ciecie" na planie
             wy = l2_wy(k, 'petle' if q.get('w') == 'petle' else 'bez')
@@ -1763,6 +1812,24 @@ class H(BaseHTTPRequestHandler):
         k = katalog(q.get('n'))
         if not k:
             return self._json({'blad': 'nie ma takiej sesji'}, 404)
+        if u.path == '/api/l2_kontrolne':                # zapis wymiarow kontrolnych tego nagrania (tresc: lista wierszy JSON)
+            dl = int(self.headers.get('Content-Length') or 0)
+            try:
+                W = json.loads(self.rfile.read(dl) or b'[]')
+                assert isinstance(W, list) and len(W) <= 300
+            except (ValueError, AssertionError):
+                return self._json({'blad': 'zla lista wymiarow'}, 400)
+            sys.path.insert(0, os.path.join(REPO, 'l2'))
+            import l2_kontrolne as LK
+            LK.zapisz(os.path.join(k, PLIK_KONTROLNE), [w for w in W if isinstance(w, dict)])
+            return self._json(kontrolne_l2(q.get('n'), k))
+        if u.path == '/api/wzorcowe':                    # oznaczenie / zdjecie oznaczenia nagrania wzorcowego (w=1 / w=0)
+            pw = os.path.join(k, PLIK_WZORCOWE)
+            if q.get('w') == '1':
+                open(pw, 'w', encoding='utf-8').write(time.strftime('%Y-%m-%d %H:%M') + ' nagranie wzorcowe - surowe dane chronione\n')
+            elif os.path.exists(pw):
+                os.remove(pw)
+            return self._json({'ok': True, 'wzorcowe': wzorcowe(k)})
         if u.path == '/api/przelicz':
             if not czujniki(k)['d500']:
                 return self._json({'blad': 'w tej sesji nie nagrywal D500 - mape liczy sie w zakladce „Unitree L2”'}, 409)
