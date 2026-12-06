@@ -523,8 +523,10 @@ def puszka():
     # przewiew: gorna scianka nad malina, dolna pod malina
     for x in np.arange(48.0, 96.0, 8.0):                                          # nad XL4016 (od 4.12)
         b -= kost(x, BY1 - SC - 1, zd + XL_SL + 4, x + 3, BY1 + 1, zd + XL_SL + 28)
-    for x in np.arange(56.0, 76.0, 8.0):
-        b -= kost(x, BY0 - 1, zd + 8, x + 3, BY0 + SC + 1, zd + 23)
+    # 6.12.2026 (Piotr: "czy ta wentylacja nie powinna byc wieksza"): wlot w dolnej sciance (w noszeniu od ziemi) powiekszony
+    # z 3 szczelin 3 x 15 (135 mm2) do 10 szczelin 3 x 24 (720 mm2) - wiecej niz wylot u gory (6 x 3 x 24 = 432 mm2), ciag kominowy
+    for x in np.arange(52.0, 128.0, 8.0):
+        b -= kost(x, BY0 - 1, zd + 6, x + 3, BY0 + SC + 1, zd + 30)
     return b
 
 
