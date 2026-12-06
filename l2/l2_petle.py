@@ -990,6 +990,20 @@ def gesta_chmura(bag_l2, zestawy, czasy, log=print, wok=0.02, blind=0.5, zasieg=
                 log(f'postoje pominiete ({e})')
                 out[k] = (np.vstack([out[k][0]] + [c[0] for c in cz_]), np.r_[out[k][1], np.concatenate([c[1] for c in cz_])])
     _cz('postoje (polaczenie z marszem)' if zbS else 'laczenie wokseli')
+    # 6.12.2026 (L2_GLADZ=1, proba): wygladzanie calej chmury - punkt lezacy na plaskiej powierzchni dosuwany do lokalnej
+    # plaszczyzny (ta sama funkcja co dla postojow). Czujnik nieruchomy daje lico 5-9 mm, mapa 15-30 mm; trasa tego nie
+    # poprawi, usrednienie wielu pomiarow tak. Naroza, krawedzie, cienkie scianki (dwa lica blisko siebie) zostaja bez zmian.
+    if os.environ.get('L2_GLADZ', '0') == '1':
+        for k in zestawy:
+            try:
+                P_, n_ = out[k]
+                P2, rus = PO.wygladz(P_, n_, r=float(os.environ.get('L2_GLADZ_R', '0.20')), max_ruch=float(os.environ.get('L2_GLADZ_RUCH', '0.06')))
+                out[k] = (P2, n_); out.setdefault('_gladz', {})[k] = {'punktow': int(len(P_)), 'dosunietych': int(rus.sum()),
+                                                                     'przesuniecie_mediana_mm': round(float(np.median(np.linalg.norm(P2[rus] - P_[rus], axis=1))) * 1000, 1) if rus.any() else 0.0}
+                log(f"wygladzanie ({k}): dosunietych {int(rus.sum())} z {len(P_)} punktow ({100 * rus.mean():.0f} %), mediana przesuniecia {out['_gladz'][k]['przesuniecie_mediana_mm']} mm")
+            except Exception as e:
+                log(f'wygladzanie pominiete ({e})')
+        _cz('wygladzanie')
     if zG is not None:
         # pomiary slizgajace sie wracaja tylko do komorek 10 cm, w ktorych nie ma zadnego innego pomiaru (miejsca
         # widziane wylacznie pod ostrym katem nie moga zniknac z mapy)
@@ -1106,6 +1120,8 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None, normalne_mapy=Non
         rap['postoje'] = G['_postoje']['petle']
     if G.get('_kat'):
         rap['kat_padania'] = G['_kat']
+    if G.get('_gladz', {}).get('petle'):
+        rap['wygladzanie'] = G['_gladz']['petle']
     # chmura_gesta.pcd = do rzutu, przekrojow i LAS (lica z postojow jako cienka warstwa, bez rozmycia z marszu obok nich);
     # chmura_pelna.pcd = wszystkie punkty, tylko do podgladu 3D (Piotr 3.12: po postojach "niektore miejsca bardzo malo punktow")
     pp_ = os.path.join(wyjscie, 'chmura_pelna.pcd')
