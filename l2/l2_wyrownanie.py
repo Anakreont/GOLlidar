@@ -524,3 +524,115 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
     rap['_petle_ij'] = [(K[a], K[b]) for a, b, _, _ in petle]
     log(f"wyrownanie: trasa poprawiona srednio {rap['srednie_przesuniecie_trasy_cm']} cm, max {rap['max_przesuniecie_trasy_cm']} cm")
     return akt, rap
+
+
+# ---------------------------------------------------------------------------------------------- dociaganie przejsc do siebie
+# 6.12.2026 (L2_DOCIAG=1, proba): po grafie kazda klatka kluczowa jest dopasowywana (ICP punkt-plaszczyzna, 6 st. swobody) do
+# mapy zlozonej z INNYCH przejsc - z punktow zebranych w innym czasie (przedzialy `kubel` s, wlasny i sasiedni blizej niz
+# `odstep` s pominiete). Graf wiaze tylko pary klatek, w ktorych przyjeto petle; tu kazde miejsce widziane wiecej niz raz
+# ciagnie przejscia do wspolnej powierzchni (sciany z kilku przejsc rozjechane o 2-4 cm). Poprawki male (do `max_t`, `max_r`),
+# wygladzane wzdluz trasy; miejsca widziane raz zostaja bez zmian. Kilka rund.
+_DC = {}
+
+
+def _dc_icp(nr):
+    k = _DC['K'][nr]; src = _DC['pod'][k]
+    if len(src) < 500:
+        return None
+    tk = _DC['tK'][nr]
+    inne = [b for b, (t0, t1) in enumerate(_DC['zakres']) if (tk < t0 - _DC['odstep'] or tk > t1 + _DC['odstep']) and _DC['mapy'][b] is not None]
+    if not inne:
+        return None
+    rng = np.random.default_rng(nr); P0 = src[rng.choice(len(src), min(len(src), _DC['n_src']), replace=False)]
+    T = _DC['poz'][nr].copy(); T0 = T.copy()
+    for dmax in _DC['progi']:
+        for _ in range(_DC['iter']):
+            P = PT.przeksztalc(T, P0)
+            d = np.full(len(P), np.inf); q = np.zeros((len(P), 3)); n = np.zeros((len(P), 3))
+            for b in inne:
+                tr, M, N, ok = _DC['mapy'][b]
+                db, ib = tr.query(P, distance_upper_bound=dmax)
+                m = np.isfinite(db) & (db < d)
+                m[m] &= ok[ib[m]]
+                d[m] = db[m]; q[m] = M[ib[m]]; n[m] = N[ib[m]]
+            m = np.isfinite(d)
+            if m.sum() < 300:
+                return None
+            p, qq, nn = P[m], q[m], n[m]
+            r = ((p - qq) * nn).sum(1)
+            J = np.hstack([np.cross(p, nn), nn]); w = 1.0 / np.maximum(1.0, np.abs(r) / 0.02)
+            Hm = J.T @ (J * w[:, None]); g = J.T @ (w * r)
+            ev = np.linalg.eigvalsh(Hm[3:, 3:] / m.sum())[0]
+            if ev < 0.03:                                   # slabo okreslony kierunek (korytarz, jedna sciana) - nie ruszamy
+                return None
+            dx = -np.linalg.solve(Hm + 1e-6 * np.eye(6), g)
+            T = PT.T_z(PT.exp_so3(dx[:3]), dx[3:]) @ T
+            if np.linalg.norm(dx) < 2e-5:
+                break
+    D = PT.odwr(T0) @ T                                     # poprawka w ukladzie czujnika
+    return PT.log_so3(D[:3, :3]), D[:3, 3], float(m.mean()), float(np.sqrt(np.mean(r ** 2)))
+
+
+def dociagnij(poz, czasy, surowe, ext=None, log=print, rundy=None, kubel=45.0, odstep=15.0, max_t=0.08, max_r=math.radians(0.8)):
+    """poz: pozycje skanow po wyrownaniu. Zwraca (nowe pozycje skanow, raport)."""
+    czasy = np.asarray(czasy, float); t_ = time.time()
+    rundy = int(os.environ.get('L2_DOCIAG_RUNDY', '3')) if rundy is None else rundy
+    kubel = float(os.environ.get('L2_DOCIAG_KUBEL', '') or kubel); odstep = float(os.environ.get('L2_DOCIAG_ODSTEP', '') or odstep)
+    K = PT.klatki(poz, co_m=float(os.environ.get('L2_DOCIAG_CO_M', '0.7')))
+    pod = podmapy_surowe(surowe, poz, czasy, K, ext, okno=0.6, wok=0.04, zasieg=9.0, co=2, log=lambda *a: None)
+    tK = czasy[K]; pozK = [poz[k].copy() for k in K]; pozK0 = [T.copy() for T in pozK]
+    nb = max(1, int(math.ceil((tK[-1] - tK[0]) / kubel))); gr = np.linspace(tK[0], tK[-1] + 1e-3, nb + 1)
+    zakres = list(zip(gr[:-1], gr[1:])); kb = np.clip(np.searchsorted(gr, tK, side='right') - 1, 0, nb - 1)
+    log(f'dociaganie: klatek {len(K)}, przedzialow czasu {nb} po {kubel:.0f} s, podmapy {time.time() - t_:.0f} s')
+    rap = {'klatek': len(K), 'rundy': []}
+    for runda in range(rundy):
+        mapy = []
+        for b in range(nb):
+            cz = [PT.przeksztalc(pozK[i], pod[K[i]]) for i in np.flatnonzero(kb == b) if len(pod[K[i]])]
+            if not cz:
+                mapy.append(None); continue
+            M = PT.Woksele(0.05); Pb = np.vstack(cz); M.dodaj(Pb, np.ones(len(Pb))); M = M.wynik()[0]
+            if len(M) < 2000:
+                mapy.append(None); continue
+            tr, N, plas = PT.normalne(M)
+            mapy.append((tr, M, N, plas < 0.06))
+        _DC.clear(); _DC.update(K=K, pod=pod, tK=tK, poz=pozK, zakres=zakres, mapy=mapy, odstep=odstep, n_src=3000,
+                                progi=(0.12, 0.07, 0.04), iter=5)
+        wyn = _rownolegle(_dc_icp, range(len(K)), porcja=8)
+        dw = np.zeros((len(K), 3)); dt = np.zeros((len(K), 3)); ok = np.zeros(len(K), bool)
+        for i, w in enumerate(wyn):
+            if w is None:
+                continue
+            a, b, udz, rm = w
+            if np.linalg.norm(b) <= max_t and np.linalg.norm(a) <= max_r and udz > 0.35:
+                dw[i], dt[i], ok[i] = a, b, True
+        if ok.sum() < 5:
+            log(f'  runda {runda + 1}: za malo dopasowan ({int(ok.sum())}) - koniec'); break
+        # wygladzenie wzdluz trasy: mediana z 5 sasiednich przyjetych klatek; klatki bez dopasowania - polowa poprawki z sasiadow
+        io = np.flatnonzero(ok)
+        def wygl(v):
+            g = np.array([np.median(v[io[max(0, j - 2):j + 3]], axis=0) for j in range(len(io))])
+            return np.stack([np.interp(tK, tK[io], g[:, c]) for c in range(3)], 1)
+        sw, st = wygl(dw), wygl(dt)
+        waga = np.where(ok, 1.0, 0.5)[:, None]
+        # daleko (> 20 s) od najblizszej dopasowanej klatki poprawka wygasa
+        odl = np.abs(tK[:, None] - tK[io][None, :]).min(1); waga = waga * np.clip(1.0 - (odl - 5.0) / 15.0, 0.0, 1.0)[:, None]
+        sw *= waga; st *= waga
+        pozK = [T @ PT.T_z(_R(w_), t_v) for T, w_, t_v in zip(pozK, sw, st)]
+        r_ = {'dopasowanych': int(ok.sum()), 'poprawka_mediana_mm': round(float(np.median(np.linalg.norm(dt[ok], axis=1))) * 1000, 1),
+              'poprawka_p90_mm': round(float(np.percentile(np.linalg.norm(dt[ok], axis=1), 90)) * 1000, 1),
+              'obrot_mediana_st': round(math.degrees(float(np.median(np.linalg.norm(dw[ok], axis=1)))), 3)}
+        rap['rundy'].append(r_)
+        log(f"  runda {runda + 1}: dopasowanych {r_['dopasowanych']}/{len(K)}, poprawka mediana {r_['poprawka_mediana_mm']} mm, p90 {r_['poprawka_p90_mm']} mm, obrot mediana {r_['obrot_mediana_st']} st.")
+    _DC.clear()
+    # laczna poprawka klatek -> wszystkie skany (uklad czujnika, interpolacja w czasie)
+    D = [PT.odwr(a) @ b for a, b in zip(pozK0, pozK)]
+    cw = np.array([PT.log_so3(d[:3, :3]) for d in D]); ct = np.array([d[:3, 3] for d in D])
+    out = []
+    for s_ in range(len(poz)):
+        w = np.array([np.interp(czasy[s_], tK, cw[:, i]) for i in range(3)]); t = np.array([np.interp(czasy[s_], tK, ct[:, i]) for i in range(3)])
+        out.append(poz[s_] @ PT.T_z(_R(w), t))
+    zm = np.linalg.norm(ct, axis=1)
+    rap.update(lacznie_mediana_mm=round(float(np.median(zm)) * 1000, 1), lacznie_max_mm=round(float(zm.max()) * 1000, 1), czas_s=round(time.time() - t_))
+    log(f"dociaganie: laczna poprawka klatek mediana {rap['lacznie_mediana_mm']} mm, max {rap['lacznie_max_mm']} mm, czas {rap['czas_s']} s")
+    return out, rap

@@ -90,6 +90,45 @@ def plaskosc(P, T, l, kom=2.0):
     return out
 
 
+def lica(P, z0, z1, pion=True, ile=3000, r=0.30, seed=0):
+    """6.12.2026: OSTROSC POJEDYNCZEGO LICA. Dawna "grubosc scian" (MAD w kuli 30 cm) liczy razem oba lica cienkiej scianki
+    i rozjazd przejsc, wiec w srodku budynku wychodzila ok. 4 cm niezaleznie od jakosci. Tu w kazdej plaskiej probce
+    (pionowej - sciany, albo poziomej - sufit / podloga) histogram odleglosci wzdluz normalnej (5 mm), glowny pik:
+    sigma = szerokosc polowkowa / 2,355 [mm] oraz udzial punktow probki lezacych dalej niz 2,5 cm od piku (drugie lico,
+    podwojna powierzchnia z rozjechanych przejsc). Zwraca mediany / p90 albo None."""
+    from scipy.spatial import cKDTree
+    Q = P[(P[:, 2] > z0) & (P[:, 2] < z1)]
+    if len(Q) < 5000:
+        return None
+    tr = cKDTree(Q); rng = np.random.default_rng(seed); sig, poza = [], []
+    for i in rng.choice(len(Q), min(ile, len(Q)), replace=False):
+        nb = tr.query_ball_point(Q[i], r)
+        if len(nb) < 150:
+            continue
+        X = Q[nb] - Q[nb].mean(0); w, V = np.linalg.eigh(X.T @ X / len(nb)); n = V[:, 0]
+        if (abs(n[2]) > 0.15) == pion or (not pion and abs(n[2]) < 0.95) or w[1] < 4 * w[0]:
+            continue
+        d = X @ n
+        h, e = np.histogram(d, bins=np.arange(-0.15, 0.1501, 0.005)); hs = np.convolve(h, [0.25, 0.5, 0.25], 'same')
+        j = int(np.argmax(hs)); pol = hs[j] / 2
+        a = j
+        while a > 0 and hs[a - 1] > pol:
+            a -= 1
+        b = j
+        while b < len(hs) - 1 and hs[b + 1] > pol:
+            b += 1
+        # granice polowkowe z interpolacja liniowa
+        la = (hs[a] - pol) / max(hs[a] - hs[a - 1], 1e-9) if a > 0 else 0.5
+        lb = (hs[b] - pol) / max(hs[b] - hs[b + 1], 1e-9) if b < len(hs) - 1 else 0.5
+        fwhm = (b - a + min(la, 1.0) + min(lb, 1.0)) * 0.005
+        c = e[j] + 0.0025
+        sig.append(fwhm / 2.355 * 1000); poza.append(float(np.mean(np.abs(d - c) > 0.025)))
+    if len(sig) < 40:
+        return None
+    return {'probek': len(sig), 'sigma_mm': round(float(np.median(sig)), 1), 'sigma_p90_mm': round(float(np.percentile(sig, 90)), 1),
+            'poza_licem_proc': round(float(np.median(poza)) * 100, 1), 'poza_licem_p90_proc': round(float(np.percentile(poza, 90)) * 100, 1)}
+
+
 def ocen(P, T, log=print):
     from scipy.spatial import cKDTree
     c = T[:, 1:3].mean(0); u = np.linalg.svd(T[:, 1:3] - c, full_matrices=False)[2][0]
@@ -115,6 +154,13 @@ def ocen(P, T, log=print):
             if g:
                 r.update(sciany_p50_cm=g['grubosc_p50_cm'], sciany_p90_cm=g['grubosc_p90_cm'])
         r['_Pk'] = Pk
+        try:
+            Pl = Pk[::max(1, len(Pk) // 2500000)]
+            if 'podloga' in r:
+                r['lica_scian'] = lica(Pl, r['podloga'] + 0.5, r['podloga'] + 2.0, pion=True)
+            r['lica_poziome'] = lica(Pl, l - 2.6, l + 2.6, pion=False)
+        except Exception as e:
+            log(f'  ostrosc lic pominieta ({e})')
         try:
             r['plaskosc'] = plaskosc(P, T, l)
         except Exception as e:
@@ -154,6 +200,9 @@ def ocen(P, T, log=print):
             f"podloga rozstep {r.get('podloga_rozstep_cm', '-')} cm, nach. {f(r.get('podloga_nachylenie_st'))} st. | H {r.get('wysokosc_m', '-')} m | "
             f"sciany {r.get('sciany_p50_cm', '-')} / {r.get('sciany_p90_cm', '-')} cm | obrot wzgl. k0 {r.get('obrot_wzgl_najnizszej_st', '-')} st."
             + (f" | przesuniecie wzgl. k0 {r['przesuniecie_wzgl_najnizszej_cm']} cm (zgodnych {r['przesuniecie_zgodnych_proc']} %)" if 'przesuniecie_wzgl_najnizszej_cm' in r else ''))
+        for n_, k_ in (('sciany', 'lica_scian'), ('sufit / podloga', 'lica_poziome')):
+            if r.get(k_):
+                log(f"      ostrosc lica - {n_}: sigma {r[k_]['sigma_mm']} mm (p90 {r[k_]['sigma_p90_mm']}), punktow poza licem {r[k_]['poza_licem_proc']} % (p90 {r[k_]['poza_licem_p90_proc']} %)")
         pk = r.get('plaskosc') or {}
         if pk:
             log('      pod trasa (kratki 2 m): ' + '; '.join(f"{n_} p10-p90 {v_['p10_p90_cm']} cm, rozstep {v_['rozstep_cm']} cm, std {v_['std_cm']} cm ({v_['kratek']} kratek)" for n_, v_ in pk.items()))

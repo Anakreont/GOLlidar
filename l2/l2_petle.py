@@ -1200,6 +1200,14 @@ def main():
                 print('korekta z sufitu pominieta:', e)
         if not sufit_ok and os.environ.get('L2_KOREKTA_Z', '1') != '0':
             nowe, raport['korekta_z'] = korekta_z(nowe, czasy)
+    if wyrownane and os.environ.get('L2_DOCIAG', '0') == '1' and a.surowe and os.path.isfile(a.surowe):
+        try:                                               # 6.12.2026 (proba): dociaganie przejsc do siebie po grafie
+            ext_ = os.environ.get('L2_EXT_T')
+            nowe, raport['dociaganie'] = WY.dociagnij(nowe, czasy, a.surowe, ext=tuple(float(x) for x in ext_.split(',')) if ext_ else None)
+            czas('dociaganie przejsc')
+        except Exception as e:
+            import traceback; traceback.print_exc()
+            print(f'dociaganie nieudane ({e}) - zostaje trasa z grafu')
     with open(os.path.join(a.wyjscie, 'trasa.csv'), 'w') as f:                 # trasa po petlach i korekcie Z -> l2_rzut
         f.write('t;x;y;z\n')
         for t, T in zip(czasy, nowe):
