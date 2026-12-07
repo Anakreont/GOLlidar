@@ -156,6 +156,51 @@ def obrys_budynku(PL, kom=0.10, zapas=0.7):
     return M, o, kom
 
 
+def nad_sufitem(P, PL, w=None, kom=0.10, bz=0.05, luz=0.20):
+    """7.12.2026 (Piotr: "nie da sie bardziej sciac punktow poza szyba?"): obrys w rzucie nie lapie punktow, ktore uciekly
+    przez okno / odbily sie i leza NAD skosem albo nad sufitem najwyzszej kondygnacji - w rzucie sa w srodku pomieszczenia.
+    W kazdej komorce 10 cm pomieszczen najwyzszej kondygnacji szukany jest lokalny sufit: najwyzsza GESTA warstwa slupa
+    (>= 30 % najgestszej; sufit, polac, szczyt sciany), wygladzona mediana 50 cm. Punkty wyzej niz sufit + 20 cm = maska True.
+    Rzadkie smieci nad polacia nie tworza gestej warstwy; strych widziany przez otwor schodow jest gesty, wiec zostaje.
+    Tylko nad pomieszczeniami najwyzszej kondygnacji - elewacja, teren i nizsze czesci budynku nietkniete."""
+    from scipy import ndimage
+    from matplotlib.path import Path
+    KD = [k for k in PL.get('kondygnacje', []) if k.get('pomieszczenia')]
+    if not KD:
+        return None
+    kg = max(KD, key=lambda k: k['suf'])
+    wiel = [np.asarray(p['obrys'], float) for p in kg['pomieszczenia'] if len(p.get('obrys') or []) >= 3]
+    if not wiel:
+        return None
+    A = np.vstack(wiel); o = A.min(0) - kom; n = np.ceil((A.max(0) + kom - o) / kom).astype(int) + 1
+    ii, jj = np.meshgrid(np.arange(n[0]), np.arange(n[1]), indexing='ij'); C = np.stack([ii.ravel(), jj.ravel()], 1) * kom + o + kom / 2
+    M = np.zeros(n, bool)
+    for q in wiel:
+        M.ravel()[Path(q).contains_points(C)] = True
+    q = np.floor((P[:, :2] - o) / kom).astype(np.int64)
+    k = ((q >= 0) & (q < n)).all(1) & (P[:, 2] > kg['podl'] + 1.0)
+    if w is not None:
+        k &= w
+    k[k] = M[q[k, 0], q[k, 1]]
+    ik = np.flatnonzero(k)
+    if len(ik) < 1000:
+        return None
+    zb = kg['podl'] + 1.0; nb = int(np.ceil((P[ik, 2].max() - zb) / bz)) + 1
+    b = np.minimum(nb - 1, np.floor((P[ik, 2] - zb) / bz).astype(np.int64))
+    H = np.bincount((q[ik, 0] * n[1] + q[ik, 1]) * nb + b, minlength=int(n[0] * n[1] * nb)).reshape(n[0], n[1], nb)
+    cm = H.max(2); gest = H >= np.maximum(4, 0.3 * cm)[:, :, None]
+    top = np.where(gest.any(2), nb - 1 - np.argmax(gest[:, :, ::-1], axis=2), -1).astype(float)
+    znane = (top >= 0) & (cm >= 6)
+    if znane.sum() < 20:
+        return None
+    idx = ndimage.distance_transform_edt(~znane, return_distances=False, return_indices=True)       # luki: najblizsza znana komorka
+    top = ndimage.median_filter(top[idx[0], idx[1]], size=5, mode='nearest')
+    top = np.maximum(top, ndimage.maximum_filter(top, size=3, mode='nearest') - 2)                   # stroma polac: nie tnij jej krawedzi
+    lim = zb + (top + 1) * bz + luz
+    nad = np.zeros(len(P), bool); nad[ik] = P[ik, 2] > lim[q[ik, 0], q[ik, 1]]
+    return nad
+
+
 def przytnij_do_budynku(P, PL, log=print):
     """Punkty chmury (uklad planu) lezace w obrysie budynku i miedzy podloga najnizszej a dachem najwyzszej kondygnacji.
     Odrzuca punkty, ktore uciekly przez okna, lustra i pod podloge - programy scan-to-BIM licza (i wyceniaja) pudelko
@@ -186,6 +231,13 @@ def maska_budynku(P, PL, log=print):
     z0 = min(podl - 0.15, max(podl - 1.0, kr[g[0]] - 0.15)) if len(g) else podl - 0.3
     z1 = max(suf + 0.15, min(suf + 6.0, kr[g[-1] + 1] + 0.15)) if len(g) else suf + 0.3
     w &= (P[:, 2] >= z0) & (P[:, 2] <= z1)
+    if os.environ.get('L2_PRZYTNIJ_SUFIT', '1') != '0':
+        try:
+            nad = nad_sufitem(P, PL, w)
+            if nad is not None and nad.sum() < 0.2 * max(1, w.sum()):
+                log(f'przyciecie do budynku: {int(nad.sum())} pkt nad lokalnym sufitem / skosem (za szyba, nad polacia)'); w &= ~nad
+        except Exception as e:
+            log(f'przyciecie nad sufitem pominiete ({e})')
     Q = P[w]
     if len(Q):
         d0, d1 = P.max(0) - P.min(0), Q.max(0) - Q.min(0)
