@@ -49,3 +49,15 @@ Stare zachowanie: `L2_RYS_LINIE=0 L2_RYS_GRUB=os L2_RYS_GRUB_PKT=0 L2_RYS_SKOSY=
 3. Cienkie ścianki: dwa szczyty rozkładu punktów zamiast szerokości pasa.
 4. Wyprostowany obrys pokoju prosto z linii ścian (dziś z rastra + prostowanie) – mniej uskoków.
 5. Wymiary kontrolne z dalmierza jako ostateczna miara (projekt domu nie jest pomiarem).
+
+## Dopisek 8.12, 00:13–00:45 – testy czterech kolejnych usprawnień (Piotr: „rób, testuj 1–4”)
+| nr | próba | wynik | decyzja |
+|---|---|---|---|
+| 1 | grubość ścian zewnętrznych z danych | w plan.json nie ma lica zewnętrznego: chmura jest przycinana do obrysu budynku, także w nagraniach „zewnątrz” 6 i 7; za licem wewnętrznym widać tylko linie 17–22 cm dalej, długości okna (rama okna we wnęce) | **niewykonalne z obecnych danych** |
+| 2 | elewacja = jedno lico (`L2_RYS_ELEW`, krawędzie zewnętrzne o rozrzucie do 10 cm na wspólną współrzędną) | narożników obrysu: test 3 poddasze 12 → 4, test 1 6 → 4, test 7 bez zmian; błąd krawędzi parter 4,7 → 4,4 cm, poddasze 5,5 → 5,8 cm | **wdrożone, domyślnie 0,10 m** (0 = wyłączone) |
+| 3 | cienkie ścianki z dwóch szczytów rozkładu punktów (`L2_RYS_2SZCZYTY=1`) | ścianka Pokój 2/3: 8 → 10 cm (zgodnie ze skanem), ale błąd krawędzi poddasza 5,5 → 6,8 cm i jedna ściana 19 → 26 cm | **odrzucone, wyłączone** |
+| 4 | prostszy obrys pokoju (`L2_RYS_MINB`: najkrótszy zostawiany uskok 25 / 40 / 55 / 70 cm) | 40 i 55 cm identycznie; 25 i 70 cm wyraźnie gorzej (poddasze 9,0 i 17,3 cm) | **bez zmian (40 cm)** |
+Do pkt 1 – co by pozwoliło mierzyć grubość ścian zewnętrznych: (a) wymiar zewnętrzny budynku podany ręcznie (taśma / dalmierz)
+→ grubość = (zewnętrzny − wewnętrzny) / 2; dla domu: obrys pokoi ze skanu 18,48 × 8,37 m, projekt 19,5 × 8,9 m → ok. 51 i 27–46 cm;
+(b) jedno nagranie: wnętrze + wyjście drzwiami + obejście + powrót, z rzutem liczonym z chmury nieprzyciętej do obrysu.
+Uwaga do pkt 2: prawdziwe uskoki elewacji mniejsze niż 10 cm zostaną wyrównane.

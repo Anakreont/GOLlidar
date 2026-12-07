@@ -289,6 +289,39 @@ def grubosc_pkt(W, ori, os_, a, b, zasieg=0.30, prog=0.30):
     return float(br[l] + (r - l + 1) * kr / 2 + os_), float(t)
 
 
+def grubosc_2szczyty(W, ori, os_, a, b, zasieg=0.22):
+    """8.12.2026: grubosc cienkiej scianki z DWOCH szczytow rozkladu punktow w poprzek (kazde lico skanowane ze swojej
+    strony daje osobny pas): dwa najwyzsze lokalne maksima w odleglosci 5-30 cm, dolina miedzy nimi < 60 % nizszego,
+    nizszy >= 35 % wyzszego. Zwraca (srodek, grubosc) albo (None, None)."""
+    if not len(W) or b - a < 0.3:
+        return None, None
+    j, i = (0, 1) if ori == 'H' else (1, 0)
+    s = W[(W[:, j] > a) & (W[:, j] < b), i] - os_
+    s = s[np.abs(s) < zasieg]
+    if len(s) < 40:
+        return None, None
+    kr = 0.01
+    h, br = np.histogram(s, bins=np.arange(-zasieg, zasieg + kr, kr))
+    h = np.convolve(h, [1, 2, 3, 2, 1], 'same') / 9.0
+    mx = [k for k in range(1, len(h) - 1) if h[k] >= h[k - 1] and h[k] > h[k + 1] and h[k] > 0.15 * h.max()]
+    best = None
+    for x in range(len(mx)):
+        for y in range(x + 1, len(mx)):
+            k1, k2 = mx[x], mx[y]; d = (k2 - k1) * kr
+            if not 0.05 <= d <= 0.30:
+                continue
+            lo_ = min(h[k1], h[k2])
+            if lo_ < 0.35 * max(h[k1], h[k2]) or h[k1:k2 + 1].min() > 0.6 * lo_:
+                continue
+            sr = (br[k1] + br[k2]) / 2 + kr / 2
+            if abs(sr) > 0.08:                                   # para musi obejmowac os sciany
+                continue
+            w_ = h[k1] + h[k2]
+            if best is None or w_ > best[0]:
+                best = (w_, sr + os_, d)
+    return (best[1], best[2]) if best else (None, None)
+
+
 def bez_uskokow(p, W, maks=1.0, maks_pewny=0.30):
     """Uskoki obrysu bez pokrycia w punktach scian (meble, braki w chmurze) znikaja: krawedz krotsza niz `maks`,
     przy ktorej nie ma lica, jest usuwana, a jej dwie sasiadki (rownolegle do siebie) lacza sie w jedna - w polozeniu
@@ -430,10 +463,14 @@ def dosun(pokoje, W, log=print, SL=None):
             t = round(min(max(t, GR_MIN), GR_MAX), 2)
             os_ = float(np.sum(w * oo) / w.sum())
             tryb = os.environ.get('L2_RYS_GRUB', 'pewne')
-            if os.environ.get('L2_RYS_GRUB_PKT', '1') == '1' and W is not None and t < 0.10:
+            if os.environ.get('L2_RYS_GRUB_PKT', '1') == '1' and W is not None and t < float(os.environ.get('L2_RYS_CIENKA', '0.10')):
                 # lica z linii scian: cienka scianka ma czesto jedna linie na oba lica -> grubosc z punktow w poprzek
                 a_g, b_g = min(g[3] for g in grupa), max(g[4] for g in grupa)
-                sr_, t_p = grubosc_pkt(W, ori, os_, a_g, b_g)
+                sr_, t_p = (None, None)
+                if os.environ.get('L2_RYS_2SZCZYTY', '0') == '1':
+                    sr_, t_p = grubosc_2szczyty(W, ori, os_, a_g, b_g)
+                if t_p is None:
+                    sr_, t_p = grubosc_pkt(W, ori, os_, a_g, b_g)
                 if t_p is not None and t < t_p <= 0.30 and t_p >= GR_MIN:
                     t = round(t_p, 2); os_ = sr_
                     for g in grupa:
@@ -455,6 +492,25 @@ def dosun(pokoje, W, log=print, SL=None):
                 g[1][3] = os_ - t / 2; g[2][3] = os_ + t / 2
             grub.append({'ori': ori, 'os': round(os_, 3), 'gr': t, 'a': round(float(min(g[3] for g in grupa)), 2),
                          'b': round(float(max(g[4] for g in grupa)), 2), 'pewna': bool(pw.max() > 0)})
+    # 8.12.2026: elewacja = jedno lico. Krawedzie bez sciany naprzeciw (zewnetrzne), ta sama orientacja i zwrot, rozrzut
+    # do L2_RYS_ELEW m -> wspolna wspolrzedna (mediana wazona dlugoscia). 0 = wylaczone.
+    tol_e = float(os.environ.get('L2_RYS_ELEW', '0.10'))
+    if tol_e > 0:
+        w_parze = {id(q[1]) for q in pary} | {id(q[2]) for q in pary}
+        for ori in 'HV':
+            for zw in (-1.0, 1.0):
+                G = sorted([k for k in kraw if k[2] == ori and k[6] == zw and id(k) not in w_parze and k[5] - k[4] > 0.5], key=lambda k: k[3])
+                i = 0
+                while i < len(G):
+                    j = i
+                    while j + 1 < len(G) and G[j + 1][3] - G[i][3] <= tol_e:
+                        j += 1
+                    if j > i:
+                        cc = np.array([g[3] for g in G[i:j + 1]]); ww = np.array([g[5] - g[4] for g in G[i:j + 1]])
+                        kol = np.argsort(cc); cs = np.cumsum(ww[kol]); c = float(cc[kol][np.searchsorted(cs, cs[-1] / 2)])
+                        for g in G[i:j + 1]:
+                            g[3] = c
+                    i = j + 1
     # zapis do pomieszczen; pomieszczenie, ktore po zmianach sie zepsulo, wraca do obrysu wyjsciowego
     stare = {id(p): [list(e) for e in p.E] for p in pokoje if p.E is not None}
     for k in kraw:
@@ -988,7 +1044,7 @@ def rysunek(wy, gr_zewn=0.40, wymiary=True, log=print, png=True):
         W = obrot(k.get('sciany_pkt') or np.zeros((0, 2)), -kat)
         pokoje = []
         for p, w in zip(pom, wl):
-            g = prostuj(w, kat)
+            g = prostuj(w, kat, float(os.environ.get('L2_RYS_MINB', '0.40')))
             pk = Pokoj(p.get('nr'), p, affinity.rotate(g, -math.degrees(kat), origin=(0, 0)))
             if pk.E is None:
                 g2 = prostuj_luzno(affinity.rotate(w, -math.degrees(kat), origin=(0, 0)))
