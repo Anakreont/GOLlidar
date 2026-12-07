@@ -100,9 +100,22 @@ def dane_kond(Pk, k):
         sc = np.zeros(sh, bool)
         for pl in k.get('sciany', []):
             rysuj(sc, mn, pl)
-        S, oh, _, _ = M
+        S, oh, _, zn_ = M
         H = (S - podl).astype(np.float32)
-        return {'prz': prz, 'o': mn, 'H': H, 'oh': np.asarray(oh), 'sc': sc}
+        # 7.12.2026 (nadproza): punkty miedzy wysokoscia nadproza drzwi a lokalnym sufitem - drzwi maja tu sciane (nadproze),
+        # otwarte przejscie / korytarz nie (rada z konsultacji: granica pokoju tylko z dowodem). 'nadok' = komorki, gdzie
+        # sufit jest znany i dosc wysoki, zeby brak punktow cos znaczyl.
+        ij_ = np.clip(((Pk[:, :2] - np.asarray(oh)) / 0.10).astype(int), 0, np.array(S.shape) - 1)
+        c_ = S[ij_[:, 0], ij_[:, 1]]
+        sel = (Pk[:, 2] > podl + 2.10) & (Pk[:, 2] < c_ - 0.08) & (c_ - podl >= 2.30)
+        nad = np.zeros(sh, bool)
+        q_ = np.floor((Pk[sel, :2] - mn) / KOM).astype(int); q_ = q_[((q_ >= 0) & (q_ < sh)).all(1)]
+        nad[q_[:, 0], q_[:, 1]] = True
+        ii_, jj_ = np.mgrid[0:sh[0], 0:sh[1]]
+        X_ = (np.stack([ii_, jj_], -1) + 0.5) * KOM + mn
+        ijS = np.clip(((X_ - np.asarray(oh)) / 0.10).astype(int), 0, np.array(S.shape) - 1)
+        nadok = zn_[ijS[..., 0], ijS[..., 1]] & (S[ijS[..., 0], ijS[..., 1]] - podl >= 2.30)
+        return {'prz': prz, 'o': mn, 'H': H, 'oh': np.asarray(oh), 'sc': sc, 'nad': nad, 'nadok': nadok}
 
 
 def dolacz_drzwi(wyn, PL):
@@ -489,6 +502,29 @@ def _domkniecia(PLk, W, o, maks=2.4):
     return K
 
 
+def _klasa_domkniec(K, Dk, o, log=print):
+    """7.12.2026: kazde domkniecie (przerwa w liniach scian) -> 'drzwi' (nad nim nadproze: punkty 2,10 m .. sufit),
+    'otwarte' (sufit widoczny, nadproza brak - korytarz / przejscie bez scian) albo '?' (brak danych).
+    Zwraca liste (klasa, udzial nadproza)."""
+    nad = Dk.get('nad'); ok = Dk.get('nadok')
+    if nad is None or ok is None:
+        return [('?', 0.0)] * len(K)
+    nad_d = ndimage.binary_dilation(nad, iterations=2)         # +-6 cm w poprzek (lico, szum)
+    sh = nad.shape; wyn = []
+    for a_, b_ in K:
+        a_ = np.asarray(a_, float); b_ = np.asarray(b_, float); L_ = np.hypot(*(b_ - a_))
+        if L_ < 0.3:
+            wyn.append(('?', 0.0)); continue
+        t = np.linspace(0.10 / L_, 1 - 0.10 / L_, max(4, int(L_ / KOM)))[:, None]
+        ij = np.floor((a_ + (b_ - a_) * t - o) / KOM).astype(int); ij = ij[((ij >= 0) & (ij < sh)).all(1)]
+        if not len(ij):
+            wyn.append(('?', 0.0)); continue
+        fn = float(nad_d[ij[:, 0], ij[:, 1]].mean()); fs = float(ok[ij[:, 0], ij[:, 1]].mean())
+        k = 'drzwi' if fn >= 0.5 else ('otwarte' if fn < 0.15 and fs >= 0.7 else '?')
+        wyn.append((k, round(fn, 2)))
+    return wyn
+
+
 def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print):
     """Pomieszczenia z LINII SCIAN rzutu (jak w 'Popraw pomieszczenia' - Piotr akceptuje taki podzial: proste boki do lica),
     a nie z rastra punktow. Gdzie linie maja przerwy (drzwi bez wykrytego otworu) i obszar obejmuje kilka pokoi
@@ -513,6 +549,11 @@ def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print)
         odw[ti[ok, 0], ti[ok, 1]] = True
     odw = ndimage.binary_dilation(odw, iterations=3)
     K = _domkniecia(PLk, Mk['prz'], o)
+    NADP = os.environ.get('L2_POM_NADPROZE', '0') == '1'      # do oceny: domyslnie wylaczone
+    KL = _klasa_domkniec(K, Dk, o) if NADP else [('?', 0.0)] * len(K)
+    if NADP and K:
+        log('domkniecia: ' + ', '.join(f'{c}' for c in ('drzwi', 'otwarte', '?')) + ' = ' +
+            ', '.join(str(sum(1 for k_ in KL if k_[0] == c)) for c in ('drzwi', 'otwarte', '?')))
     KRs = []
     for a_, b_ in K:                                         # kazde domkniecie osobno (jak dorysowana sciana w maski())
         x_ = np.zeros(sh, bool); rysuj(x_, o, [a_, b_]); KRs.append(ndimage.binary_dilation(x_))
@@ -528,10 +569,15 @@ def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print)
             info['poza'] += 1; continue
         cnt = np.bincount(LW[m], minlength=nw + 1) * KOM ** 2; cnt[0] = 0
         ws = [w for w in range(1, nw + 1) if cnt[w] >= a_ws and cnt[w] >= f_ws * pw_ws[w]]
-        if len(ws) > 1:
+        # 7.12.2026: obszar, ktory podzial rastrowy widzial jako jeden pokoj, tez dzielimy - ale tylko domknieciami
+        # z nadprozem (drzwi), np. dwa pokoje polaczone przez przerwe w liniach scian
+        tylko_drzwi = NADP and len(ws) <= 1 and any(KL[i_][0] == 'drzwi' and KL[i_][1] >= 0.6 and (KRs[i_] & m).any()
+                                                    for i_ in range(len(K)))
+        if len(ws) > 1 or tylko_drzwi:
             # domkniecia w tym obszarze; usuwamy kolejno te, po ktorych obu stronach jest ten sam pokoj (albo kawalek bez
             # pokoju) - zostaja tylko rozdzielajace rozne pokoje, wiec edytor (te odcinki jako sciany) da ten sam podzial
-            Km = [i_ for i_ in range(len(K)) if (KRs[i_] & m).any()]
+            Km = [i_ for i_ in range(len(K)) if (KRs[i_] & m).any() and
+                  (not tylko_drzwi or (KL[i_][0] == 'drzwi' and KL[i_][1] >= 0.6))]
             while True:
                 R_ = np.zeros(sh, bool)
                 for i_ in Km:
@@ -555,8 +601,10 @@ def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print)
                         st.append(c_)
                     if not st[0] or not st[1] or st[0] == st[1]:
                         bez.append(i_)                                     # wzdluz sciany albo nic nie rozdziela
-                    elif zle is None and (len({wl[c] for c in st[0] | st[1]}) == 1 or
+                    elif zle is None and KL[i_][0] != 'drzwi' and (len({wl[c] for c in st[0] | st[1]}) == 1 or KL[i_][0] == 'otwarte' or
                                           (L_ > 1.25 and max((cz == c).sum() for c in st[0] | st[1]) * KOM ** 2 < 8.0)):
+                        # 7.12.2026: domkniecie z nadprozem (drzwi) zostaje zawsze; bez nadproza przy widocznym suficie
+                        # (korytarz, otwarte przejscie) - laczymy, nawet gdy podzial rastrowy widzial tam dwa pokoje
                         # ... albo przejscie szersze niz drzwi miedzy dwoma malymi kawalkami = ciag korytarza
                         if os.environ.get('L2_POM_DEBUG'):
                             log(f'    usuwam {np.round(K[i_][0],2).tolist()}-{np.round(K[i_][1],2).tolist()}: czesci {st} pokoj {wl[min(st[0])]}')
