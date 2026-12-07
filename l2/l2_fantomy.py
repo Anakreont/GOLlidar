@@ -70,7 +70,7 @@ def fantomy(konce, zrodla, P=None, log=print):
         return None
     B = E if P is None else np.asarray(P, np.float64)[:, :3]
     lo = np.percentile(B, 0.05, axis=0) - 0.5; hi = np.percentile(B, 99.95, axis=0) + 0.5
-    while np.prod(np.ceil((hi - lo) / KOM)) > 3e8:               # ogromny obiekt: grubsza siatka zamiast gigabajtow pamieci
+    while np.prod(np.ceil((hi - lo) / KOM)) > 1.5e8:               # ogromny obiekt: grubsza siatka zamiast gigabajtow pamieci
         KOM *= 1.5
     ksz = tuple(int(x) for x in np.ceil((hi - lo) / KOM)); n_kom = int(np.prod(ksz))
     ijk = np.floor((E - lo) / KOM).astype(np.int64); wE = np.all((ijk >= 0) & (ijk < ksz), axis=1)

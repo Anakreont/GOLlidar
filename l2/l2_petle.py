@@ -1111,6 +1111,22 @@ def zapisz_geste(surowe, zest, czasy, wyjscie, gesta_bez=None, normalne_mapy=Non
     G = gesta_chmura(surowe, zest, czasy, promienie='petle', normalne_mapy=normalne_mapy,
                      **({'ext_T': tuple(float(x) for x in ext.split(','))} if ext else {}))
     rap = {}; _t0 = _tm.time()
+    # 7.12.2026 (L2_FANTOMY=1): punkty-fantomy z odbic w lustrze / szybie (pochylona "sciana" w lazience, testy 1, 3, 6) -
+    # slabo oparte i zaprzeczone innymi pomiarami (l2_fantomy.py). Wypadaja z chmury gestej, pelnej i z promieni.
+    if os.environ.get('L2_FANTOMY', '0') == '1' and '_promienie' in G:
+        try:
+            import l2_fantomy as LF
+            pr = G['_promienie']; zr_ = np.clip(pr['zr'].astype(np.int64), 0, len(pr['zrodla']) - 1)
+            F = LF.fantomy(pr['konce'], pr['zrodla'][zr_])
+            if F is not None:
+                st = dict(F.stat); P_, n_ = G['petle']; m_ = F.maska(P_); G['petle'] = (P_[~m_], n_[~m_]); st['z_chmury_gestej'] = int(m_.sum())
+                if G.get('_pelna', {}).get('petle') is not None:
+                    P_, n_ = G['_pelna']['petle']; m_ = F.maska(P_); G['_pelna']['petle'] = (P_[~m_], n_[~m_]); st['z_chmury_pelnej'] = int(m_.sum())
+                G['_promienie'] = {'konce': pr['konce'][~F.promienie], 'zr': pr['zr'][~F.promienie], 'zrodla': pr['zrodla']}
+                rap['fantomy'] = st
+        except Exception as e:
+            print(f'fantomy pominiete ({e})', flush=True)
+        print(f'[czas]     gesta: fantomy: {_tm.time() - _t0:.1f} s', flush=True); _t0 = _tm.time()
     P, n = G['petle']
     if len(P) > 1000:
         zapisz_pcd(os.path.join(wyjscie, 'chmura_gesta.pcd'), P, n); rap['gesta_chmura_pkt'] = len(P)
