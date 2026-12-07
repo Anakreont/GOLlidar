@@ -15,6 +15,7 @@
 	<arg name="imu_meas_omg_cov" default="0.1" />
 	<arg name="match_s" default="81" />
 	<arg name="time_lag" default="0.0" />
+	<arg name="det_range" default="40.0" />
 
 	<node pkg="point_lio_unilidar" type="pointlio_mapping" name="laserMapping" output="screen">
 		<rosparam command="load" file="$(find point_lio_unilidar)/config/unilidar_l2.yaml" />
@@ -29,7 +30,7 @@
 		<param name="mapping/satu_acc" type="double" value="30.0" />
 		<param name="mapping/satu_gyro" type="double" value="35.0" />
 		<param name="mapping/fov_degree" type="double" value="360" />
-		<param name="mapping/det_range" type="double" value="40.0" />
+		<param name="mapping/det_range" type="double" value="$(arg det_range)" />
 		<rosparam param="mapping/extrinsic_T">[-0.011, -0.02329, 0.04412]</rosparam>
 		<rosparam param="mapping/extrinsic_R">[1, 0, 0, 0, 1, 0, 0, 0, 1]</rosparam>
 		<param name="use_imu_as_input" type="bool" value="0"/>
