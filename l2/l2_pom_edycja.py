@@ -510,6 +510,9 @@ def _klasa_domkniec(K, Dk, o, log=print):
     if nad is None or ok is None:
         return [('?', 0.0)] * len(K)
     nad_d = ndimage.binary_dilation(nad, iterations=2)         # +-6 cm w poprzek (lico, szum)
+    # sciana w pasie 1,0-1,9 m pod domknieciem = to nie otwor, tylko brak linii przy istniejacej scianie (szafa, rzadkie
+    # punkty) - wtedy "nadproze" nic nie znaczy (pierwsza proba 7.12: 73 z 96 domkniec wychodzilo jako drzwi)
+    dol_d = ndimage.binary_dilation(Dk['prz'], iterations=2)
     sh = nad.shape; wyn = []
     for a_, b_ in K:
         a_ = np.asarray(a_, float); b_ = np.asarray(b_, float); L_ = np.hypot(*(b_ - a_))
@@ -520,7 +523,8 @@ def _klasa_domkniec(K, Dk, o, log=print):
         if not len(ij):
             wyn.append(('?', 0.0)); continue
         fn = float(nad_d[ij[:, 0], ij[:, 1]].mean()); fs = float(ok[ij[:, 0], ij[:, 1]].mean())
-        k = 'drzwi' if fn >= 0.5 else ('otwarte' if fn < 0.15 and fs >= 0.7 else '?')
+        fd = float(dol_d[ij[:, 0], ij[:, 1]].mean())
+        k = 'sciana' if fd >= 0.5 else 'drzwi' if (fn >= 0.5 and fd < 0.25) else ('otwarte' if fn < 0.15 and fd < 0.25 and fs >= 0.7 else '?')
         wyn.append((k, round(fn, 2)))
     return wyn
 
@@ -552,8 +556,8 @@ def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print)
     NADP = os.environ.get('L2_POM_NADPROZE', '0') == '1'      # do oceny: domyslnie wylaczone
     KL = _klasa_domkniec(K, Dk, o) if NADP else [('?', 0.0)] * len(K)
     if NADP and K:
-        log('domkniecia: ' + ', '.join(f'{c}' for c in ('drzwi', 'otwarte', '?')) + ' = ' +
-            ', '.join(str(sum(1 for k_ in KL if k_[0] == c)) for c in ('drzwi', 'otwarte', '?')))
+        log('domkniecia: ' + ', '.join(f'{c}' for c in ('drzwi', 'otwarte', 'sciana', '?')) + ' = ' +
+            ', '.join(str(sum(1 for k_ in KL if k_[0] == c)) for c in ('drzwi', 'otwarte', 'sciana', '?')))
     KRs = []
     for a_, b_ in K:                                         # kazde domkniecie osobno (jak dorysowana sciana w maski())
         x_ = np.zeros(sh, bool); rysuj(x_, o, [a_, b_]); KRs.append(ndimage.binary_dilation(x_))
@@ -571,7 +575,7 @@ def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print)
         ws = [w for w in range(1, nw + 1) if cnt[w] >= a_ws and cnt[w] >= f_ws * pw_ws[w]]
         # 7.12.2026: obszar, ktory podzial rastrowy widzial jako jeden pokoj, tez dzielimy - ale tylko domknieciami
         # z nadprozem (drzwi), np. dwa pokoje polaczone przez przerwe w liniach scian
-        tylko_drzwi = NADP and len(ws) <= 1 and any(KL[i_][0] == 'drzwi' and KL[i_][1] >= 0.6 and (KRs[i_] & m).any()
+        tylko_drzwi = NADP and os.environ.get('L2_POM_NADPROZE_DZIEL', '0') == '1' and len(ws) <= 1 and any(KL[i_][0] == 'drzwi' and KL[i_][1] >= 0.6 and (KRs[i_] & m).any()
                                                     for i_ in range(len(K)))
         if len(ws) > 1 or tylko_drzwi:
             # domkniecia w tym obszarze; usuwamy kolejno te, po ktorych obu stronach jest ten sam pokoj (albo kawalek bez
