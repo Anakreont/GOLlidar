@@ -471,6 +471,96 @@ def dosun(pokoje, W, log=print, SL=None):
     return grub
 
 
+def skosy_proste(sk, kat, wiel, min_udzial=0.6, maks_rozrzut=0.25):
+    """7.12.2026: izolinie wysokosci 1,40 / 2,20 m pod skosem jako PROSTE (jak u kreslarza). Kontur z mapy sufitu jest
+    poszarpany (meble, szum); w pomieszczeniu prostokatnym izolinia biegnie rownolegle do scianki kolankowej, wiec
+    w kazdym pomieszczeniu: fragment konturu biegnacy wzdluz jednej osi przez >= min_udzial szerokosci pokoju ->
+    odcinek na medianie wspolrzednej poprzecznej, od sciany do sciany. Reszta konturow (lukarny, wykusze) bez zmian.
+    Zwraca {'linie': [(prog, a, b)], 'reszta': [polilinie], 'pom': {indeks pokoju: {prog: odleglosc izolinii od blizszej
+    sciany rownoleglej [m]}}} w ukladzie scian."""
+    if not sk:
+        return None
+    linie, reszta, pom = [], [], {}
+    for prog, kont in sk.items():
+        for c in kont:
+            c = obrot(c, -kat)
+            if len(c) < 2:
+                continue
+            ls = LineString(c); uzyte = []
+            for n, g in enumerate(wiel):
+                try:
+                    cz = ls.intersection(g.buffer(-0.03))
+                except Exception:
+                    continue
+                for q in ([cz] if cz.geom_type == 'LineString' else list(getattr(cz, 'geoms', []))):
+                    if q.geom_type != 'LineString' or q.length < 0.5:
+                        continue
+                    xy = np.asarray(q.coords); x0, y0, x1, y1 = g.bounds
+                    # gesto probkowany fragment
+                    t = np.linspace(0, q.length, max(8, int(q.length / 0.05)))
+                    xy = np.array([q.interpolate(v).coords[0] for v in t])
+                    for os_, lo, hi, plo, phi in ((0, x0, x1, y0, y1), (1, y0, y1, x0, x1)):
+                        wzdl, poprz = xy[:, os_], xy[:, 1 - os_]
+                        med = float(np.median(poprz)); m = np.abs(poprz - med) < maks_rozrzut
+                        pokr = len(np.unique(np.floor((wzdl[m] - lo) / 0.10))) * 0.10 / max(hi - lo, 0.1)
+                        if pokr >= min_udzial:
+                            # odcinek na cala szerokosc pokoju na wysokosci med (przyciety do pokoju)
+                            a_ = [lo - 1, med] if os_ == 0 else [med, lo - 1]; b_ = [hi + 1, med] if os_ == 0 else [med, hi + 1]
+                            sg = LineString([a_, b_]).intersection(g)
+                            for h_ in ([sg] if sg.geom_type == 'LineString' else list(getattr(sg, 'geoms', []))):
+                                if h_.geom_type == 'LineString' and h_.length > 0.3:
+                                    cc = np.asarray(h_.coords); linie.append((prog, cc[0], cc[-1]))
+                            pom.setdefault(n, {}).setdefault(str(prog), []).append(
+                                {'os': os_, 'wsp': round(med, 3), 'strona': -1 if med - plo < phi - med else 1,
+                                 'od_sciany': round(min(med - plo, phi - med), 3)})
+                            uzyte.append(q); break
+            rest = ls
+            for q in uzyte:
+                rest = rest.difference(q.buffer(0.02))
+            for q in ([rest] if rest.geom_type == 'LineString' else list(getattr(rest, 'geoms', []))):
+                if q.geom_type == 'LineString' and q.length > 0.4:
+                    reszta.append(np.asarray(q.coords))
+    # skosy jednej kondygnacji biegna w jednym kierunku (kalenica): linie w poprzek tego kierunku to meble / szum
+    dl = [0.0, 0.0]
+    for _, a_, b_ in linie:
+        d_ = np.abs(np.asarray(b_) - np.asarray(a_)); dl[0 if d_[0] >= d_[1] else 1] += float(d_.max())
+    gl = 0 if dl[0] >= dl[1] else 1
+    if min(dl) > 0:
+        linie = [(pr, a_, b_) for pr, a_, b_ in linie if (0 if abs(b_[0] - a_[0]) >= abs(b_[1] - a_[1]) else 1) == gl]
+        for n in list(pom):
+            pom[n] = {pr: [l for l in v if l['os'] == gl] for pr, v in pom[n].items()}
+            pom[n] = {pr: v for pr, v in pom[n].items() if v}
+            if not pom[n]:
+                del pom[n]
+    # w pomieszczeniach, ktore maja juz prosta izolinie, poszarpane resztki konturow (meble pod skosem) znikaja
+    if pom:
+        zaj = unary_union([wiel[n].buffer(0.05) for n in pom])
+        r2 = []
+        for c in reszta:
+            q = LineString(c).difference(zaj)
+            for h_ in ([q] if q.geom_type == 'LineString' else list(getattr(q, 'geoms', []))):
+                if h_.geom_type == 'LineString' and h_.length > 0.4:
+                    r2.append(np.asarray(h_.coords))
+        reszta = r2
+    return {'linie': linie, 'reszta': reszta, 'pom': pom}
+
+
+def pow_uzytkowa(g, linie_pom):
+    """Powierzchnia uzytkowa pomieszczenia pod skosem z prostych izolinii (PN-ISO 9836:1997: >= 2,20 m 100 %,
+    1,40-2,20 m 50 %, < 1,40 m 0 %). linie_pom = wynik skosy_proste()['pom'][n]. Zwraca (Pu, pow < 1,40, pow 1,40-2,20)."""
+    x0, y0, x1, y1 = g.bounds; D = 1e3
+    def poza(l):                                         # czesc pokoju od izolinii w strone scianki kolankowej
+        if l['os'] == 0:
+            return box(x0 - D, l['wsp'] - D, x1 + D, l['wsp']) if l['strona'] < 0 else box(x0 - D, l['wsp'], x1 + D, l['wsp'] + D)
+        return box(l['wsp'] - D, y0 - D, l['wsp'], y1 + D) if l['strona'] < 0 else box(l['wsp'], y0 - D, l['wsp'] + D, y1 + D)
+    n14 = unary_union([poza(l) for l in linie_pom.get('1.4', [])]) if linie_pom.get('1.4') else None
+    n22 = unary_union([poza(l) for l in linie_pom.get('2.2', [])]) if linie_pom.get('2.2') else None
+    a14 = g.intersection(n14).area if n14 is not None else 0.0
+    a22 = g.intersection(n22).area if n22 is not None else a14
+    a22 = max(a22, a14)
+    return g.area - a14 - 0.5 * (a22 - a14), a14, a22 - a14
+
+
 # ----------------------------------------------------------------------------------------------- sciany i otwory
 def czesci(g):
     if g.is_empty:
@@ -720,18 +810,32 @@ def rysuj_kondygnacje(k, kat, pokoje, wiel, m, zewn, otw, W, wymiary=True):
             else:
                 R.linia('DRZWI', P(a, c0), P(b, c0), typ='prog'); R.linia('DRZWI', P(a, c1), P(b, c1), typ='prog')
     # skosy poddasza (izolinie wysokosci)
-    for wys, kont in (k.get('skosy') or {}).items():
-        for c in kont:
-            c = obrot(c, -kat)
-            if len(c) > 1:
-                R.linia('SKOSY', *c, typ='kreski')
+    proste = skosy_proste(k.get('skosy') or {}, kat, wiel) if os.environ.get('L2_RYS_SKOSY', '1') == '1' else None
+    if proste is not None:
+        for (wys, a_, b_) in proste['linie']:
+            R.linia('SKOSY', a_, b_, typ='kreski')
+            R.tekst('SKOSY', (np.asarray(a_) + np.asarray(b_)) / 2 + [0, 0.06], f'h = {float(wys) * 100:.0f}', h=0.07)
+        for c in proste['reszta']:
+            R.linia('SKOSY', *c, typ='kreski')
+        R.skosy_pom = proste['pom']
+        for n, g in enumerate(wiel):
+            if n in proste['pom']:
+                pu, a14, a50 = pow_uzytkowa(g, proste['pom'][n])
+                pokoje[n].pu = (round(pu, 2), round(a14, 2), round(a50, 2))
+    else:
+        for wys, kont in (k.get('skosy') or {}).items():
+            for c in kont:
+                c = obrot(c, -kat)
+                if len(c) > 1:
+                    R.linia('SKOSY', *c, typ='kreski')
     # opisy i wymiary w swietle
     for p, g in zip(pokoje, wiel):
         d = p.dane
         pt = np.asarray(g.representative_point().coords[0]) if not g.contains(g.centroid) else np.asarray(g.centroid.coords[0])
         naz = (d.get('nazwa') or '').strip()
         R.tekst('OPISY', pt + [0, 0.20], f"{d.get('nr', '')}" + (f' {naz}' if naz else ''), h=0.16)
-        R.tekst('OPISY', pt, f'{g.area:.2f} m²'.replace('.', ','), h=0.12)
+        pu = getattr(p, 'pu', None)
+        R.tekst('OPISY', pt, (f'{g.area:.2f} m²' if not pu else f'Af {g.area:.2f} m² / Pu {pu[0]:.2f} m²').replace('.', ','), h=0.12)
         if d.get('wys_m'):
             R.tekst('OPISY', pt - [0, 0.18], f"h = {float(d['wys_m']) * 100:.0f}", h=0.10)
         if wymiary and g.area > 1.0:
@@ -920,7 +1024,8 @@ def rysunek(wy, gr_zewn=0.40, wymiary=True, log=print, png=True):
             zapisz_png(os.path.join(wy, f"rysunek_k{k['nr']}.png"), R, tytul=f"Kondygnacja {k['nr']} {k.get('nazwa') or ''}")
         raport['kondygnacje'].append({
             'nr': k['nr'], 'kat': round(math.degrees(kat), 2), 'sciany_wewn': grub,
-            'pomieszczenia': [{'nr': p.nr, 'pow_m2': round(g.area, 2), 'obrys': np.round(obrot(np.asarray(g.exterior.coords), kat), 3).tolist(),
+            'pomieszczenia': [{'nr': p.nr, 'pow_m2': round(g.area, 2), 'pow_uzytkowa_m2': (getattr(p, 'pu', None) or [None])[0],
+                               'skosy': (getattr(R, 'skosy_pom', None) or {}).get(pokoje.index(p)), 'obrys': np.round(obrot(np.asarray(g.exterior.coords), kat), 3).tolist(),
                                'prostokatne': p.E is not None} for p, g in zip(pokoje, wiel)],
             'mur': [np.round(obrot(np.asarray(g.exterior.coords), kat), 3).tolist() for g in czesci(m2)],
             'otwory': otw})
