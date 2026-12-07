@@ -35,6 +35,16 @@ ZASIEG_LICA = (-0.12, 0.30)          # gdzie szukac lica wzgledem krawedzi obrys
 SZUM = 0.02                          # polowa grubosci pasa punktow jednego lica [m]
 
 
+def _zasieg():
+    """Zasieg szukania lica: L2_RYS_LICO = 'a,b' [m] (do wnetrza ujemne, na zewnatrz dodatnie)."""
+    v = os.environ.get('L2_RYS_LICO', '')
+    try:
+        a, b = (float(x) for x in v.split(','))
+        return (a, b)
+    except Exception:
+        return ZASIEG_LICA
+
+
 # ----------------------------------------------------------------------------------------------- uklad scian
 def obrot(P, kat):
     """Punkty (N x 2) obrocone o kat [rad]."""
@@ -164,11 +174,14 @@ def prostuj_luzno(w, minb=0.30):
     return g
 
 
-def lico(W, ori, c, a, b, zw, log=None):
+def lico(W, ori, c, a, b, zw, log=None, zasieg=None):
     """Polozenie lica sciany przy krawedzi (ori, c) na odcinku a..b: pierwszy gesty pas punktow scian W liczac
     od wnetrza pomieszczenia (zw = zwrot na zewnatrz). Zwraca (wspolrzedna, pewnosc 0..1) albo (None, 0)."""
     L = b - a
     if L < 0.25 or not len(W):
+        return None, 0.0
+    ZASIEG_LICA = zasieg or _zasieg()
+    if ZASIEG_LICA[1] <= ZASIEG_LICA[0]:
         return None, 0.0
     j, i = (0, 1) if ori == 'H' else (1, 0)
     m = (W[:, j] > a + 0.04) & (W[:, j] < b - 0.04)
@@ -194,6 +207,86 @@ def lico(W, ori, c, a, b, zw, log=None):
     if pokr < 0.25:
         return None, 0.0
     return c + zw * s0, float(min(1.0, pokr))
+
+
+def lico_linie(SL, ori, c, a, b, zw, zasieg=(-0.10, 0.20)):
+    """Lico z LINII SCIAN rzutu (odcinki SL w ukladzie scian: [ori, wsp, a, b]) zamiast z histogramu punktow:
+    linie rownolegle do krawedzi, w zasiegu od niej, pokrywajace co najmniej 30 % jej dlugosci (lacznie); wybierana
+    wspolrzedna o najwiekszym pokryciu, przy remisie blizsza wnetrza. Zwraca (wspolrzedna, pewnosc) albo (None, 0)."""
+    L = b - a
+    if L < 0.25:
+        return None, 0.0
+    try:
+        zasieg = tuple(float(x) for x in os.environ['L2_RYS_LINIE_ZAS'].split(','))
+    except Exception:
+        pass
+    K = []
+    for o_, c_, a_, b_ in SL:
+        if o_ != ori:
+            continue
+        s_ = (c_ - c) * zw
+        if zasieg[0] <= s_ <= zasieg[1]:
+            n_ = min(b, b_) - max(a, a_)
+            if n_ > 0.05:
+                K.append((s_, n_))
+    if not K:
+        return None, 0.0
+    K.sort()
+    best = None
+    for s0, _ in K:                                      # grupa linii w pasie 4 cm od s0
+        g = [(s_, n_) for s_, n_ in K if s0 - 1e-9 <= s_ <= s0 + 0.04]
+        n = sum(n_ for _, n_ in g)
+        if best is None or n > best[0] * 1.25:           # dalsza grupa musi pokrywac wyraznie wiecej niz blizsza wnetrza
+            best = (n, sum(s_ * n_ for s_, n_ in g) / n)
+    if best[0] < 0.30 * L:
+        return None, 0.0
+    return c + zw * best[1], float(min(1.0, best[0] / L))
+
+
+def linie_w_ukladzie(S, kat, tol=math.radians(8)):
+    """Polilinie scian planu -> odcinki osiowe [ori, wsp, a, b] w ukladzie obroconym o -kat."""
+    out = []
+    for q in S:
+        q = obrot(q, -kat)
+        for p0, p1 in zip(q[:-1], q[1:]):
+            d = p1 - p0; L = float(np.hypot(*d))
+            if L < 0.10:
+                continue
+            k = math.atan2(d[1], d[0]) % math.pi
+            if min(k, math.pi - k) < tol:
+                out.append(('H', float((p0[1] + p1[1]) / 2), float(min(p0[0], p1[0])), float(max(p0[0], p1[0]))))
+            elif abs(k - math.pi / 2) < tol:
+                out.append(('V', float((p0[0] + p1[0]) / 2), float(min(p0[1], p1[1])), float(max(p0[1], p1[1]))))
+    return out
+
+
+def grubosc_pkt(W, ori, os_, a, b, zasieg=0.30, prog=0.30):
+    """Grubosc sciany z rozkladu punktow scian w poprzek (dwa lica skanowane z dwoch stron daja dwa pasy): szerokosc
+    ciaglego obszaru wokol osi, gdzie wygladzona gestosc >= prog * maksimum, pomniejszona o szum lica (2 x 1,5 cm).
+    Zwraca (srodek, grubosc) albo (None, None)."""
+    if not len(W) or b - a < 0.3:
+        return None, None
+    j, i = (0, 1) if ori == 'H' else (1, 0)
+    s = W[(W[:, j] > a) & (W[:, j] < b), i] - os_
+    s = s[np.abs(s) < zasieg]
+    if len(s) < 30:
+        return None, None
+    kr = 0.01
+    h, br = np.histogram(s, bins=np.arange(-zasieg, zasieg + kr, kr))
+    h = np.convolve(h, [1, 2, 1], 'same') / 4.0
+    k0 = int(np.argmin(np.abs(br[:-1] + kr / 2)))
+    lo_, hi_ = max(0, k0 - 6), min(len(h), k0 + 7)
+    k = lo_ + int(np.argmax(h[lo_:hi_]))                  # szczyt w poblizu osi (+-6 cm)
+    pr = prog * h[max(0, k - 12):k + 13].max()
+    if h[k] < pr:
+        return None, None
+    l = r = k
+    while l > 0 and h[l - 1] >= pr:
+        l -= 1
+    while r + 1 < len(h) and h[r + 1] >= pr:
+        r += 1
+    t = (r - l + 1) * kr - 0.03
+    return float(br[l] + (r - l + 1) * kr / 2 + os_), float(t)
 
 
 def bez_uskokow(p, W, maks=1.0, maks_pewny=0.30):
@@ -250,7 +343,7 @@ def _sklej(E):
     return E
 
 
-def dosun(pokoje, W, log=print):
+def dosun(pokoje, W, log=print, SL=None):
     """Kroki 2-4: lica, wspolne wspolrzedne, jedna grubosc sciany. Zmienia p.E na miejscu."""
     kraw = []                                           # [pokoj, indeks, ori, c, a, b, zw, pewnosc]
     n0 = sum(len(p.E) for p in pokoje if p.E is not None)
@@ -261,10 +354,25 @@ def dosun(pokoje, W, log=print):
         if p.E is None:
             continue
         for i, ((a, b), e) in enumerate(zip(p.zakresy(), p.E)):
-            c, pw = lico(W, e[0], e[1], a, b, e[2])
+            c, pw = (None, 0.0)
+            if SL and os.environ.get('L2_RYS_LINIE', '1') == '1':      # najpierw linie scian rzutu, potem punkty
+                c, pw = lico_linie(SL, e[0], e[1], a, b, e[2])
+                if c is not None and os.environ.get('L2_RYS_LINIE_PKT', '0') == '1':
+                    # linia sciany cienkiej scianki bywa jedna na oba lica (srodek) - dokladne lico: pierwszy pas punktow
+                    # od strony wnetrza tuz przy tej linii
+                    try:
+                        zz = tuple(float(x) for x in os.environ['L2_RYS_LINIE_PKT_ZAS'].split(','))
+                    except Exception:
+                        zz = (-0.10, 0.05)
+                    c2, pw2 = lico(W, e[0], c, a, b, e[2], zasieg=zz)
+                    if c2 is not None:
+                        c, pw = c2, max(pw, pw2)
+            if c is None:
+                c, pw = lico(W, e[0], e[1], a, b, e[2])
             kraw.append([p, i, e[0], e[1] if c is None else c, a, b, e[2], pw])
     n_lic = sum(1 for k in kraw if k[7] > 0)
     # 3. to samo lico -> jedna wspolrzedna: ta sama orientacja i zwrot, roznica do 5 cm, odstep wzdluz do 1,5 m
+    TOL_L = float(os.environ.get('L2_RYS_TOL', '0.05')); ODST_L = float(os.environ.get('L2_RYS_ODST', '1.5'))
     for ori in 'HV':
         for zw in (-1.0, 1.0):
             G = sorted([k for k in kraw if k[2] == ori and k[6] == zw], key=lambda k: k[3])
@@ -275,9 +383,9 @@ def dosun(pokoje, W, log=print):
                 grupa = [k]; uzyte[i] = True
                 for j in range(i + 1, len(G)):
                     q = G[j]
-                    if q[3] - k[3] > 0.05:
+                    if q[3] - k[3] > TOL_L:
                         break
-                    if not uzyte[j] and any(min(q[5], g[5]) - max(q[4], g[4]) > -1.5 for g in grupa):
+                    if not uzyte[j] and any(min(q[5], g[5]) - max(q[4], g[4]) > -ODST_L for g in grupa):
                         grupa.append(q); uzyte[j] = True
                 if len(grupa) > 1:
                     w = np.array([(g[5] - g[4]) * (0.2 + g[7]) for g in grupa])
@@ -321,7 +429,29 @@ def dosun(pokoje, W, log=print):
             kol = np.argsort(tt); cs = np.cumsum(w[kol]); t = float(tt[kol][np.searchsorted(cs, cs[-1] / 2)])
             t = round(min(max(t, GR_MIN), GR_MAX), 2)
             os_ = float(np.sum(w * oo) / w.sum())
+            tryb = os.environ.get('L2_RYS_GRUB', 'pewne')
+            if os.environ.get('L2_RYS_GRUB_PKT', '1') == '1' and W is not None and t < 0.10:
+                # lica z linii scian: cienka scianka ma czesto jedna linie na oba lica -> grubosc z punktow w poprzek
+                a_g, b_g = min(g[3] for g in grupa), max(g[4] for g in grupa)
+                sr_, t_p = grubosc_pkt(W, ori, os_, a_g, b_g)
+                if t_p is not None and t < t_p <= 0.30 and t_p >= GR_MIN:
+                    t = round(t_p, 2); os_ = sr_
+                    for g in grupa:
+                        g[1][3] = os_ - t / 2; g[2][3] = os_ + t / 2
+                    grub.append({'ori': ori, 'os': round(os_, 3), 'gr': t, 'a': round(float(a_g), 2), 'b': round(float(b_g), 2), 'pewna': True, 'zrodlo': 'punkty'})
+                    continue
             for g in grupa:
+                if tryb == 'nie':                                   # lica zostaja tam, gdzie sa (grubosc tylko do raportu)
+                    continue
+                if tryb == 'pewne' and min(g[1][7], g[2][7]) > 0.5 and abs((g[2][3] - g[1][3]) - t) < 0.06:
+                    continue                                        # oba lica dobrze pomierzone i grubosc zgodna - nie ruszamy
+                if tryb == 'pewne' and abs(g[1][7] - g[2][7]) > 0.3:
+                    # jedno lico pewne: ono zostaje, drugie z odsuniecia o grubosc (rada z konsultacji 7.12.2026)
+                    if g[1][7] > g[2][7]:
+                        g[2][3] = g[1][3] + t
+                    else:
+                        g[1][3] = g[2][3] - t
+                    continue
                 g[1][3] = os_ - t / 2; g[2][3] = os_ + t / 2
             grub.append({'ori': ori, 'os': round(os_, 3), 'gr': t, 'a': round(float(min(g[3] for g in grupa)), 2),
                          'b': round(float(max(g[4] for g in grupa)), 2), 'pewna': bool(pw.max() > 0)})
@@ -766,7 +896,7 @@ def rysunek(wy, gr_zewn=0.40, wymiary=True, log=print, png=True):
         npr = sum(1 for p in pokoje if p.E is None)
         if npr:
             log(f'  {npr} pomieszczen nie dalo sie wyprostowac do osi - zostaja z obrysem z rastra')
-        grub = dosun(pokoje, W, log)
+        grub = dosun(pokoje, W, log, linie_w_ukladzie(S, kat))
         wiel = [p.wielokat() for p in pokoje]
         # pomieszczenia nie moga na siebie zachodzic (po dosunieciu): wieksze ustepuje mniejszemu
         for i in np.argsort([-g.area for g in wiel]):
