@@ -167,10 +167,20 @@ def obrys_budynku(PL, kom=0.10, zapas=0.7):
             M.ravel()[idx[Path(w).contains_points(C[idx])]] = True
     if len(T):
         M |= ndimage.binary_dilation(wstaw(T), kolo(1.2))
+    M = ndimage.binary_fill_holes(ndimage.binary_closing(M, kolo(0.5)))
     if len(W):
-        M |= wstaw(W) & ndimage.binary_dilation(M, kolo(4.0))
-    M = ndimage.binary_closing(M, kolo(0.5))
-    M = ndimage.binary_fill_holes(M)
+        # 7.12.2026 (Piotr: "nie da sie bardziej sciac punktow poza szyba?"): punkty scian do 4 m doklejaly do obrysu takze
+        # male plamy tuz za oknami (to, co widac przez szybe). Dokladany obszar zostaje tylko, gdy ma >= 2 m2 - pokoj albo
+        # klatka schodowa ogladana z progu; plama za oknem jest mniejsza i wypada.
+        pelny = ndimage.binary_fill_holes(ndimage.binary_closing(M | (wstaw(W) & ndimage.binary_dilation(M, kolo(4.0))), kolo(0.5)))
+        if os.environ.get('L2_PRZYTNIJ_PLAMY', '1') != '0':
+            et, ile = ndimage.label(pelny & ~ndimage.binary_dilation(M, kolo(0.3)))
+            if ile:
+                pola = ndimage.sum(np.ones_like(et), et, index=np.arange(1, ile + 1)) * kom * kom
+                duze = np.isin(et, 1 + np.flatnonzero(pola >= 2.0))
+                M |= ndimage.binary_dilation(duze, kolo(0.3)) & pelny
+        else:
+            M = pelny
     M = ndimage.binary_dilation(M, kolo(zapas))
     return M, o, kom
 
