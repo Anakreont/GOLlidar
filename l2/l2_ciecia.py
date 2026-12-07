@@ -238,6 +238,68 @@ def przytnij_do_budynku(P, PL, log=print):
     return P if w is None else P[w]
 
 
+def za_sciana(P, PL, wy, kom=0.05, log=print):
+    """7.12.2026 (druga opinia: lustro na scianie daje "pokoj za lustrem", ktorego reguly l2_fantomy nie lapia - za lustrem
+    nie ma innych promieni): punkty, do ktorych promien z czujnika PRZECIAL linie sciany rzutu poza otworem (drzwi, okno,
+    przejscie). Przez sciane lidar nie widzi, wiec taki punkt to odbicie. Liczone na promieniach (promienie.npz, probka
+    pomiarow) w komorkach 5 cm; wycinane tylko komorki, w ktorych takie promienie przewazaja (prawdziwa powierzchnia
+    widziana tez wprost zostaje). P: chmura w ukladzie planu. Zwraca maske punktow do wyciecia albo None."""
+    if wy in _ZA_SCIANA:
+        lo, ksz, zle = _ZA_SCIANA[wy]
+    else:
+        lo, ksz, zle = _ZA_SCIANA.setdefault(wy, _komorki_za_sciana(PL, wy, kom, log))
+    if zle is None:
+        return None
+    qp = np.floor((np.asarray(P, float)[:, :3] - lo) / kom).astype(np.int64); okp = ((qp >= 0) & (qp < ksz)).all(1)
+    m = np.zeros(len(P), bool); m[okp] = zle[np.ravel_multi_index(qp[okp].T, ksz)]
+    log(f'za sciana (odbicia w lustrach / szybach): komorek {int(zle.sum())}, punktow {int(m.sum())}')
+    return m
+
+
+_ZA_SCIANA = {}
+
+
+def _komorki_za_sciana(PL, wy, kom, log):
+    import l2_fantomy as LF
+    pz = os.path.join(wy, 'promienie.npz')
+    KD = [k for k in PL.get('kondygnacje', []) if k.get('sciany')]
+    if not os.path.exists(pz) or not KD:
+        return None, None, None
+    Z = np.load(pz); zr = np.clip(Z['zr'].astype(np.int64), 0, len(Z['zrodla']) - 1)
+    E = uklad_planu(Z['konce'].astype(float), PL); O = uklad_planu(Z['zrodla'].astype(float), PL)[zr]
+    A = np.vstack([np.asarray(pl, float)[:, :2] for k in KD for pl in k['sciany']])
+    lo = np.r_[A.min(0) - 1.0, min(k['podl'] for k in KD) - 0.5]; hi = np.r_[A.max(0) + 1.0, max(k['suf'] for k in KD) + 0.5]
+    ksz = tuple(int(x) for x in np.ceil((hi - lo) / kom)); W = np.zeros(ksz, bool)
+    def rysuj2(G, pl):
+        pl = np.asarray(pl, float)[:, :2]
+        for a_, b_ in zip(pl[:-1], pl[1:]):
+            n = int(np.ceil(np.hypot(*(b_ - a_)) / (kom / 2))) + 1; q = np.floor((np.linspace(a_, b_, n) - lo[:2]) / kom).astype(int)
+            q = q[((q >= 0) & (q < ksz[:2])).all(1)]; G[q[:, 0], q[:, 1]] = True
+    from scipy import ndimage
+    for k in KD:
+        S2 = np.zeros(ksz[:2], bool); D2 = np.zeros(ksz[:2], bool)
+        for pl in k['sciany']:
+            rysuj2(S2, pl)
+        for o in list(k.get('otwory', [])) + list(k.get('przejscia', [])):
+            if 'x0' in o:
+                rysuj2(D2, [[o['x0'], o['y0']], [o['x1'], o['y1']]])
+        S2 = ndimage.binary_dilation(S2) & ~ndimage.binary_dilation(D2, iterations=4)     # otwor + 20 cm zapasu
+        z0 = int((k['podl'] + 0.30 - lo[2]) / kom); z1 = int((k['suf'] - 0.20 - lo[2]) / kom)
+        if z1 > z0:
+            W[:, :, max(0, z0):min(ksz[2], z1)] |= S2[:, :, None]
+    Wf = W.ravel(); traf = np.zeros(len(E), bool)
+    def _f(a, fl):
+        traf[a[Wf[fl]]] = True
+    LF._przeloty(O, E, lo, ksz, _f, marg_k=0.15)
+    log(f'za sciana: promieni przez linie scian {int(traf.sum())} z {len(E)}')
+    if not traf.any():
+        return lo, ksz, None
+    q = np.floor((E - lo) / kom).astype(np.int64); ok = ((q >= 0) & (q < ksz)).all(1)
+    fe = np.ravel_multi_index(q[ok].T, ksz); n_all = np.bincount(fe, minlength=W.size); n_t = np.bincount(fe[traf[ok]], minlength=W.size)
+    zle = ((n_t >= 2) & (n_t >= 0.6 * n_all)).reshape(ksz)
+    return lo, ksz, zle
+
+
 def maska_budynku(P, PL, log=print):
     """Jak przytnij_do_budynku, ale zwraca maske punktow w budynku (albo None). 4.12.2026: uzywane tez przy liczeniu
     mapy (l2_wytnij.py) - obrys obejmuje pas wokol trasy, wiec obejscie budynku z zewnatrz zostawia elewacje."""

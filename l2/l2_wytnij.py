@@ -169,6 +169,14 @@ def zastosuj(wy):
                 w = maska_budynku(uklad_planu(np.c_[x, y, z], PL), PL, log=lambda *_: None)
                 if w is not None and w.mean() > 0.5:            # zabezpieczenie: obrys nie moze zabrac wiekszosci chmury
                     wynik[nazwa + ' poza budynkiem'] = int((~w & ~out).sum()); out |= ~w
+                if os.environ.get('L2_PRZYTNIJ_LUSTRA', '1') != '0':
+                    try:
+                        from l2_ciecia import za_sciana
+                        m_ = za_sciana(uklad_planu(np.c_[x, y, z], PL), PL, wy, log=lambda *_: None)
+                        if m_ is not None and m_.mean() < 0.02:     # zabezpieczenie: odbic nie moze byc duzo
+                            wynik[nazwa + ' za sciana'] = int((m_ & ~out).sum()); out |= m_
+                    except Exception as e_:
+                        wynik[nazwa + ' za sciana'] = f'blad: {e_}'
                 continue
             W = np.asarray(o['pts'], float); mn, mx = W.min(0), W.max(0)
             b = (x >= mn[0]) & (x <= mx[0]) & (y >= mn[1]) & (y <= mx[1]) & (z > o['z0']) & (z < o['z1'])
