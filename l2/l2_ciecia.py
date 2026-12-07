@@ -112,6 +112,25 @@ def zapisz_las(plik, P):
     os.replace(plik + '.tmp', plik)
 
 
+def zapas_przyciecia(PL):
+    """Zapas poza obrysem pomieszczen [m]: z przyciecie.json nagrania ('zapas_cm', wstawiane do PL['_zapas_cm'] przez plan()),
+    inaczej L2_PRZYTNIJ_ZAPAS [cm], inaczej 70 cm (sciana zewnetrzna ok. 40 cm + 30 cm luzu). 7.12.2026: Piotr - ciasniej za szyba."""
+    try:
+        return min(1.5, max(0.05, float(PL.get('_zapas_cm') or os.environ.get('L2_PRZYTNIJ_ZAPAS') or 70) / 100.0))
+    except (TypeError, ValueError):
+        return 0.7
+
+
+def _zapas_z_pliku(wy, PL):
+    try:
+        z = json.load(open(os.path.join(wy, 'przyciecie.json'))).get('zapas_cm')
+        if z:
+            PL['_zapas_cm'] = float(z)
+    except (OSError, ValueError, TypeError):
+        pass
+    return PL
+
+
 def obrys_budynku(PL, kom=0.10, zapas=0.7):
     """Obrys budynku jako raster (maska, poczatek, komorka): pomieszczenia wszystkich kondygnacji + pas 1,2 m wokol trasy
     operatora + punkty scian lezace do 4 m od nich (pokoje ogladane tylko z progu), szczeliny do 1 m zasklepione, dziury
@@ -212,7 +231,7 @@ def przytnij_do_budynku(P, PL, log=print):
 def maska_budynku(P, PL, log=print):
     """Jak przytnij_do_budynku, ale zwraca maske punktow w budynku (albo None). 4.12.2026: uzywane tez przy liczeniu
     mapy (l2_wytnij.py) - obrys obejmuje pas wokol trasy, wiec obejscie budynku z zewnatrz zostawia elewacje."""
-    ob = obrys_budynku(PL)
+    ob = obrys_budynku(PL, zapas=zapas_przyciecia(PL))
     KD = PL.get('kondygnacje', [])
     if ob is None or not KD:
         log('przyciecie do budynku: brak pomieszczen i trasy w plan.json - chmura bez przyciecia'); return None
@@ -250,7 +269,7 @@ def plan(wy):
     p = os.path.join(wy, 'plan.json')
     if not os.path.exists(p):
         raise SystemExit('brak plan.json - przelicz rzut L2 (przycisk "Przelicz rzut" albo l2_rzut.py)')
-    return json.load(open(p, encoding='utf-8'))
+    return _zapas_z_pliku(wy, json.load(open(p, encoding='utf-8')))
 
 
 def nowy_dxf(warstwy_):

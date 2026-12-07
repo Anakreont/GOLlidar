@@ -35,6 +35,12 @@ def plan(wy):
             PL['obrot'] = float(json.load(open(os.path.join(wy, 'kondygnacje_reczne.json'))).get('obrot') or 0)
         except (OSError, ValueError):
             pass
+    try:
+        z = json.load(open(os.path.join(wy, 'przyciecie.json'))).get('zapas_cm')
+        if z:
+            PL['_zapas_cm'] = float(z)
+    except (OSError, ValueError, TypeError):
+        pass
     return PL
 
 
@@ -180,7 +186,7 @@ def zastosuj(wy):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('wynik'); ap.add_argument('op', choices=('dodaj', 'cofnij', 'zastosuj', 'plan', 'przytnij'))
-    ap.add_argument('--wl', type=int, default=1)
+    ap.add_argument('--wl', type=int, default=1); ap.add_argument('--zapas', type=int, default=0, help='zapas poza obrysem pomieszczen [cm]')
     ap.add_argument('--k', type=int, help='numer kondygnacji (nr z plan.json)'); ap.add_argument('--pts')
     ap.add_argument('--obs', help='kilka obszarow: NR:x,y;x,y;x,y|NR:...')
     a = ap.parse_args(); wy = a.wynik
@@ -209,7 +215,15 @@ def main():
             O.append({'k': kk, 'pts': np.round(do_surowej(PL, i, pts), 4).tolist(), 'z0': z0, 'z1': z1})
         json.dump(O, open(os.path.join(wy, 'wyciete.json'), 'w', encoding='utf-8'))
     elif a.op == 'przytnij':
-        json.dump({'wl': bool(a.wl)}, open(os.path.join(wy, 'przyciecie.json'), 'w'))
+        u = {}
+        try:
+            u = json.load(open(os.path.join(wy, 'przyciecie.json')))
+        except (OSError, ValueError):
+            pass
+        u['wl'] = bool(a.wl)
+        if a.zapas:
+            u['zapas_cm'] = int(min(150, max(5, a.zapas)))
+        json.dump(u, open(os.path.join(wy, 'przyciecie.json'), 'w'))
     elif a.op == 'cofnij':
         try:
             os.remove(os.path.join(wy, 'wyciete.json'))
