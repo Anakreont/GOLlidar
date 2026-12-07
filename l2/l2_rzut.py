@@ -1002,6 +1002,23 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
          'znaczniki': sale_l2(plik_zn, trasa, zt)}
     w = PM.podziel(k, log)
     w['nr'] = r['nr']
+    # 7.12.2026: pomieszczenia z linii scian rzutu (proste boki do lica, jak w "Popraw pomieszczenia"); podzial z rastra
+    # (watershed) zostaje tylko jako podpowiedz, gdzie w przerwach linii sa osobne pokoje. L2_POM_LINIE=0 = jak dawniej.
+    if os.environ.get('L2_POM_LINIE', '1') != '0' and r.get('sciany') and w.get('pomieszczenia'):
+        try:
+            import l2_pom_edycja as PE
+            PLk = {'nr': r['nr'], 'podl': r['podl'], 'wys': r['wys'], 'sciany': [np.asarray(pl).tolist() for pl in r['sciany']],
+                   'min': r['P'][:, :2].min(0).tolist(), 'max': r['P'][:, :2].max(0).tolist()}
+            Dk = PE.dane_kond(r['P'], PLk)
+            Dk['drz'] = [[o['x0'], o['y0'], o['x1'], o['y1'], o.get('szer', 9.9), o.get('typ', 'przejscie')]
+                         for o in list(r.get('otwory', [])) + list(r.get('przejscia', [])) if o.get('typ', 'przejscia') != 'okno' and 'x0' in o]
+            nowe, dom = PE.pom_auto(PLk, Dk, w['pomieszczenia'], tr, log=log)
+            if nowe:
+                w['pomieszczenia_raster'] = w['pomieszczenia']; w['pomieszczenia'] = nowe; w['domkniecia'] = dom
+                for d_ in w.get('drzwi', []):                   # numery pokoi z podzialu rastrowego juz nie pasuja
+                    d_['a'] = d_['b'] = None
+        except Exception as e:
+            log(f'pomieszczenia z linii scian pominiete ({e}) - zostaje podzial z rastra')
     # wysokosc kazdego pomieszczenia z mapy sufitu (mediana), skosy wg PN-ISO 9836
     try:
         from matplotlib.path import Path
@@ -1047,7 +1064,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
                    'sciany': [zaokr(pl, 3) for pl in r['sciany']], 'sciany_pkt': zaokr(r['Wp'][::2], 2), 'ciecie_1m': zaokr(B, 2),
                    'otwory': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r['otwory']],
                    'przejscia': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r.get('przejscia', [])],
-                   'pomieszczenia': pom,
+                   'pomieszczenia': pom, 'pom_domkniecia': (r.get('pom') or {}).get('domkniecia', []),
                    'skosy': {str(k): [zaokr(c[::2], 2) for c in v] for k, v in (r['sk'] or {}).get('kontury', {}).items()} if r['sk'] else {}})
     tr = []
     if trasa is not None:

@@ -62,6 +62,19 @@ def dane(wy, PL):
     for i, k in enumerate(KD):
         podl = k['podl']; gora = KD[i + 1]['podl'] - 0.05 if i + 1 < len(KD) else np.inf
         Pk = P[(P[:, 2] > podl - 0.15) & (P[:, 2] < gora)]
+        wyn[k['nr']] = dane_kond(Pk, k)
+        zap.update({f'kond{k["nr"]}': np.zeros(1)})
+        zap.update({f'{x}_{k["nr"]}': wyn[k['nr']][x] for x in ('prz', 'o', 'H', 'oh', 'sc')})
+    np.savez_compressed(npz, **zap)
+    return dolacz_drzwi(wyn, PL)
+
+
+def dane_kond(Pk, k):
+    """Raster scian do sufitu, linie scian rzutu i mapa wysokosci jednej kondygnacji (k: slownik kondygnacji z plan.json
+    albo rownowazny z l2_rzut: podl, min, max, sciany). 7.12.2026: wydzielone z dane() - uzywa tez l2_rzut (pom_auto)."""
+    from l2_rzut import punkty_scian, mapa_sufitu
+    if True:
+        podl = k['podl']
         mn = np.array(k['min']) - 1.0; mx = np.array(k['max']) + 1.0
         Pk = Pk[((Pk[:, :2] >= mn) & (Pk[:, :2] <= mx)).all(1)]
         M = mapa_sufitu(Pk, podl, 0.10)
@@ -89,11 +102,7 @@ def dane(wy, PL):
             rysuj(sc, mn, pl)
         S, oh, _, _ = M
         H = (S - podl).astype(np.float32)
-        wyn[k['nr']] = {'prz': prz, 'o': mn, 'H': H, 'oh': np.asarray(oh), 'sc': sc}
-        zap.update({f'kond{k["nr"]}': np.zeros(1), f'prz_{k["nr"]}': prz, f'o_{k["nr"]}': mn, f'H_{k["nr"]}': H, f'oh_{k["nr"]}': np.asarray(oh),
-                    f'sc_{k["nr"]}': sc})
-    np.savez_compressed(npz, **zap)
-    return dolacz_drzwi(wyn, PL)
+        return {'prz': prz, 'o': mn, 'H': H, 'oh': np.asarray(oh), 'sc': sc}
 
 
 def dolacz_drzwi(wyn, PL):
@@ -242,7 +251,7 @@ def opis_pom(mask, Mk, D, PLk, kat):
     xy = (c - 1 + np.array([sl[0].start, sl[1].start]) + 0.5) * KOM + o
     x, y = xy[:, 0], xy[:, 1]
     pow_ = float(abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 2)
-    dt = ndimage.distance_transform_edt(m)
+    dt = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]       # 7.12: brzeg wycinka to nie wnetrze
     # 4.12.2026 19:04: opis w srodku pomieszczenia - z komorek prawie najdalej od scian (>= 85 % maks.) ta najblizej ich srodka
     # (argmax bral pierwsza komorke grzbietu = koniec pokoju, przy obroconym rzucie opis lezal przy scianie)
     kk = np.argwhere(dt >= 0.85 * dt.max()); ci = kk[np.argmin(((kk - kk.mean(0)) ** 2).sum(1))]
@@ -445,6 +454,159 @@ def policz_kond(PLk, D, E):
     return wyn, Mk
 
 
+
+# ---------------------------------------------------------------- automatyczny podzial z linii scian (7.12.2026)
+def _domkniecia(PLk, W, o, maks=2.4):
+    """Proste odcinki od koncow linii scian wzdluz sciany do najblizszej sciany (do maks m) - kandydaci na domkniecie
+    drzwi i otworow. Dwa przebiegi: w drugim konce bez domkniecia trafiaja tez w domkniecia z pierwszego (drzwi przy
+    narozniku, gdzie schodza sie trzy pokoje)."""
+    sh = W.shape; K = []
+    for przebieg in (0, 1):
+        Wd = ndimage.binary_dilation(W)
+        if przebieg:
+            for a_, b_ in K:
+                rysuj(Wd, o, [a_, b_])
+            Wd = ndimage.binary_dilation(Wd)
+        mam = {(round(a_[0], 3), round(a_[1], 3)) for a_, b_ in K}; nowe = []
+        for pl in PLk.get('sciany', []):
+            pl = np.asarray(pl, float)
+            if len(pl) < 2 or np.hypot(*(pl[-1] - pl[0])) < 0.25:
+                continue
+            for kon, sas in ((pl[0], pl[1]), (pl[-1], pl[-2])):
+                d_ = kon - sas; L_ = np.hypot(*d_)
+                if L_ < 1e-6 or (round(kon[0], 3), round(kon[1], 3)) in mam:
+                    continue
+                t_ = d_ / L_
+                for s_ in np.arange(0.08, maks, KOM / 2):
+                    p_ = kon + t_ * s_; i_, j_ = np.floor((p_ - o) / KOM).astype(int)
+                    if not (0 <= i_ < sh[0] and 0 <= j_ < sh[1]):
+                        break
+                    if Wd[i_, j_]:
+                        if s_ > 0.12:
+                            nowe.append((kon, p_ + t_ * 0.06))       # trafienie w poszerzona sciane - 6 cm dalej, bez szczeliny
+                        break
+        K += nowe
+    return K
+
+
+def pom_auto(PLk, Dk, pom_ws, trasa_xy, amin=1.0, a_ws=3.0, f_ws=0.5, log=print):
+    """Pomieszczenia z LINII SCIAN rzutu (jak w 'Popraw pomieszczenia' - Piotr akceptuje taki podzial: proste boki do lica),
+    a nie z rastra punktow. Gdzie linie maja przerwy (drzwi bez wykrytego otworu) i obszar obejmuje kilka pokoi
+    z podzialu dotychczasowego (pom_ws, watershed l2_rzut), dzielimy go prostymi odcinkami od koncow scian
+    (_domkniecia); gdy tak sie nie da - zostaje w calosci. Kawalki za scianami zewnetrznymi, nieodwiedzone, i waskie
+    szczeliny odpadaja. Zwraca (pomieszczenia jak w pomieszczenia.json, odcinki domkniec rozdzielajace pokoje)."""
+    from matplotlib.path import Path
+    Mk = maski(Dk, [], R_DRZWI); lab = Mk['lab']; o = np.asarray(Mk['o'], float); sh = lab.shape
+    # pokoje dotychczasowego podzialu na tej siatce
+    ii, jj = np.mgrid[0:sh[0], 0:sh[1]]; C = (np.c_[ii.ravel(), jj.ravel()] + 0.5) * KOM + o
+    LW = np.zeros(sh, int)
+    for n, p in enumerate(pom_ws, 1):
+        q = np.asarray(p['obrys'], float); lo, hi = q.min(0), q.max(0)
+        idx = np.flatnonzero((C[:, 0] >= lo[0]) & (C[:, 0] <= hi[0]) & (C[:, 1] >= lo[1]) & (C[:, 1] <= hi[1]))
+        LW.ravel()[idx[Path(q).contains_points(C[idx])]] = n
+    nw = len(pom_ws); pw_ws = np.bincount(LW.ravel(), minlength=nw + 1) * KOM ** 2
+    sc = ndimage.binary_dilation(Dk['sc'], iterations=2)
+    hull = ndimage.binary_fill_holes(domkniecie(sc, 1.0 / KOM)) if sc.any() else np.ones(sh, bool)
+    odw = np.zeros(sh, bool)
+    if len(trasa_xy):
+        ti = np.floor((np.asarray(trasa_xy, float) - o) / KOM).astype(int); ok = ((ti >= 0) & (ti < sh)).all(1)
+        odw[ti[ok, 0], ti[ok, 1]] = True
+    odw = ndimage.binary_dilation(odw, iterations=3)
+    K = _domkniecia(PLk, Mk['prz'], o)
+    KRs = []
+    for a_, b_ in K:                                         # kazde domkniecie osobno (jak dorysowana sciana w maski())
+        x_ = np.zeros(sh, bool); rysuj(x_, o, [a_, b_]); KRs.append(ndimage.binary_dilation(x_))
+    uzyte = []
+    nowy = np.zeros(sh, np.int32); n_ = 0; info = {'podzielone': 0, 'poza': 0, 'waskie': 0, 'bez_podzialu': 0}
+    for e in np.unique(lab[lab > 0]):
+        m = lab == e; a = m.sum() * KOM ** 2
+        if a < amin:
+            continue
+        if 2 * ndimage.distance_transform_edt(np.pad(m, 1)).max() * KOM < 0.55:       # szczelina miedzy licami, nie pokoj
+            info['waskie'] += 1; continue
+        if not odw[m].any() and (m & hull).sum() < 0.6 * m.sum():                    # za sciana zewnetrzna, nieodwiedzone
+            info['poza'] += 1; continue
+        cnt = np.bincount(LW[m], minlength=nw + 1) * KOM ** 2; cnt[0] = 0
+        ws = [w for w in range(1, nw + 1) if cnt[w] >= a_ws and cnt[w] >= f_ws * pw_ws[w]]
+        if len(ws) > 1:
+            # domkniecia w tym obszarze; usuwamy kolejno te, po ktorych obu stronach jest ten sam pokoj (albo kawalek bez
+            # pokoju) - zostaja tylko rozdzielajace rozne pokoje, wiec edytor (te odcinki jako sciany) da ten sam podzial
+            Km = [i_ for i_ in range(len(K)) if (KRs[i_] & m).any()]
+            while True:
+                R_ = np.zeros(sh, bool)
+                for i_ in Km:
+                    R_ |= KRs[i_]
+                cz, ncz = ndimage.label(m & ~R_)
+                wl = {}
+                for c_ in range(1, ncz + 1):
+                    v = np.bincount(LW[cz == c_], minlength=nw + 1); v[0] = 0
+                    wl[c_] = int(np.argmax(v)) if v.max() > 0 and int(np.argmax(v)) in ws else -c_
+                bez = []; zle = None
+                for i_ in Km:
+                    a_, b_ = K[i_]; t_ = b_ - a_; L_ = np.hypot(*t_); nr_ = np.array([-t_[1], t_[0]]) / max(L_, 1e-9)
+                    P_ = np.linspace(a_, b_, max(3, int(L_ / KOM)))[1:-1]; st = []
+                    for zn in (1, -1):
+                        c_ = set()
+                        for off in (0.10, 0.16, 0.24):                    # za sasiednim domknieciem / licem - dalej
+                            ij = np.floor((P_ + zn * nr_ * off - o) / KOM).astype(int); ok = ((ij >= 0) & (ij < sh)).all(1)
+                            v = cz[ij[ok, 0], ij[ok, 1]]; v = v[v > 0]
+                            if len(v) >= 0.5 * len(P_):
+                                bc = np.bincount(v); c_ = {int(x) for x in np.flatnonzero(bc >= 0.15 * len(v))}; break
+                        st.append(c_)
+                    if not st[0] or not st[1] or st[0] == st[1]:
+                        bez.append(i_)                                     # wzdluz sciany albo nic nie rozdziela
+                    elif zle is None and (len({wl[c] for c in st[0] | st[1]}) == 1 or
+                                          (L_ > 1.25 and max((cz == c).sum() for c in st[0] | st[1]) * KOM ** 2 < 8.0)):
+                        # ... albo przejscie szersze niz drzwi miedzy dwoma malymi kawalkami = ciag korytarza
+                        if os.environ.get('L2_POM_DEBUG'):
+                            log(f'    usuwam {np.round(K[i_][0],2).tolist()}-{np.round(K[i_][1],2).tolist()}: czesci {st} pokoj {wl[min(st[0])]}')
+                        zle = i_                                           # po obu stronach ten sam pokoj - laczymy
+                    # kawalek bez pokoju (wneka drzwiowa w grubosci sciany, resztka) zostaje odciety - wnek nie liczymy
+                if os.environ.get('L2_POM_DEBUG'):
+                    log(f'  obszar {a:.1f} m2, pokoje {ws}, czesci {ncz} -> {[wl[c] for c in range(1, ncz + 1)]}, domkniec {len(Km)}, bez {len(bez)}, zle {zle if zle is None else [np.round(K[zle][0],2).tolist(), np.round(K[zle][1],2).tolist()]}')
+                if bez:
+                    Km = [x for x in Km if x not in bez]; continue
+                if zle is None:
+                    break
+                Km.remove(zle)
+            przyp = {}
+            for c_ in range(1, ncz + 1):
+                ac = (cz == c_).sum() * KOM ** 2
+                if (wl[c_] > 0 and ac >= amin) or ac >= 2.0:                # duzy kawalek bez pokoju - osobne pomieszczenie
+                    przyp.setdefault(wl[c_], []).append(c_)
+            if len(przyp) > 1:
+                for w in przyp:
+                    n_ += 1; nowy[np.isin(cz, przyp[w])] = n_
+                uzyte += [[round(float(K[i_][0][0]), 3), round(float(K[i_][0][1]), 3), round(float(K[i_][1][0]), 3), round(float(K[i_][1][1]), 3)] for i_ in Km]
+                info['podzielone'] += 1; continue
+            info['bez_podzialu'] += 1
+        n_ += 1; nowy[m] = n_
+    kat = kierunek(PLk); wyn = []
+    for e in range(1, n_ + 1):
+        m = nowy == e
+        if m.sum() * KOM ** 2 < 0.5:
+            continue
+        mask = (ndimage.binary_dilation(m, iterations=2 if Mk.get('lico') else 1) & ~Mk['prz'] & ~Mk['drzwi'] & ~Mk['uz']
+                & ~((nowy > 0) & (nowy != e))) | m
+        r = opis_pom(mask, Mk, Dk, PLk, kat)
+        v = np.bincount(LW[m], minlength=nw + 1); v[0] = 0
+        stary = pom_ws[int(np.argmax(v)) - 1] if v.max() > 0 else {}
+        sr_ = 0.0 if r['szer_m'] <= 0 else r['dl_m'] / r['szer_m']
+        r['typ'] = 'male' if r['pow_m2'] < 2.5 else 'korytarz' if (sr_ > 2.8 and r['szer_m'] < 2.2) else 'pomieszczenie'
+        styk = ndimage.binary_dilation(m, iterations=2) & ~Mk['budynek'] & ~ndimage.binary_dilation(Mk['prz_d'], iterations=3)
+        otw = bool(styk.sum() * KOM / 2 >= 0.6)
+        r['zamkniecie'] = 0.7 if otw else 1.0; r['ocena'] = 'do sprawdzenia' if otw else 'pewne'
+        r['nazwa'] = stary.get('nazwa', '') if v.max() * KOM ** 2 >= 0.5 * m.sum() * KOM ** 2 else ''
+        r.setdefault('wys_m', stary.get('wys_m')); r.setdefault('kub_m3', round(r['pow_m2'] * (r.get('wys_m') or 2.7), 1))
+        r['zrodlo'] = 'linie scian'
+        wyn.append(r)
+    wyn.sort(key=lambda p: (-round(p['srodek'][1] / 3), p['srodek'][0]))
+    for i, p in enumerate(wyn, 1):
+        p['nr'] = i
+    log(f"pomieszczenia z linii scian: {len(wyn)} (dotad {len(pom_ws)}); podzielonych obszarow {info['podzielone']}, "
+        f"bez podzialu {info['bez_podzialu']}, odrzuconych: za sciana {info['poza']}, szczelin {info['waskie']}; domkniec {len(uzyte)}")
+    return wyn, uzyte
+
 # ---------------------------------------------------------------- operacje
 def nowe_id(E):
     return max([p['id'] for p in E['pom']] + [0]) + 1
@@ -456,6 +618,11 @@ def start(PL, ED):
         E = ED['k'].setdefault(str(k['nr']), {'sciany': [], 'pom': []})
         if E['pom']:
             continue
+        # 7.12.2026: odcinki, ktorymi automat (pom_auto) rozdzielil pokoje w przerwach linii scian - jako dorysowane sciany,
+        # zeby edytor zaczynal od tego samego podzialu (mozna je usunac jak kazda dorysowana sciane)
+        for w_ in k.get('pom_domkniecia') or []:
+            if w_ not in E['sciany']:
+                E['sciany'].append(list(w_))
         for p in k.get('pomieszczenia', []):
             if p.get('srodek'):
                 E['pom'].append({'id': nowe_id(E), 'seed': [round(p['srodek'][0], 3), round(p['srodek'][1], 3)], 'nazwa': p.get('nazwa') or ''})
