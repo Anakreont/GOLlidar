@@ -25,6 +25,7 @@ PRZELOT = float(os.environ.get('L2_FANTOMY_PRZELOT', '3'))      # (a) przelotow 
 PEWNA = float(os.environ.get('L2_FANTOMY_PEWNA', '20'))         # (b) pewna powierzchnia: >= tyle trafien w kostce 3x3x3 (i >= pol typowego)...
 PEWNA_PRZEL = 0.1                                                # ...i przelotow przez komorke najwyzej 0.1 * tego
 MARG = 0.30                                                      # bez pierwszych / ostatnich 30 cm promienia (szum trasy, ukosne trafienia)
+MARG_B = float(os.environ.get('L2_FANTOMY_MARG_B', '0.12'))      # (b) koniec promienia: 12 cm - fantom tuz za podloga / sciana (7.12: lazienka)
 
 
 class Fantomy:
@@ -40,10 +41,11 @@ class Fantomy:
         return m
 
 
-def _przeloty(O, E, o, ksz, fun, porcja=24_000_000):
+def _przeloty(O, E, o, ksz, fun, porcja=24_000_000, marg_k=None):
     """Idzie wzdluz promieni krokiem KOM (bez marginesow MARG); fun(numery promieni, plaskie numery komorek) dla kazdej porcji."""
     d = E - O; L = np.linalg.norm(d, axis=1); d /= np.maximum(L, 1e-9)[:, None]
-    nk = np.floor((L - 2 * MARG) / KOM).astype(np.int64)
+    mk = MARG if marg_k is None else marg_k                          # margines przy koncu promienia
+    nk = np.floor((L - MARG - mk) / KOM).astype(np.int64)
     kol = np.argsort(-nk); nk_s = nk[kol]
     bi, bf, ile = [], [], 0
     for s in range(int(max(0, nk_s[0])) if len(nk_s) else 0):
@@ -92,7 +94,7 @@ def fantomy(konce, zrodla, P=None, log=print):
     if len(kand):
         def _prz(a, f):
             przebil[kand[a[pewna[f]]]] = True
-        _przeloty(O[kand], E[kand], lo, ksz, _prz)
+        _przeloty(O[kand], E[kand], lo, ksz, _prz, marg_k=MARG_B)
     Hp = np.bincount(fE[przebil], minlength=n_kom).astype(np.float32)
     zle_b = slabe & (Hp >= 1) & (Hp >= 0.5 * H)
     zle = zle_a | zle_b
