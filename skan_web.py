@@ -1407,6 +1407,10 @@ def watek_livox():
                             continue
                         if h == LX.DANE_IMU:
                             n_imu += 1
+                            try:                               # 7.12.2026: ruch z IMU Livoxa -> wyzwalanie klatek kamery
+                                ruch_imu(*LX.imu(d))
+                            except Exception:
+                                pass
                             if n_imu % 25 == 0:
                                 try:
                                     _, _, a = LX.imu(d)
@@ -1548,6 +1552,31 @@ def jpeg_yuv420(a, w, h, jakosc=60):
     return out.getvalue()
 
 
+# 7.12.2026: klatki kamery zalezne od ruchu. Sama zmiana obrazu nie wystarczala (kamera patrzy do tylu na jednolite
+# sciany): w nagraniu "livox test 3" bywalo do 4,9 m drogi bez klatki. Obrot liczymy z zyroskopu Livoxa, droge - z chodu
+# wykrytego akcelerometrem (drgania krokow) razy typowa predkosc; na Pi nie ma SLAM, wiec to tylko wyzwalacz - dokladna
+# pozycje kazdej klatki daje pozniej trasa z Della.
+RUCH = {"kat": 0.0, "droga": 0.0, "om": 0.0, "akt": 0.0, "g": 9.81, "t_ns": 0, "t": 0.0}
+
+
+def ruch_imu(t_ns, gyr, acc):
+    r = RUCH
+    dt = (t_ns - r["t_ns"]) * 1e-9 if r["t_ns"] else 0.005
+    r["t_ns"] = t_ns
+    if not 0 < dt < 0.1:
+        dt = 0.005
+    om = math.degrees(math.sqrt(gyr[0] ** 2 + gyr[1] ** 2 + gyr[2] ** 2))
+    r["om"] += (om - r["om"]) * min(1.0, dt / 0.05)             # wygladzone 50 ms
+    if om > 1.5:                                                # ponizej: szum / dryf zyroskopu na postoju
+        r["kat"] += om * dt
+    a = math.sqrt(acc[0] ** 2 + acc[1] ** 2 + acc[2] ** 2)
+    r["g"] += (a - r["g"]) * min(1.0, dt / 2.0)                 # srednia z 2 s = grawitacja
+    r["akt"] += (abs(a - r["g"]) - r["akt"]) * min(1.0, dt / 0.6)   # drgania krokow (srednia z 0,6 s)
+    if r["akt"] > ARGS.kamera_chod:
+        r["droga"] += ARGS.kamera_predkosc * dt
+    r["t"] = time.monotonic()
+
+
 def watek_kamera():
     """Camera Module 3 Wide (CSI) sztywno pod L2, obiektyw do tylu: klatki JPEG do <sesja>/kamera.bin (jeden plik,
     synchronizowany z Dellem jak inne .bin; rekordy opisane nizej) - tylko w trakcie nagrywania. Sluzy do kolorowania chmury L2,
@@ -1608,7 +1637,13 @@ def watek_kamera():
                     # klatki do kolorowania chmury: nie co pol sekundy jak leci, tylko gdy obraz sie zmienil
                     # (idziesz / obracasz sie); na postoju najwyzej co --kamera-max-przerwa s; nie czesciej niz --kamera-fps
                     nowa = False
-                    if kat and teraz - ost >= okres:
+                    ruch_ok = teraz - RUCH["t"] < 0.5              # IMU Livoxa zyje
+                    if kat and teraz - ost >= okres and ruch_ok and (RUCH["kat"] >= ARGS.kamera_kat or RUCH["droga"] >= ARGS.kamera_droga):
+                        # szybki obrot rozmywa obraz (rolling shutter) - czekamy, az zwolni, ale nie dluzej niz 1 s
+                        nowa = RUCH["om"] <= ARGS.kamera_max_obrot or teraz - ost >= 1.0
+                        if nowa and ma_lores:
+                            kam_ost_maly = req.make_array("lores")[:lores[1]:8, :lores[0]:8].astype("int16")
+                    elif kat and teraz - ost >= okres:
                         if ma_lores:
                             lo = req.make_array("lores")[:lores[1]:8, :lores[0]:8].astype("int16")
                             zm = 255.0 if kam_ost_maly is None or kam_ost_maly.shape != lo.shape else float(abs(lo - kam_ost_maly).mean())
@@ -1619,6 +1654,7 @@ def watek_kamera():
                             nowa = True
                     if nowa:
                         ost = teraz
+                        RUCH["kat"] = 0.0; RUCH["droga"] = 0.0
                         t = int(md.get("SensorTimestamp", time.monotonic_ns())) + _ZEGAR0
                         buf = io.BytesIO()
                         req.save("main", buf, format="jpeg")
@@ -2362,6 +2398,11 @@ def main():
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
     ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
     ap.add_argument("--kamera-zmiana", type=float, default=6.0, help="klatka do kolorowania, gdy obraz zmienil sie o tyle (sr. roznica jasnosci 0-255)")
+    ap.add_argument("--kamera-kat", type=float, default=20.0, help="klatka po obrocie o tyle stopni (zyroskop Livoxa)")
+    ap.add_argument("--kamera-droga", type=float, default=0.5, help="klatka po przejsciu ok. tylu metrow (chod z akcelerometru Livoxa)")
+    ap.add_argument("--kamera-chod", type=float, default=0.45, help="prog drgan akcelerometru [m/s2], powyzej ktorego uznajemy, ze idziesz")
+    ap.add_argument("--kamera-predkosc", type=float, default=0.8, help="przyjmowana predkosc chodu [m/s] do liczenia drogi")
+    ap.add_argument("--kamera-max-obrot", type=float, default=60.0, help="przy szybszym obrocie [st./s] klatka czeka (rozmycie), najwyzej 1 s")
     ap.add_argument("--kamera-max-przerwa", type=float, default=5.0, help="na postoju klatka do kolorowania najwyzej co tyle sekund")
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
     ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek (pelne pole widzenia Wide)")
