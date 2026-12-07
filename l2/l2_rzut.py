@@ -1013,6 +1013,10 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
             Dk['drz'] = [[o['x0'], o['y0'], o['x1'], o['y1'], o.get('szer', 9.9), o.get('typ', 'przejscie')]
                          for o in list(r.get('otwory', [])) + list(r.get('przejscia', [])) if o.get('typ', 'przejscia') != 'okno' and 'x0' in o]
             nowe, dom = PE.pom_auto(PLk, Dk, w['pomieszczenia'], tr, log=log)
+            pw_n = sum(p['pow_m2'] for p in nowe); pw_s = sum(p['pow_m2'] for p in w['pomieszczenia'])
+            if nowe and pw_n > 1.4 * pw_s + 10:
+                # 7.12.2026: nagranie z zewnatrz (test 5: 603 m2 zamiast ok. 100) - obszary z linii obejmuja podworko
+                log(f'pomieszczenia z linii scian odrzucone: {pw_n:.0f} m2 wobec {pw_s:.0f} m2 z rastra (nagranie z zewnatrz?)'); nowe = []
             if nowe:
                 w['pomieszczenia_raster'] = w['pomieszczenia']; w['pomieszczenia'] = nowe; w['domkniecia'] = dom
                 for d_ in w.get('drzwi', []):                   # numery pokoi z podzialu rastrowego juz nie pasuja
