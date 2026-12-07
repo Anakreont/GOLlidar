@@ -251,7 +251,7 @@ def za_sciana(P, PL, wy, kom=0.05, log=print):
     if zle is None:
         return None
     qp = np.floor((np.asarray(P, float)[:, :3] - lo) / kom).astype(np.int64); okp = ((qp >= 0) & (qp < ksz)).all(1)
-    m = np.zeros(len(P), bool); m[okp] = zle[np.ravel_multi_index(qp[okp].T, ksz)]
+    m = np.zeros(len(P), bool); m[okp] = zle.ravel()[np.ravel_multi_index(qp[okp].T, ksz)]
     log(f'za sciana (odbicia w lustrach / szybach): komorek {int(zle.sum())}, punktow {int(m.sum())}')
     return m
 
