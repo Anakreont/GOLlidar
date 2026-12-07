@@ -1018,7 +1018,7 @@ function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;co
   g.fillStyle=p2KolPom(i)+(sel?'.35)':'.16)');g.strokeStyle=zle?'#dc2626':p2KolPom(i)+'.9)';g.lineWidth=sel?3:1.5;g.setLineDash(zle?[6,4]:[]);
   g.beginPath();p.obrys.forEach((q,j)=>{const[x,y]=E(q[0],q[1]);j?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();g.stroke();g.setLineDash([])});
  (PR.sciany||[]).forEach((w,i)=>{const[a,b]=E(w[0],w[1]),[c,d_]=E(w[2],w[3]);g.strokeStyle='#dc2626';g.lineWidth=4;g.beginPath();g.moveTo(a,b);g.lineTo(c,d_);g.stroke()});
- PR.pomieszczenia.forEach(p=>{const s_=p.srodek||p.seed;if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle=p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827';
+ PR.pomieszczenia.forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle=p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827';
   g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-3);g.font='12px system-ui';if(p.pow_m2!=null)g.fillText(liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+cm(p.wys_m):''),x,y+12);
   if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillText('⚠ '+p.ocena,x,y+26)}})}
 function p2PomTraf(x,y){const PR=p2PomK();if(!PR)return null;const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
@@ -1087,7 +1087,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.ciecie){const c_=p2Cie(),C=c_?c_.pkt:k.ciecie_1m;kropki(C,'rgba(220,38,38,.6)',Math.max(1,Math.min(3,s*0.04)))}
  if(V.sciany)p2ScianyWid().forEach(pl=>linia(pl,P2KOL.sciany,2));
  if(V.otwory)(k.otwory||[]).forEach(o=>{linia([[o.x0,o.y0],[o.x1,o.y1]],o.typ=='okno'?'#06b6d4':'#16a34a',5);if(s>25){const[x,y]=E((o.x0+o.x1)/2,(o.y0+o.y1)/2);g.fillStyle='#0f172a';g.font='11px system-ui';g.textAlign='center';g.fillText((o.typ=='okno'?'O ':'D ')+cm(o.szer)+'×'+cm(o.wys),x,y-7)}});
- if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{if(!p.srodek)return;const[x,y]=E(p.srodek[0],p.srodek[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13)});
+ if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13)});
  const tr=(P2.d.trasa||[]).filter(p=>(p[4]||0)==P2.k);if(V.trasa)linia(tr.map(p=>[p[1],p[2]]),'rgba(219,39,119,.7)',1.5);
  if(V.przek)(P2.d.przekroje||[]).filter(p=>p.kond==k.nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   const A=[a[0]-t[0]*.5,a[1]-t[1]*.5],B=[b[0]+t[0]*.5,b[1]+t[1]*.5];linia([A,B],P2KOL.przek,2,[10,4,2,4]);
@@ -1132,6 +1132,14 @@ function p2Roza(g){if(!p2K())return;const{x,y,r}=P2ROZA,th=p2RozaKat()*Math.PI/1
  tr(ust?'#dc2626':'#f59e0b',0);tr('#94a3b8',Math.PI);
  g.textAlign='center';g.textBaseline='middle';[['N',0],['E',Math.PI/2],['S',Math.PI],['W',-Math.PI/2]].forEach(([t,a])=>{const q=v(a,r-6);g.font=(t=='N'?'700 12px':'10px')+' system-ui';g.fillStyle=t=='N'?'#b91c1c':'#475569';g.fillText(t,q[0],q[1])});
  g.textBaseline='alphabetic';g.font='11px system-ui';g.fillStyle=ust?'#334155':'#b45309';if(ust||!KL)g.fillText(ust?'góra = '+Math.round(p2Polnoc())+'° '+p2Strona(p2Polnoc()):'ustaw północ',x,y+r+14);g.restore()}
+// srodek etykiety pomieszczenia (7.12.2026, Piotr: "nazwa numer nie znajduja sie w srodku pomieszczenia"): punkt wewnatrz obrysu
+// najdalszy od scian, a przy remisie (prostokat) najblizszy srodka - liczony z obrysu, wynik zapamietany przy pomieszczeniu
+function pomSr(p){const o=p&&p.obrys;if(!o||o.length<3)return p&&(p.srodek||p.seed)||null;const kl=o.length+':'+o[0][0]+','+o[0][1]+','+o[o.length>>1][0]+','+o[o.length>>1][1];if(p._sr&&p._srk==kl)return p._sr;
+ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;o.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])});const cx=(x0+x1)/2,cy=(y0+y1)/2;
+ const dk=(x,y)=>{let d=1e9;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[j],b=o[i],vx=b[0]-a[0],vy=b[1]-a[1],L=vx*vx+vy*vy||1e-12,t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/L));d=Math.min(d,Math.hypot(x-a[0]-t*vx,y-a[1]-t*vy))}return d};
+ let best=null,bw=-1e9;const szuk=(ax,ay,bx,by,n)=>{for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){const x=ax+(bx-ax)*i/n,y=ay+(by-ay)*j/n;if(!p2Wiel(o,x,y))continue;const w=dk(x,y)-0.03*Math.hypot(x-cx,y-cy);if(w>bw){bw=w;best=[x,y]}}};
+ szuk(x0,y0,x1,y1,28);if(best){const kx=(x1-x0)/28,ky=(y1-y0)/28,b=best;szuk(b[0]-kx,b[1]-ky,b[0]+kx,b[1]+ky,10)}
+ p._sr=best||p.srodek||p.seed||[cx,cy];p._srk=kl;return p._sr}
 function p2Wiel(o,x,y){let w=false;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[i],b=o[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])w=!w}return w}
 function p2PomLista(reczne){const k=p2K();if(!k)return[];if(reczne){const PR=p2PomK();return PR?PR.pomieszczenia:[]}return k.pomieszczenia||[]}
 function p2TempPom(p){const k=p2K();if(!k||!p||!p.obrys)return null;let t=null;(p2Ust().temp||[]).forEach(e=>{if(e.k==k.nr&&p2Wiel(p.obrys,e.srodek[0],e.srodek[1]))t=e.t});return t}
@@ -1614,7 +1622,7 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
   lista.forEach((p,i)=>{if(!p.obrys||p.obrys.length<3)return;const sh=new T.Shape(p.obrys.map(q=>new T.Vector2(q[0]-L3.c[0],q[1]-L3.c[1])));
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
-   const s_=p.srodek||p.seed;if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
+   const s_=pomSr(p);if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
 function l3Czysc(){l3SekWyl();if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
