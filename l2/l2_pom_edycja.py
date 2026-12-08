@@ -445,10 +445,25 @@ def policz_kond(PLk, D, E):
                         'seed': ps[0]['seed']}); continue
         mask = np.isin(Mk['lab'], ety)
         if len(ps) > 1:                                     # polaczone: domknij przejscie miedzy czesciami
-            mask = ndimage.binary_closing(mask, iterations=int(0.6 / KOM)) & ~Mk['prz_d'] & Mk['budynek']
-            mask |= np.isin(Mk['lab'], ety)
+            czesci = np.isin(Mk['lab'], ety)
+            zamk = ndimage.binary_closing(np.pad(mask, 40), iterations=int(0.6 / KOM))[40:-40, 40:-40] & Mk['budynek']
+            mask = zamk & ~Mk['prz_d'] | czesci
+            # 8.12.2026 (Piotr: "dalem polacz i nie polaczylo", "sciana wewnetrzna zostaje"): sciana MIEDZY laczonymi
+            # czesciami znika - kawalki domkniecia (takze komorki scian i drzwi) stykajace sie z co najmniej dwiema
+            # czesciami wchodza do pomieszczenia. Dotad zostawaly dwie rozlaczne plamy i liczona byla tylko wieksza.
+            most, nm = ndimage.label(zamk & ~czesci)
+            if nm:
+                lc, _ = ndimage.label(czesci)
+                for b_ in range(1, nm + 1):
+                    mb = most == b_
+                    if len(set(np.unique(lc[ndimage.binary_dilation(mb, iterations=1)])) - {0}) >= 2:
+                        mask |= mb
         # obrys do lica: oddaj komorke poszerzenia scian
         mask = ndimage.binary_dilation(mask, iterations=2 if Mk.get('lico') else 1) & ~Mk['prz'] & ~Mk['drzwi'] & ~Mk['uz'] | mask
+        if len(ps) > 1 and ndimage.label(mask)[1] > 1:
+            r_uw = 'części nie stykają się – połączona jest tylko największa'
+        else:
+            r_uw = None
         # otwarte = pomieszczenie styka sie z obrysem budynku tam, gdzie nie ma sciany (przerwa > ok. 2 m), na >= 0,6 m
         bez_sc = ~ndimage.binary_dilation(Mk['prz_d'], iterations=3)
         styk = ndimage.binary_dilation(mask, iterations=2) & ~Mk['budynek'] & bez_sc
@@ -459,7 +474,8 @@ def policz_kond(PLk, D, E):
         p0 = ps[0]
         r = {'id': p0['id'], 'ids': [p['id'] for p in ps], 'nazwa': p0.get('nazwa', ''), 'seed': p0['seed']}
         r.update(opis_pom(mask, Mk, D, PLk, kat))
-        r['ocena'] = 'otwarte – domknij ścianę' if otw else ('to samo co nr ' + ','.join(map(str, dub)) + ' – podziel kreską' if dub else 'ok')
+        r['polaczone'] = len(ps) > 1
+        r['ocena'] = r_uw if r_uw else 'otwarte – domknij ścianę' if otw else ('to samo co nr ' + ','.join(map(str, dub)) + ' – podziel kreską' if dub else 'ok')
         wyn.append(r)
     wyn.sort(key=lambda r: r['id'])
     for i, r in enumerate(wyn, 1):

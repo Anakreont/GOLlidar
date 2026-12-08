@@ -980,7 +980,7 @@ function p2KurUst(){if(!P2.kurS)return;P2.kur=P2.kurS.slice();P2.snap=p2SnapOn()
 // i nie przyciagaja - obrys zastepuje to, co automat tam narysowal (np. szafa / wneka jako "sciana")
 function p2WPoly(o,x,y){let w=false;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[i],b=o[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])w=!w}return w}
 function p2DoKrawedzi(o,x,y){let d=1e9;for(let i=0,j=o.length-1;i<o.length;j=i++){const p=o[j],q=o[i],vx=q[0]-p[0],vy=q[1]-p[1],L2=vx*vx+vy*vy||1e-9,t=Math.max(0,Math.min(1,((x-p[0])*vx+(y-p[1])*vy)/L2));d=Math.min(d,Math.hypot(p[0]+t*vx-x,p[1]+t*vy-y))}return d}
-function p2ScianyWid(){const k=p2K();if(!k)return[];const PR=p2PomK(),ob=(PR&&PR.pomieszczenia||[]).filter(p=>p.reczny&&p.obrys&&p.obrys.length>=3).map(p=>p.obrys);
+function p2ScianyWid(){const k=p2K();if(!k)return[];const PR=p2PomK(),ob=(PR&&PR.pomieszczenia||[]).filter(p=>(p.reczny||p.polaczone||(p.ids&&p.ids.length>1))&&p.obrys&&p.obrys.length>=3).map(p=>p.obrys);
  if(!ob.length)return k.sciany||[];const kl=JSON.stringify(ob)+'|'+(k.sciany||[]).length;if(P2._swK===kl&&P2._swN===k.nr)return P2._sw;
  const ukr=(x,y)=>ob.some(o=>p2WPoly(o,x,y)&&p2DoKrawedzi(o,x,y)>0.06),wyn=[];
  (k.sciany||[]).forEach(pl=>{let cur=[];const zamk=()=>{if(cur.length>=2)wyn.push(cur);cur=[]};
