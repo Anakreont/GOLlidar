@@ -1607,14 +1607,28 @@ def watek_kamera():
                     dod["transform"] = Transform(hflip=1, vflip=1)
                 except Exception as e:
                     print("kamera: obrot niedostepny:", e, flush=True)
-            try:
-                konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3, **dod)
-                cam.configure(konf)
-                ma_lores = True
-            except Exception:
+            # 8.12.2026: kalibracja pokazala pole 76 x 48 st. zamiast 102 x 67 - przy 1536x864 czujnik IMX708 pracowal w trybie
+            # wycinka srodka. Wymuszamy tryb calej matrycy (2304x1296, laczenie 2x2) i dopiero z niego skalujemy do
+            # --kamera-rozm: pelne pole widzenia przy tej samej wielkosci plikow. --kamera-pole srodek = jak dawniej.
+            pelne = {"raw": {"size": (2304, 1296)}} if ARGS.kamera_pole == "pelne" else {}
+            ma_lores = None
+            for dodp in ([pelne, {}] if pelne else [{}]):
+                try:
+                    konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3, **dod, **dodp)
+                    cam.configure(konf)
+                    ma_lores = True
+                    break
+                except Exception as e:
+                    if dodp:
+                        print("kamera: tryb pelnego pola niedostepny:", e, flush=True)
+            if ma_lores is None:
                 konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2, **dod)
                 cam.configure(konf)
                 ma_lores = False
+            try:
+                print("kamera: tryb czujnika", cam.camera_configuration().get("raw", {}).get("size"), "obraz", (w, h), flush=True)
+            except Exception:
+                pass
             # czujnik ok. 10-20 kl./s (plynny podglad); do nagrania co `okres` (--kamera-fps)
             ust = {"AfMode": controls.AfModeEnum.Manual, "LensPosition": ARGS.kamera_ostrosc,
                    "AeExposureMode": controls.AeExposureModeEnum.Short,
@@ -2403,6 +2417,7 @@ def main():
                     help="predkosc silnika Mid-360S (klucz 0x0021): wolna = tryb cichszy? - do sprawdzenia")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 przy Livoxie (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
+    ap.add_argument("--kamera-pole", default="pelne", choices=("pelne", "srodek"), help="pelne = cala matryca (102 x 67 st.), srodek = wycinek (76 x 48 st.)")
     ap.add_argument("--kamera-obrot", type=int, default=180, choices=(0, 180), help="obrot obrazu kamery [st.] (180 = kamera zamontowana do gory nogami)")
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
     ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
