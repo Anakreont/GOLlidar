@@ -61,3 +61,11 @@ Do pkt 1 – co by pozwoliło mierzyć grubość ścian zewnętrznych: (a) wymia
 → grubość = (zewnętrzny − wewnętrzny) / 2; dla domu: obrys pokoi ze skanu 18,48 × 8,37 m, projekt 19,5 × 8,9 m → ok. 51 i 27–46 cm;
 (b) jedno nagranie: wnętrze + wyjście drzwiami + obejście + powrót, z rzutem liczonym z chmury nieprzyciętej do obrysu.
 Uwaga do pkt 2: prawdziwe uskoki elewacji mniejsze niż 10 cm zostaną wyrównane.
+
+## Dopisek 8.12, 07:55–08:05 – „Połącz” nie łączyło (test 6)
+Piotr połączył pomieszczenia id 1 i 4 (test 6); wynik: jedno pomieszczenie 3,55 m² i biała plama, ściana między nimi została.
+Przyczyna: `policz_kond` dla połączonych części wycinał komórki ścian, zostawały dwie rozłączne plamy, a `opis_pom` brał
+tylko największy kontur. Poprawka (1526f97, wdrożona 08:01): kawałki domknięcia (ściany, drzwi) stykające się z co najmniej
+dwiema częściami wchodzą do pomieszczenia; pole `polaczone`; ocena „części nie stykają się…”, gdy są dalej niż ok. 1,2 m.
+Przeglądarka: linie ścian z automatu wewnątrz połączonego pomieszczenia są ukryte (jak w obrysowanych ręcznie).
+Sprawdzone na danych testu 6: połączone 7,52 m², suma 136,0 m². Nie oglądane w przeglądarce.
