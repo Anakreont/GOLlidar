@@ -2143,7 +2143,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
   (s.pom||[]).slice().reverse().map(x=>esc(x.nr)+' – '+opisPom(x)).join('<br>');aktN=s.sesja_n||'';$('bed').style.display=aktN?'':'none';
  $('olista').innerHTML=(s.okn_szt?'<b>Okien i drzwi w tej sesji: '+s.okn_szt+'</b><br>':'')+(s.okn||[]).slice().reverse().map(x=>esc(x.nr)+' – '+opisOkn(x)).join('<br>');
  $('glista').innerHTML=(s.grz_szt?'<b>Grzejników w tej sesji: '+s.grz_szt+'</b><br>':'')+(s.grz||[]).slice().reverse().map(x=>esc(x.nr)+' – '+opisGrz(x)).join('<br>');
- $('kom').textContent=s.komunikat||''}).catch(()=>{$('kom').textContent='Brak połączenia z Raspberry Pi'})}
+ $('kom').textContent=s.komunikat||''}).catch(e=>{const m=String(e&&e.message||e);$('kom').textContent=/fetch|network|load failed|JSON/i.test(m)?'Brak połączenia z Raspberry Pi':'Błąd strony (zgłoś): '+m.slice(0,160)})}
 let t0=1;try{t0=+localStorage.getItem('tab')||1}catch(e){}tab(t0);setInterval(odswiez,500);odswiez();sesje();
 let radarZajety=false;setInterval(()=>{if(radarZajety||document.hidden||!ostS||$('t1').className!='on')return;radarZajety=true;
  fetch('/obrot').then(r=>r.json()).then(j=>{if(ostS){ostS.obrot=j.obrot;rys(ostS)}}).catch(()=>{}).finally(()=>{radarZajety=false})},120);
