@@ -1598,12 +1598,21 @@ def watek_kamera():
             cam = Picamera2()
             # main = klatki do nagrania (pelne pole widzenia); lores = maly podglad na stronie (YUV420, tani)
             lores = (ARGS.kamera_podglad_szer, ARGS.kamera_podglad_szer * h // w // 2 * 2)
+            # 8.12.2026 (Piotr: obraz do gory nogami): obrot o 180 st. robi sam czujnik (odbicie w pionie i poziomie),
+            # wiec obrocone sa i klatki nagrania, i podglad; --kamera-obrot 0 = bez obrotu
+            dod = {}
+            if ARGS.kamera_obrot == 180:
+                try:
+                    from libcamera import Transform
+                    dod["transform"] = Transform(hflip=1, vflip=1)
+                except Exception as e:
+                    print("kamera: obrot niedostepny:", e, flush=True)
             try:
-                konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3)
+                konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3, **dod)
                 cam.configure(konf)
                 ma_lores = True
             except Exception:
-                konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2)
+                konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2, **dod)
                 cam.configure(konf)
                 ma_lores = False
             # czujnik ok. 10-20 kl./s (plynny podglad); do nagrania co `okres` (--kamera-fps)
@@ -2395,6 +2404,7 @@ def main():
                     help="predkosc silnika Mid-360S (klucz 0x0021): wolna = tryb cichszy? - do sprawdzenia")
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 przy Livoxie (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
+    ap.add_argument("--kamera-obrot", type=int, default=180, choices=(0, 180), help="obrot obrazu kamery [st.] (180 = kamera zamontowana do gory nogami)")
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
     ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
     ap.add_argument("--kamera-zmiana", type=float, default=6.0, help="klatka do kolorowania, gdy obraz zmienil sie o tyle (sr. roznica jasnosci 0-255)")
