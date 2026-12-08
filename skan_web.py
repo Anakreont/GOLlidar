@@ -2415,7 +2415,7 @@ def main():
     ap.add_argument("--kamera-max-obrot", type=float, default=60.0, help="przy szybszym obrocie [st./s] klatka czeka (rozmycie), najwyzej 1 s")
     ap.add_argument("--kamera-max-przerwa", type=float, default=5.0, help="na postoju klatka do kolorowania najwyzej co tyle sekund")
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
-    ap.add_argument("--kamera-rozm", default="2304x1296", help="rozdzielczosc klatek; 8.12.2026: 2304x1296 zamiast 1536x864 (Piotr: za mala rozdzielczosc); 4608x2592 = pelna matryca, wolno")
+    ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek; 8.12.2026: zostaje 1536x864 (4 mm na piksel z 3 m - gesciej niz chmura); 2304x1296 daje 2x wieksze pliki")
     ap.add_argument("--kamera-ostrosc", type=float, default=0.5, help="stala ostrosc w dioptriach (0,5 = 2 m, glebia ok. 1 m - nieskonczonosc)")
     ap.add_argument("--przycisk-start", type=int, default=5, help="GPIO przycisku START (pin 29, drugi styk do GND pin 30); -1 = bez przyciskow")
     ap.add_argument("--przycisk-stop", type=int, default=6, help="GPIO przycisku STOP (pin 31, drugi styk do GND pin 30)")
