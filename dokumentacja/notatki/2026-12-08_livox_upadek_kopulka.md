@@ -15,3 +15,9 @@ IMU: |acc| 9,79 / 9,77 / 9,81 – bez widocznej zmiany.
 Zastrzeżenie: nagrania nie były robione w tych samych warunkach (trzymany w ręku, różne otoczenie) – wycinek bez punktów
 może też oznaczać przedmiot tuż przy czujniku. Do rozstrzygnięcia: 60 s nieruchomo na środku pokoju, nic bliżej niż 1 m,
 oraz gdzie jest pęknięcie względem złącza. Skrypt analizy był jednorazowy (zadanie lidar_kopulka w SQ9GOL, usunięte).
+
+## Dopisek 8.12, wieczór: osłona wersja 3 – przykręcana od spodu do półki (prośba Piotra)
+- Piotr kupił drukarkę Bambu Lab A1 (pole 256 mm), drukuje sam.
+- `obudowa/oslona_livox/oslona_podstawa.py`: płytka 3 mm POD półką aluminiową, te same 4 śruby M3 (36 × 48) przez płytkę i półkę w gwint czujnika (M3 × 10 → 4 mm w gwincie). Trzy słupki: lewy, prawy, przedni (wolny koniec półki); od strony złącza nic. Od ok. 42 mm ukośnie 45° do krążka nad kopułką, odstęp od kopułki 3,5 mm, druk płytką na stole bez podpór.
+- Wynik: 25 cm³ (ok. 32 g PETG), gabaryt 69 × 79 × 83 mm; zasłonięte kierunki 4,8 % (−7°) … 5,2 % (0°) … 12,3 % (52°) – mniej niż wersja 2 na pierścień (8,3 … 16,1 %); luz od korpusu 0,7 mm, brak kolizji z modelem producenta i półką.
+- Nie sprawdzone na sprzęcie: luz 0,7 mm przy rzeczywistej półce po gięciu, wytrzymałość. Najpierw druk przymiarki (płytka + 18 mm słupków).
