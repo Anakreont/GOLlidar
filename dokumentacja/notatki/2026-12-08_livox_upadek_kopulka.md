@@ -32,3 +32,10 @@ oraz gdzie jest pęknięcie względem złącza. Skrypt analizy był jednorazowy 
 - Wynik z modelu: ok. 34 g PETG, 96 × 96 × 89 mm, zasłonięcie 3,3 % (−7°) … 3,8 % (0°) … 9,6 % (52°) (wersja 3: 4,8 … 12,3 %), odstęp od kopułki 8,3 mm (wersja 3: 3,5), bez kolizji z modelem czujnika i półką. Gniazda wystają ok. 11 mm przed czujnik w stronę głowy.
 - Nie sprawdzone na sprzęcie. Piotr ma drukarkę Bambu Lab A1 od 8.12.
 - 9.12, 07:45: Piotr nie chciał osobnych łuków z gniazdami (wersja 4 to było za dużo – nie o to prosił). Prosił o cieńsze ramiona w dotychczasowym wydruku: `oslona_podstawa.py` żebra 2,4 × 10 mm (było 3,2 × 6,5) → zasłonięcie 3,5 % (−7°) … 4,0 % (0°) … 9,4 % (52°), 41 g, jeden element, mocowanie bez zmian (płytka pod półką, 4 × M3 × 10). Do potwierdzenia przez Piotra, czy półka pod Livoxem jest taka jak w `CNC_pas_livox_Al3.dxf` (65 mm, otwory 36 × 48).
+
+## Dopisek 9.12, 08:37: odpowiedź Livox Support
+- Kopułki nie sprzedają osobno (szczelność, IP67) – tylko naprawa w serwisie, 3–5 dni roboczych + transport. Normalnie przez sprzedawcę (pomiar24.pl), ale wyjątkowo założą zgłoszenie bezpośrednio po wypełnieniu ich formularza (opis usterki i przyczyny uszkodzenia); potem numer zlecenia i adres wysyłki.
+- Koszt orientacyjny (Chiny kontynentalne): 89 RMB kopułka + 60 RMB robocizna = 149 RMB, ostatecznie po oględzinach. Mogą wymienić cały moduł (płaci się za uszkodzone części), wymienione części nie wracają, brak gwarancji globalnej.
+- Ostrzeżenie Livox: nie używać lidaru z uszkodzoną/zdjętą kopułką (ryzyko dla oczu). Czujnik leży wyłączony w pudełku.
+- Plan A: kopułka z AliExpress (część DJI T100/Matrice 400), montaż samemu – uwaga na uszczelkę, kurz/odciski w środku, równe dokręcenie; potem nagranie znanego pokoju i porównanie z wcześniejszym (wymiary, płaskość, szum, udział punktów jak w tabeli wyżej). Plan B: serwis Livox (kurier do Chin i z powrotem, możliwe cło/VAT, kilka tygodni).
+- Zaproponowane pytania do Livox: gdzie serwis (UE?), kto płaci wysyłkę zwrotną i czy będzie cło/VAT, czy wymiana kopułki wymaga kalibracji fabrycznej, czy kopułka DJI Matrice 400/T100 to ta sama część.
