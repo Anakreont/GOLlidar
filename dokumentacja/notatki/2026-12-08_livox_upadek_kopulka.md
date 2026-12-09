@@ -26,3 +26,8 @@ oraz gdzie jest pęknięcie względem złącza. Skrypt analizy był jednorazowy 
 - `obudowa/nosidlo/nozka.py` → `druk/nozka_lewa.stl`, `druk/nozka_prawa.stl`, `nozka_rysunek.png`. Bez wiercenia: szczelina 3,3 mm wycięta rzeczywistym obrysem płyty (dolna krawędź to łuk), nóżki lustrzane, na x 32–52 i 198–218 (między szczeliną pasa a baterią).
 - Płyta stoi pochylona 8° w stronę sprzętu (tak odczytałem „pochylenie na zewnątrz” z rysunku Piotra – do potwierdzenia). Belka 190 mm przed płytę, pięta 30 mm za; warga od pleców 4 mm do 58 mm, od sprzętu 10 mm tylko do 19 mm (pod uchwytem baterii i opaskami kabla); śruba dociskowa M4 × 12 z nakrętką wsuwaną z boku.
 - 77 g PETG na nóżkę, 220 × 66 × 20 mm, druk na boku bez podpór. Nie sprawdzone na sprzęcie: pasowanie do krawędzi, czy warga od pleców nie koliduje z pasem szelek i nie uwiera, stateczność boczna (rozstaw ok. 17 cm).
+
+## Dopisek 9.12: osłona wersja 4 – cienkie łuki drukowane na płasko (pomysł Piotra wg aluminiowego uchwytu z AliExpress)
+- `obudowa/oslona_livox/oslona_luki.py`: dwa łuki 2,4 × 10 mm (promień wewn. 48 mm) na przekątnych czujnika, skrzyżowane u góry na wcięcie, drukowane na płasko (warstwy wzdłuż łuku). Podstawa: płytka 3 mm pod półką (4 × M3 × 10 czujnika) + 4 gniazda poza półką, stopy przetykane M3 × 14 z nakrętką.
+- Wynik z modelu: ok. 34 g PETG, 96 × 96 × 89 mm, zasłonięcie 3,3 % (−7°) … 3,8 % (0°) … 9,6 % (52°) (wersja 3: 4,8 … 12,3 %), odstęp od kopułki 8,3 mm (wersja 3: 3,5), bez kolizji z modelem czujnika i półką. Gniazda wystają ok. 11 mm przed czujnik w stronę głowy.
+- Nie sprawdzone na sprzęcie. Piotr ma drukarkę Bambu Lab A1 od 8.12.
