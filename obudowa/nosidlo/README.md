@@ -107,3 +107,12 @@ Na prośbę Piotra napis jest wyśrodkowany na wieczku (oś x 125) i ma drugi wi
 - **Przetwornica 5 V YJ-240505X w lewym górnym rogu** (miejsce po XL4016), długością wzdłuż y: korpus x 40–72, y 245–291, słupki M3 6 mm na (56; 241) i (56; 295). Od nakładki GPIO do ucha przetwornicy ok. 21 mm. Pod maliną nic nie ma.
 - **WAGO 221-415 przyklejane** na płaskie dno obok przetwornicy (pole x 76–97, y 228–302, przy kanale masztu). Kieszenie pod WAGO usunięte.
 - Malina bez zmian: słupki 20 mm (w pierwszym wydruku było 5 mm). Przewiew w górnej ściance nad przetwornicą 5 V.
+
+## Przetwornica 5 V YJ-240505X – dane z aukcji (Allegro, 11.12.2026 17:27)
+Opis „Moduł PRZETWORNICY STEP-DOWN z gniazdem USB oraz wtykiem MicroUSB 5V 5A 8V-35V DC oraz USB C” (Piotr przysłał zrzuty):
+- **wejście 8–35 V DC** (naklejka: IN 24/12 V; czerwony +, czarny −) → z wyjścia XH-M609 (bateria Parkside 16–21 V) pracuje z zapasem; **XL4016 12 V niepotrzebny** (Livox 9–27 V też prosto z XH-M609);
+- wyjście 5 V, max 5 A, sprawność 92 %; trzy końcówki 5 V na przewodach 33 cm: wtyk USB-C, **wtyk micro-USB (do maliny)**, gniazdo USB-A;
+- przewody zasilające 13 cm;
+- **puszka 46 × 32 × 18 mm (63 mm z uszami), rozstaw otworów ok. 53 mm** – w modelu słupki zmienione z 54 na **53 mm** (pomiar Piotra i opis aukcji się zgadzają); wysokość 18 mm (było założone ≤ 26).
+- Przewód 33 cm z wtykiem micro-USB biegnie z lewego górnego rogu do gniazda maliny (x 53,6, y 151) – nadmiar zwinąć i przypiąć trytytką; nieużywane końcówki (USB-C, gniazdo USB) można odciąć i zaizolować albo zwinąć.
+- Na wejściu Livoxa osobny bezpiecznik ok. 1 A (Livox ok. 6,5 W ≈ 0,35 A przy 18 V).

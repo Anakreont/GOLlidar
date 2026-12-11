@@ -417,7 +417,7 @@ RPI = (43.0, 151.0, 85.0, 56.0)                    # 11.12.2026: 2 mm w prawo (w
 RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm - malina nad dachem kanalu masztu (18,5 nad plyta)
 PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL4016), dlugoscia wzdluz y; lapki 12 x 63 wzdluz y. Bylo:    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
-PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 27.0) for s in (-1, 1)]
+PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1)]
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
