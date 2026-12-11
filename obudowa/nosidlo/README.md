@@ -81,3 +81,14 @@ Zastępuje obejście z zasilaniem przez zaciski GPIO – wtyczka micro-USB się 
 - **Nos w dolnej ściance pod gniazdem micro-USB:** x 45–63, wystaje 22 mm w dół (do y 86), wysoki tylko do 22,5 mm nad płytą – mieści się pod baterią Parkside (leży od 23 mm na uchwycie) i obok uchwytu. Od krawędzi maliny do końca nosa ok. 43 mm (wtyczka z osłonką ok. 25 mm + łuk kabla).
 - Te same 4 otwory w płycie, płyta z CNC bez zmian. Okno kamery i okienko XH-M609 jak w poprawce wyżej.
 - Druk ok. 283 + 83 cm³ PETG.
+
+## Puszka – wersja z 11.12.2026, 15:38 (zastępuje wersję z „nosem”)
+Prośby Piotra: wtyczka micro-USB maliny ma się mieścić w środku puszki; wyłącznik po prawej, nad modułem XH-M609.
+- **Puszka 180 × 201 × 72,5, wieczko 180 × 201 × 11,5** (góra puszki y 309, płyta sięga tam ok. 313). Bez wystających elementów. Druk ok. 294 + 91 cm³.
+- **Malina na słupkach 20 mm** (ze stożkiem u podstawy), przesunięta o 20 mm w górę (x 43–128, y 151–207). Płytka jest teraz nad dachem kanału masztu (18,5 mm nad płytą), więc może nad niego zachodzić. **Od gniazda micro-USB do dolnej ścianki 40 mm** – wtyczka z osłonką i łukiem kabla mieści się w środku.
+- Słupek (118; 192,5) jest pod maliną: zostaje tylko jego dół z nakrętką M4 (mocowanie do płyty), bez wkrętu pokrywy. **Nakrętkę M4 włożyć przed montażem maliny.** Lewy górny wkręt pokrywy przeniesiony nad kanał masztu (x 112), bo w rogu stoi XL4016. Pokrywa ma 6 wkrętów.
+- **XL4016 + WAGO wyżej (środek y 271)** – od nakładki GPIO do XL4016 ok. 22 mm.
+- **Wyłącznik w górnej ściance po prawej, x 182,5 – nad XH-M609** (oś 40,5 mm nad płytą, korpus nie dotyka modułu).
+- Przyciski START/STOP wyżej (oś 57 mm nad płytą), nad nakładką GPIO. Szczelina karty SD przeniesiona na wysokość podniesionej maliny.
+- Kanał masztu, otwór kabla Livoxa (x 134,5) i kabla baterii (y 172,5) bez zmian. Trytytki na maszcie na y 232/268/300 są teraz pod puszką – kabel Livoxa przypiąć wyżej, dookoła masztu i pasa.
+- Okno kamery i okienko XH-M609 jak w poprawce wieczka (kamera i XH nie zmieniły miejsca).
