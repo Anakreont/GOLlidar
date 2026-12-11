@@ -416,8 +416,9 @@ def przekroj(poly, h, z0=0.0):
 RPI = (43.0, 151.0, 85.0, 56.0)                    # 11.12.2026: 2 mm w prawo (wtyczka micro-USB mija slupek w rogu)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
 RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm - malina nad dachem kanalu masztu (18,5 nad plyta)
-PRZ = (70.0, 114.0, 46.0, 32.0)    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
-PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 27.0, PRZ[1] + PRZ[3] / 2) for s in (-1, 1)]
+PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL4016), dlugoscia wzdluz y; lapki 12 x 63 wzdluz y. Bylo:    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
+PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 27.0) for s in (-1, 1)]
+WAGO_POLE = (76.0, 228.0, 97.0, 302.0)              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
 # czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
@@ -501,7 +502,7 @@ def puszka():
     b += kost(k0 - KSC, BY1_STARA + 1.0, Z0, k1 + KSC, BY1_STARA + 3.0, Z0 + kh + DNO)   # czolo kanalu zamkniete (bez dziury pod dno)
     # 4.12 17:21: XL4016 na slupkach 15 mm (pod nim WAGO), XH-M609 na wysokich slupkach (wyswietlacz tuz pod okienkiem);
     # otwor O2,5 gl. 9 - wkret M3 x 8 (do plastiku / blachowkret 2,9) przez plytke 1,6 wchodzi 6,4 mm
-    for (cx, cy, _a, _b, rx, ry, _h), hs, rs in ((XHM, XHM_SL, 4.0), (XL, XL_SL, 3.5)):
+    for (cx, cy, _a, _b, rx, ry, _h), hs, rs in ((XHM, XHM_SL, 4.0),):   # 11.12 17:23: XL4016 usuniety (Livox 9-27 V prosto z baterii)
         for sx in (-1, 1):
             for sy in (-1, 1):
                 x, y = cx + sx * rx / 2, cy + sy * ry / 2
@@ -513,10 +514,7 @@ def puszka():
                 b -= walec(x, y, zd + hs - 9, zd + hs + 1, 1.25)
     b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
-    wl, wg, wh = WAGO
-    for cx, cy in WAGO_POZ:
-        x0, x1, y0, y1 = cx - wg / 2 - 0.2, cx + wg / 2 + 0.2, cy - wl / 2 - 0.2, cy + wl / 2 + 0.2
-        b += kost(x0 - 1.2, y0 - 1.2, zd, x1 - 3.0, y1 + 1.2, zd + 4.0) - kost(x0, y0, zd, x1, y1, zd + 5)
+    # 11.12 17:23: bez kieszeni - WAGO przyklejane na plaskie dno (pole WAGO_POLE, x 76-97, y 228-302)
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + RPI_H - 3.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -538,8 +536,8 @@ def puszka():
     for y, t in zip(PRZYC, ('START', 'STOP')):                                   # podpisy nad otworami (5.12.2026)
         b -= napis_sciany_lewej(t, y, Z0 + PRZYC_Z + 11.5)
     # przewiew: gorna scianka nad malina, dolna pod malina
-    for x in np.arange(48.0, 96.0, 8.0):                                          # nad XL4016 (od 4.12)
-        b -= kost(x, BY1 - SC - 1, zd + XL_SL + 4, x + 3, BY1 + 1, zd + XL_SL + 28)
+    for x in np.arange(48.0, 96.0, 8.0):                                          # nad przetwornica 5 V (od 11.12)
+        b -= kost(x, BY1 - SC - 1, zd + 8, x + 3, BY1 + 1, zd + 32)
     # 6.12.2026 (Piotr: "czy ta wentylacja nie powinna byc wieksza"): wlot w dolnej sciance (w noszeniu od ziemi) powiekszony
     # z 3 szczelin 3 x 15 (135 mm2) do 10 szczelin 3 x 24 (720 mm2) - wiecej niz wylot u gory (6 x 3 x 24 = 432 mm2), ciag kominowy
     for x in np.arange(52.0, 128.0, 8.0):
@@ -751,8 +749,11 @@ def rysunek_puszki(plik):
     for yy in (29, 47): ax.add_patch(Rectangle((RPI[0] + 85 - 15, RPI[1] + yy - 6.5), 17, 13, fc='#ddd', ec='k', lw=0.6))
     for x, y in RPI_OTW: ax.add_patch(Circle((x, y), 3.2, fc='none', ec='darkgreen', lw=0.8))
     ax.add_patch(Rectangle(PRZ[:2], PRZ[2], PRZ[3], fc='#f6d9b0', ec='darkorange', lw=1))
-    ax.add_patch(Rectangle((PRZ[0] - 8.5, PRZ[1] + 10), 63, 12, fc='none', ec='darkorange', lw=0.7))
-    ax.text(PRZ[0] + 23, PRZ[1] + 16, 'przetwornica 5 V\nYJ-240505X', ha='center', va='center', fontsize=7)
+    ax.add_patch(Rectangle((PRZ[0] + 10, PRZ[1] - 8.5), 12, 63, fc='none', ec='darkorange', lw=0.7))
+    ax.text(PRZ[0] + 16, PRZ[1] + 23, 'przetwornica 5 V\nYJ-240505X', ha='center', va='center', fontsize=6.5, rotation=90)
+    wx0, wy0, wx1, wy1 = WAGO_POLE
+    ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
+    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
     ax.add_patch(Rectangle((KAM[0] - 12.5, 112.5), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] + 15, KAM[1] + 2, 'kamera\n(w pokrywie,\ntaśmą do góry)', fontsize=6.5, color='crimson', va='center')
@@ -775,16 +776,12 @@ def rysunek_puszki(plik):
     # 4.12.2026: gorna czesc - kanal masztu, XH-M609, XL4016, bezpiecznik
     k0, k1, kh = KANAL
     ax.add_patch(Rectangle((k0 - 2, BY1_STARA + 1), k1 - k0 + 4, BY1 - SC - BY1_STARA - 1, fc='#eef', ec='#557', lw=0.8, ls='--'))
-    ax.text((k0 + k1) / 2, (BY1_STARA + BY1) / 2, f'pod dnem kanał\nna maszt 50×5\n(dno {kh:g} mm\nnad płytą)\n\nkable: Livox\n→ malina / 12 V', ha='center', va='center', fontsize=6.5, color='#335')
-    for (cx, cy, a_, b_, rx, ry, h_), kol, t in ((XHM, '#ffc9a0', f'XH-M609\nodcięcie 16 V\nsłupki {XHM_SL:g} mm\n(wyświetlacz tuż\npod okienkiem)'), (XL, '#ffe39a', '')):
+    ax.text((k0 + k1) / 2, (BY1_STARA + BY1) / 2, f'pod dnem kanał\nna maszt 50×5\n(dno {kh:g} mm\nnad płytą)\n\nkable: Livox\n→ malina / zasilanie', ha='center', va='center', fontsize=6.5, color='#335')
+    for (cx, cy, a_, b_, rx, ry, h_), kol, t in ((XHM, '#ffc9a0', f'XH-M609 odcięcie 16 V\nsłupki {XHM_SL:g} mm\n(wyświetlacz pod okienkiem)\nVOUT → Livox i 5 V'),):
         ax.add_patch(Rectangle((cx - a_ / 2, cy - b_ / 2), a_, b_, fc=kol, ec='#a60', lw=1, alpha=0.8)); ax.text(cx, cy, t, ha='center', va='center', fontsize=6.5)
         for sx in (-1, 1):
             for sy in (-1, 1):
                 ax.add_patch(Circle((cx + sx * rx / 2, cy + sy * ry / 2), 3.2, fc='none', ec='#a60', lw=0.7))
-    ax.text(XL[0] - 19, XL[1], f'XL4016 12 V → Livox · słupki {XL_SL:g} mm', rotation=90, ha='center', va='center', fontsize=6.5)
-    for (wx, wy), t in zip(WAGO_POZ, ('WAGO −', 'WAGO +')):
-        ax.add_patch(Rectangle((wx - WAGO[1] / 2, wy - WAGO[0] / 2), WAGO[1], WAGO[0], fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
-        ax.text(wx, wy, t + '\n221-415\n→ przewody', ha='center', va='center', fontsize=5.5, color='#36a')
     for y, t in zip(PRZYC, ('START', 'STOP')):
         ax.add_patch(Circle((BX0 + SC / 2, y), 6.1, fc='#fdd', ec='#a00', lw=0.9))
         ax.annotate(f'{t} Ø12', (BX0, y), (BX0 - 30, y + 4), fontsize=7, va='center', color='#a00', arrowprops=dict(arrowstyle='->', lw=0.7, color='#a00'))

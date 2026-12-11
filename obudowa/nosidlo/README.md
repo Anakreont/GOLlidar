@@ -101,3 +101,9 @@ Na prośbę Piotra napis jest wyśrodkowany na wieczku (oś x 125) i ma drugi wi
 - **Przetwornica 5 V YJ-240505X przeniesiona pod malinę, w lewy dolny róg** (korpus x 70–116, y 114–146, słupki M3 na (66; 130) i (120; 130)). Wcześniej zasłaniała gniazda USB i Ethernet maliny; teraz po prawej stronie maliny jest ok. 45 mm wolnego na wtyczki (Ethernet Livoxa). Krótki przewód do gniazda micro-USB maliny (x 53,6).
 - Stożki wysokich słupków XH nie wchodzą w kanał masztu (kanał docinany po dodaniu słupków).
 - Kolizje sprawdzone w modelu (bryły modułów: malina + nakładka, wtyczka micro-USB z łukiem 38 mm, strefa 45 mm na wtyczki USB/Ethernet, XL4016, XH-M609, YJ, wyłącznik, kamera) – brak.
+
+## Bez XL4016 (11.12.2026, 17:23 – decyzja Piotra)
+- **XL4016 (12 V) usunięty.** Livox Mid-360S przyjmuje 9–27 V (karta produktu), bateria Parkside daje 16–21 V (odcięcie XH-M609 na 16 V). Zasilanie: bateria → bezpiecznik → wyłącznik → XH-M609 → Livox + YJ-240505X 5 V → malina.
+- **Przetwornica 5 V YJ-240505X w lewym górnym rogu** (miejsce po XL4016), długością wzdłuż y: korpus x 40–72, y 245–291, słupki M3 6 mm na (56; 241) i (56; 295). Od nakładki GPIO do ucha przetwornicy ok. 21 mm. Pod maliną nic nie ma.
+- **WAGO 221-415 przyklejane** na płaskie dno obok przetwornicy (pole x 76–97, y 228–302, przy kanale masztu). Kieszenie pod WAGO usunięte.
+- Malina bez zmian: słupki 20 mm (w pierwszym wydruku było 5 mm). Przewiew w górnej ściance nad przetwornicą 5 V.
