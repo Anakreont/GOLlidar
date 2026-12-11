@@ -422,7 +422,8 @@ PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL40
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1)]
 # 11.12 18:29 kieszenie na gornej sciance (od srodka), wsuwane od wieczka: (srodek x, dol z nad plyta, szer., wys., grubosc)
 # antena ceramiczna ok. 22 x 7 x 6,5 (ceramika do scianki, nad wylacznikiem), GPS ATGM336H 13,4 x 15,7 x ok. 5 (zlacze IPEX w dol)
-KIESZENIE_GPS = [(183.5, DNO + 58.0, 22.4, 7.4, 6.5), (158.0, DNO + 42.0, 13.8, 16.0, 5.0)]
+KIESZEN_GPS = (121.0, 162.0, DNO + 46.0, DNO + 67.5, 7.2)   # 18:32: jedna kieszen x0, x1, z0, z1 (nad plyta), glebokosc
+KIESZEN_ANT_W = 22.8                               # przegroda: antena 22 (lewa czesc), GPS 13,4 (prawa, ok. 17 mm)
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
 WAGO_H = 26.0                                      # 11.12 18:23 (Piotr): podest pod WAGO ponad przetwornica 5 V (6 + 18 = 24 mm nad dnem)
 # 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
@@ -494,17 +495,16 @@ def puszka():
         b -= kost(BX1 - SC - 1, y, zd + 4, BX1 + 1, y + 2.6, zd + 22)
     for x in (192.0, 198.0, 204.0):                                                 # zaluzje w dolnej sciance (nad lapa)
         b -= kost(x, BY0 - 1, zd + 6, x + 2.6, BY0 + SC + 1, zd + 22)
-    # 11.12 18:29: GPS i antena w kieszeniach na gornej sciance (na plecach u gory - antena widzi niebo przez PETG);
-    # kieszen otwarta od wieczka: tyl = scianka, boki, waskie wargi z przodu, polka na dole z wycieciem na przewod
+    # 11.12 18:32 (Piotr): jedna zamknieta kieszen na GPS i antene na gornej sciance (na plecach u gory - antena widzi niebo
+    # przez PETG), pelne scianki, otwarta tylko od gory (wsuw od wieczka). W srodku: antena z lewej, GPS z prawej na
+    # dwoch polkach 3 mm (pod plytka miejsce na zlacze IPEX i przewod anteny), niski progowy zebrowany podzial.
     yw = BY1 - SC
-    for xc, zb_, w, h, t in KIESZENIE_GPS:
-        g = t + 0.3
-        for sx in (-1, 1):
-            xa = xc + sx * (w / 2 + 0.2)
-            b += kost(min(xa, xa + sx * 1.6), yw - g - 1.2, Z0 + zb_ - 1.6, max(xa, xa + sx * 1.6), yw, Z0 + zb_ + h)      # bok
-            b += kost(min(xa, xa - sx * 2.0), yw - g - 1.2, Z0 + zb_ - 1.6, max(xa, xa - sx * 2.0), yw - g, Z0 + zb_ + h)  # warga
-        b += kost(xc - w / 2 - 1.8, yw - g - 1.2, Z0 + zb_ - 1.6, xc + w / 2 + 1.8, yw, Z0 + zb_)                            # polka
-        b -= kost(xc - 3.0, yw - g - 2, Z0 + zb_ - 2, xc + 3.0, yw - 0.3, Z0 + zb_ + 0.1)                                   # wyciecie
+    kx0, kx1, kz0, kz1, kt = KIESZEN_GPS
+    b += kost(kx0 - 1.6, yw - kt - 1.6, Z0 + kz0 - 1.6, kx1 + 1.6, yw, Z0 + kz1) - kost(kx0, yw - kt, Z0 + kz0, kx1, yw + 0.5, Z0 + kz1 + 1)
+    xd = kx0 + KIESZEN_ANT_W
+    b += kost(xd, yw - kt, Z0 + kz0, xd + 1.2, yw, Z0 + kz0 + 8.0)                       # prog miedzy antena a GPS
+    for xs in (xd + 1.2, kx1 - 1.5):
+        b += kost(xs, yw - kt, Z0 + kz0, xs + 1.5 if xs < kx1 - 2 else kx1, yw, Z0 + kz0 + 3.0)   # polki pod GPS
     # slupki srub pokrywy (M3 wkret / mufka wtapiana)
     for x, y in SRUBY_POKR:
         b += walec(x, y, zd, zg, 4.8) - walec(x, y, zg - 12, zg + 1, 1.3)
@@ -814,9 +814,9 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle((kx0 - 2, ky0), 2, ky1 + 2 - ky0, fc='#888', ec='none')); ax.add_patch(Rectangle((kx0 - 2, ky1), kx1 - kx0 + 2, 2, fc='#888', ec='none'))
     ax.add_patch(Rectangle((191.8, 119.4), 16.4, 3.2, fc='#9cc', ec='teal', lw=0.8))
     ax.text((kx0 + kx1) / 2, ky0 + 16, 'SHT40', fontsize=6.5, ha='center', color='teal')
-    for (xc, zb_, w, h, t), nz in zip(KIESZENIE_GPS, ('antena', 'GPS')):
-        ax.add_patch(Rectangle((xc - w / 2 - 1.8, BY1 - SC - t - 1.5), w + 3.6, t + 1.5, fc='#cde', ec='navy', lw=0.8, zorder=4))
-        ax.text(xc, BY1 - SC - t - 4, nz, fontsize=5.5, ha='center', va='top', color='navy', zorder=4)
+    kx0, kx1, kz0, kz1, kt = KIESZEN_GPS
+    ax.add_patch(Rectangle((kx0 - 1.6, BY1 - SC - kt - 1.6), kx1 - kx0 + 3.2, kt + 1.6, fc='#cde', ec='navy', lw=0.8, zorder=6))
+    ax.text((kx0 + kx1) / 2, BY1 - SC - kt - 4, 'kieszeń: antena | GPS', fontsize=5.5, ha='center', va='top', color='navy', zorder=6)
     for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 4.8, fc='#ddd', ec='k', lw=0.7)); ax.add_patch(Circle((x, y), 1.3, fc='w', ec='k', lw=0.5))
     ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, w dole nakrętka M4 wsuwana z boku – śruba M4×16 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
     for x, y in RPI_OTW: ax.text(x, y - 5, 'M3', fontsize=5, ha='center')
