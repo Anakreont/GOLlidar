@@ -167,3 +167,6 @@ Sprawdzone w modelu: wnętrza kieszeni i droga wsuwania wolne, bez kolizji z wy�
 Na górnej ściance od środka, x 121–162 (między słupkiem wkrętu pokrywy x 112 a wyłącznikiem), 48,5–70 mm nad płytą, głębokość 7,2; pełne ścianki, otwarta tylko od góry (wsuw od wieczka, warga pokrywy ją przykrywa). W środku: **antena z lewej (22,8 mm), ceramiką do ścianki**; próg 8 mm; **GPS z prawej (17 mm), złączem IPEX w dół** – stoi na dwóch półkach 3 mm, pod nim miejsce na IPEX i przewód anteny. Nad otworem kabla Livoxa, bez kolizji (sprawdzone w modelu).
 
 Wcięcie U na przewody (11.12, 18:34): w przedniej ściance kieszeni nad GPS, 8 mm szer., 8 mm głębokie, dno zaokrąglone.
+
+## Pionowa ścianka pod WAGO (11.12.2026, 19:31 – zamiast stolika)
+Ścianka x 96–99,5 (zlana ze ścianką kanału masztu), y 228–302, 42 mm nad dnem. WAGO 221-415 przyklejane **pionowo na jej lewej stronie** (od strony przetwornicy). Między przetwornicą a WAGO ok. 15 mm na przewody. Bez kolizji z kamerą i przyciskami (sprawdzone w modelu).

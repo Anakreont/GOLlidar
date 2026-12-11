@@ -425,7 +425,7 @@ PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1
 KIESZEN_GPS = (121.0, 162.0, DNO + 46.0, DNO + 67.5, 7.2)   # 18:32: jedna kieszen x0, x1, z0, z1 (nad plyta), glebokosc
 KIESZEN_ANT_W = 22.8                               # przegroda: antena 22 (lewa czesc), GPS 13,4 (prawa, ok. 17 mm)
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
-WAGO_H = 26.0                                      # 11.12 18:23 (Piotr): podest pod WAGO ponad przetwornica 5 V (6 + 18 = 24 mm nad dnem)
+WAGO_SCIANKA = (96.0, 228.0, 99.5, 302.0, 42.0)    # 19:31: pionowa scianka pod WAGO (x0, y0, x1, y1, wysokosc nad dnem), zlana ze scianka kanalu masztu
 # 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
 # i otwor w dnie puszki - bez wiercenia, kabel niewidoczny z wierzchu. Wyjscie przy baterii: azur O26 (174,5; 77,2) albo O14 (201; 102,3)
 KABEL_DNO = (191.0, 220.1, 7.0)
@@ -543,13 +543,10 @@ def puszka():
                 b -= walec(x, y, zd + hs - 9, zd + hs + 1, 1.25)
     b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
-    # 11.12 17:23: bez kieszeni - WAGO przyklejane; 18:23: na podescie 26 mm ponad przetwornica 5 V; 18:25: stolik
-    wx0, wy0, wx1, wy1 = WAGO_POLE
-    # 18:25 (Piotr): przewody przetwornicy wychodza z dlugiego boku -> podest jako stolik: blat 3 mm na nozkach 4 x 4,
-    # pod blatem pusto (23 mm) na przewody; nozki w rogach + jedna srodkowa od strony kanalu (strona przetwornicy otwarta)
-    b += kost(wx0, wy0, zd + WAGO_H - 3, wx1, wy1, zd + WAGO_H)
-    for nx, ny in ((wx0, wy0), (wx0, wy1 - 4), (wx1 - 4, wy0), (wx1 - 4, wy1 - 4), (wx1 - 4, (wy0 + wy1) / 2 - 2)):
-        b += kost(nx, ny, zd - 0.5, nx + 4, ny + 4, zd + WAGO_H - 2.9)
+    # 11.12 19:31 (Piotr): zamiast stolika pionowa scianka przy kanale masztu - WAGO przyklejane pionowo na jej lewej stronie;
+    # miedzy przetwornica a WAGO zostaje miejsce na przewody (przetwornica konczy sie na x 72, WAGO 8,4 mm od scianki)
+    sx0, sy0, sx1, sy1, sh = WAGO_SCIANKA
+    b += kost(sx0, sy0, zd - 0.5, sx1, sy1, zd + sh)
     b -= walec(KABEL_DNO[0], KABEL_DNO[1], Z0 - 1, zd + 1, KABEL_DNO[2])          # kabel baterii przez dno (nad azurem plyty)
     # mostki na trytytki: na dnie, a nad kanalem masztu na jego dachu
     pw, ph, pn, ps, pg = MOSTEK
@@ -807,9 +804,11 @@ def rysunek_puszki(plik):
     for mx, my, kier in MOSTKI:
         w, h = (10.0, 5.0) if kier == 'x' else (5.0, 10.0)
         ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5, zorder=5))
-    wx0, wy0, wx1, wy1 = WAGO_POLE
-    ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
-    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, f'WAGO\n221-415\n(przykleić\nna stoliku\n{WAGO_H:g} mm,\npod nim\nprzewody)', ha='center', va='center', fontsize=6, color='#36a')
+    sx0, sy0, sx1, sy1, sh = WAGO_SCIANKA
+    ax.add_patch(Rectangle((sx0, sy0), sx1 - sx0, sy1 - sy0, fc='#888', ec='k', lw=0.6, zorder=5))
+    for wy in (sy0 + 14, sy0 + 36):
+        ax.add_patch(Rectangle((sx0 - 8.4, wy), 8.4, 18.6, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--', zorder=5))
+    ax.text(sx0 - 4, sy1 - 14, 'WAGO\npionowo\nna ściance', ha='center', va='center', fontsize=5, color='#36a', zorder=6)
     ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.46), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] - 14, KAM[1] + 4, 'kamera w pokrywie\n(obiektyw w „O”)', fontsize=6, color='crimson', va='center', ha='right')
