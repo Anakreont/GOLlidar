@@ -143,3 +143,7 @@ Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – 
 
 ## Przyciski i diody wyżej na lewej ściance (11.12.2026, 18:09)
 START y 255, STOP y 290 (osie 57 mm nad płytą), diody pod nimi (42,5 mm). Na rysunku z góry nakładają się na przetwornicę 5 V, ale są ok. 22 mm nad nią (przetwornica do 29,5 mm nad płytą, dół przycisku ok. 51,5) – w modelu bez kolizji. Szczelina karty SD bez zmian (przy malinie).
+
+## Kamera złączem taśmy w dół (11.12.2026, 18:12)
+Kamera obrócona o 180°: złącze taśmy w stronę −y (do gniazda CSI maliny, które jest pod kamerą) – krótka prosta taśma, obraz od razu prosty. Obiektyw dalej w środku „O” (91,2; 213,75), słupki M2 przesunięte: (80,7/101,7; 213,7/226,2). W `skan_web.py` domyślnie `--kamera-obrot 0` (było 180 dla starej puszki). Po przeniesieniu kamery trzeba powtórzyć kalibrację kamera–Livox (szachownica).
+**Montaż: złącze taśmy kamery w stronę dolnej ścianki (do maliny).** Obrócona odwrotnie kamera trafi obiektywem 12 mm obok okna.

@@ -2452,7 +2452,7 @@ def main():
     ap.add_argument("--kamera", default="auto", choices=("auto", "tak", "nie"),
                     help="Camera Module 3 przy Livoxie (klatki do kolorowania chmury); auto = gdy jest picamera2 i kamera")
     ap.add_argument("--kamera-pole", default="pelne", choices=("pelne", "srodek"), help="pelne = cala matryca (102 x 67 st.), srodek = wycinek (76 x 48 st.)")
-    ap.add_argument("--kamera-obrot", type=int, default=180, choices=(0, 180), help="obrot obrazu kamery [st.] (180 = kamera zamontowana do gory nogami)")
+    ap.add_argument("--kamera-obrot", type=int, default=0, choices=(0, 180), help="obrot obrazu kamery [st.]; 11.12.2026: puszka z kamera w literze O ma zlacze tasmy w dol - 0; 180 = stara puszka (zlacze do gory)")
     ap.add_argument("--kamera-podglad-fps", type=float, default=8.0, help="podglad kamery na stronie (tylko gdy ogladany)")
     ap.add_argument("--kamera-podglad-szer", type=int, default=384, help="szerokosc podgladu kamery [px]")
     ap.add_argument("--kamera-zmiana", type=float, default=6.0, help="klatka do kolorowania, gdy obraz zmienil sie o tyle (sr. roznica jasnosci 0-255)")

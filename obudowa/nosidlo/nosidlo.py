@@ -435,8 +435,10 @@ MOSTEK = (6.0, 2.5, 2.0, 5.0, 1.6)                 # przelot wzdluz kabla, wysok
 # czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
 # 11.12 17:53 (Piotr): kamera "wtopiona" w litere O napisu GOLlidar - os obiektywu w srodku O (napis 134 mm, srodek (125; 214)),
 # okno O14 wycina srodek litery, z litery zostaje wglebiony pierscien ok. 3,4 mm wokol obiektywu; bez fazy (zjadalaby pierscien)
-KAM = (91.21, 213.75)                              # os obiektywu kamery (pokrywa), zlacze tasmy w strone +y
-KAM_OTW = [(KAM[0] + s * 10.5, KAM[1] - 6.15 + t * 6.25) for s in (-1, 1) for t in (-1, 1)]   # otwory M2 plytki 21 x 12,5
+# 18:12: kamera obrocona zlaczem tasmy w strone -y (do gniazda CSI maliny pod nia): krotka prosta tasma, obraz prosty
+# (zlacze na dole obrazu) - bez obracania w programie. Otwory plytki 6,15 mm od obiektywu w strone +y.
+KAM = (91.21, 213.75)                              # os obiektywu kamery (pokrywa), zlacze tasmy w strone -y
+KAM_OTW = [(KAM[0] + s * 10.5, KAM[1] + 6.15 + t * 6.25) for s in (-1, 1) for t in (-1, 1)]   # otwory M2 plytki 21 x 12,5
 KAM_R = 7.0                                        # okno O14
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
 # 11.12 15:38: slupek (118; 192,5) jest pod malina - zostaje tylko jego dol (nakretka M4 do plyty), bez wkretu pokrywy;
@@ -788,7 +790,7 @@ def rysunek_puszki(plik):
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
-    ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 14.4), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
+    ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.46), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] - 14, KAM[1] + 4, 'kamera w pokrywie\n(obiektyw w „O”)', fontsize=6, color='crimson', va='center', ha='right')
     kx0, ky0, kx1, ky1 = KOM
