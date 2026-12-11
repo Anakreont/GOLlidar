@@ -96,7 +96,10 @@ KANAL = (99.5, 150.5, 13.0)   # 4.12 17:21: maszt 50 + 2 x 0,5 mm luzu, scianki 
 # XL4016 po lewej; wymiary: srodek x, y, wymiar x, wymiar y, rozstaw otworow x, y, wysokosc
 XHM = (182.5, 230.0, 42.0, 57.0, 35.6, 50.6, 19.0)
 KSC = 1.6                                             # grubosc scianek i dna kanalu (bylo 2)
-XHM_OKNO = (14.0, 22.6)                               # okno wyswietlacza w pokrywie (nad srodkiem modulu - sprawdzic)
+# 11.12.2026: wyswietlacz NIE jest na srodku modulu - ze zdjec Piotra (rozstaw otworow 35,6 x 50,6 jako skala) srodek
+# wyswietlacza 4,6 mm w lewo i 10,7 mm w dol od srodka otworow (uklad plyty); ramka wyswietlacza ok. 16,3 x 23,9
+XHM_OKNO = (17.0, 25.0)                               # okno wyswietlacza w pokrywie (z zapasem +-0,4 / +-0,5)
+XHM_OKNO_SR = (XHM[0] - 4.6, XHM[1] - 10.7)
 XL = (70.5, 235.5, 52.0, 66.0, 26.5, 58.0, 24.0)      # XL4016 obrocony: dl. wzdluz y; pomiar Piotra 4.12 18:25: plytka 65,7 x 36,8, z radiatorami ok. 52, otwory 58 x 26,5
 SLUPEK_MOD = 6.0                                      # slupki modulow: wkret M3 x 8 do plastiku wchodzi ok. 7 mm
 SC, DNO, WEW, POKR = 3.0, 2.5, 70.0, 2.5      # 4.12 17:21 (Piotr): wnetrze 70 mm
@@ -409,8 +412,12 @@ RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 5.0                                        # slupki pod maline
 PRZ = (143.0, 163.0, 46.0, 32.0)                   # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 27.0, PRZ[1] + PRZ[3] / 2) for s in (-1, 1)]
-KAM = (90.0, 122.0)                                # os obiektywu kamery (pokrywa)
-KAM_OTW = [(KAM[0] + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]
+# 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
+# wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
+# czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
+KAM_OTW = [(90.0 + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]   # slupki M2 bez zmian (plytka do nich pasuje)
+KAM = (90.0, 120.75 + 6.15)                        # os obiektywu kamery (pokrywa), zlacze tasmy w strone +y
+KAM_R = 7.0                                        # okno O14 (byl O13) + faza 1 mm od zewnatrz - zapas na tolerancje
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
 SRUBY_POKR = LAPY + [(41.5, BY1 - 6.5), (208.5, BY1 - 6.5)]   # 2 dodatkowe w gornych rogach powiekszonej puszki
 KAB_LIV = (134.5, 28.0, 16.0, 20.0)                # otwor kabla Livoxa w gornej sciance: x, z srodka nad plyta, szer., wys.
@@ -548,9 +555,11 @@ def pokrywa():
     # kamera: okno obiektywu O13 + 4 slupki M2 (plytka obrocona zlaczem tasmy do gory)
     for x, y in KAM_OTW:
         p += walec(x, y, zg - 9, zg, 2.3) - walec(x, y, zg - 10, zg - 1, 0.8, 24)
-    p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, 6.5)
+    p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, KAM_R)
+    p -= m3.Manifold.cylinder(1.01, KAM_R, KAM_R + 1.0, 64).translate([KAM[0], KAM[1], zg + POKR - 1.0])   # faza od zewnatrz
     # okno wyswietlacza XH-M609 (napiecie baterii widac bez otwierania)
-    p -= kost(XHM[0] - XHM_OKNO[0] / 2, XHM[1] - XHM_OKNO[1] / 2, zg - 1, XHM[0] + XHM_OKNO[0] / 2, XHM[1] + XHM_OKNO[1] / 2, zg + POKR + 1)
+    ox, oy = XHM_OKNO_SR
+    p -= kost(ox - XHM_OKNO[0] / 2, oy - XHM_OKNO[1] / 2, zg - 1, ox + XHM_OKNO[0] / 2, oy + XHM_OKNO[1] / 2, zg + POKR + 1)
     # napis GOLlidar wglebiony 0,8 mm w wierzch wieczka (przy druku od strony stolu, bez podpor)
     n = napis_pokrywy()
     for q in getattr(n, 'geoms', [n]):
@@ -733,7 +742,7 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle(PRZ[:2], PRZ[2], PRZ[3], fc='#f6d9b0', ec='darkorange', lw=1))
     ax.add_patch(Rectangle((PRZ[0] - 8.5, PRZ[1] + 10), 63, 12, fc='none', ec='darkorange', lw=0.7))
     ax.text(PRZ[0] + 23, PRZ[1] + 16, 'przetwornica 5 V\nYJ-240505X', ha='center', va='center', fontsize=7)
-    ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.5), 25, 24, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, 6.5, fc='none', ec='crimson', lw=1))
+    ax.add_patch(Rectangle((KAM[0] - 12.5, 112.5), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] + 15, KAM[1] + 2, 'kamera\n(w pokrywie,\ntaśmą do góry)', fontsize=6.5, color='crimson', va='center')
     kx0, ky0, kx1, ky1 = KOM
@@ -768,7 +777,7 @@ def rysunek_puszki(plik):
     for y, t in zip(PRZYC, ('START', 'STOP')):
         ax.add_patch(Circle((BX0 + SC / 2, y), 6.1, fc='#fdd', ec='#a00', lw=0.9))
         ax.annotate(f'{t} Ø12', (BX0, y), (BX0 - 30, y + 4), fontsize=7, va='center', color='#a00', arrowprops=dict(arrowstyle='->', lw=0.7, color='#a00'))
-    ax.add_patch(Rectangle((XHM[0] - XHM_OKNO[0] / 2, XHM[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
+    ax.add_patch(Rectangle((XHM_OKNO_SR[0] - XHM_OKNO[0] / 2, XHM_OKNO_SR[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
     ax.text((KANAL[0] + KANAL[1]) / 2, BY1_STARA + 8, 'bezpiecznik 3 A\n(gniazdo z przewodem)\nluzem, na opasce', fontsize=6, color='#a00', ha='center')
     ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
     ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(BY0 - 16, BY1 + 28)

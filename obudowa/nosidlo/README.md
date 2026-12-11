@@ -64,3 +64,11 @@ Livox zasilany prosto z baterii (9–27 V), przetwornica tylko dla maliny.
 - (18:24) YJ-240505X: rozstaw słupków 54 mm (pomiar 53, opis sklepu 55; uszy mają otwory Ø3,5–4, więc M3 wejdzie w obu przypadkach).
 - (18:25) XL4016 zmierzony przez Piotra: płytka 65,7 × 36,8 (z radiatorami ok. 52), otwory 58 × 26,5 – słupki poprawione.
 - (18:31) XH-M609: 19 mm to wysokość z lutami pod spodem (ok. 1,8 mm), które wiszą obok słupków – słupki 51,3 mm, przekaźnik ok. 1,5 mm pod pokrywą.
+
+## Poprawka wieczka po pierwszym druku (11.12.2026)
+Piotr wydrukował puszkę i wieczko na swojej Bambu A1. Uwagi i decyzje:
+- **Okno kamery nie trafiało w obiektyw.** Camera Module 3 Wide ma obiektyw w innym miejscu niż v2 (rysunek RP-008155: środek obiektywu 14,4 mm od krawędzi płytki po stronie otworów, czyli prawie w linii drugiego rzędu otworów). Słupki M2 zostają (płytka do nich pasuje); okno przesunięte z y 122 na **y 126,9** (6,15 mm od środka otworów w stronę złącza taśmy), powiększone do **Ø14** z fazą 1 mm od zewnątrz. Złącze taśmy w stronę +y (do maliny), jak dotąd.
+- **Okienko napięcia XH-M609 nie było nad wyświetlaczem.** Wyświetlacz nie leży na środku modułu: ze zdjęć Piotra (skala z rozstawu otworów 35,6 × 50,6) jego środek jest 4,6 mm w lewo i 10,7 mm w dół od środka otworów. Okienko **17 × 25** na (177,9; 219,3).
+- **Zasilanie maliny bez wtyczki micro-USB** (decyzja Piotra 15:18): między krawędzią maliny a ścianką jest ok. 20 mm, wtyczka z odgiętym kablem potrzebuje ok. 40. Zamiast powiększać puszkę: przewody z YJ-240505X do zacisków **5V i GND na nakładce GPIO** (piny 2/4 i 6). Puszka bez zmian, drukuje się tylko nowe wieczko.
+- Ciasno między nakładką GPIO a XL4016 (ok. 7 mm) – przewody w górnym rzędzie zacisków wkładać przed przykręceniem XL4016.
+- Przed całym wieczkiem można wydrukować `druk/pokrywa_probka_kamera_okienko.stl` (dwa fragmenty wieczka: kamera i okienko, kilkanaście minut) i przymierzyć.
