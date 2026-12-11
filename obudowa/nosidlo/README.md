@@ -156,3 +156,9 @@ Pole WAGO (x 76–97, y 228–302) podniesione: podest 26 mm nad dnem (przetworn
 
 ## Stolik pod WAGO (11.12.2026, 18:25)
 Przewody YJ-240505X wychodzą z długiego boku (zdjęcie Piotra). Podest zamieniony na stolik: blat 3 mm na 26 mm, nóżki 4 × 4 w rogach + jedna środkowa od strony kanału; pod blatem 23 mm pusto na przewody. **Przetwornicę montować przewodami w prawo (w stronę stolika)** – od lewej ścianki jest tylko 2 mm.
+
+## Kieszenie na GPS i antenę (11.12.2026, 18:29)
+Wymiary z pomiarów Piotra: GPS ATGM336H ok. 13,4 × 15,7 (grubość z IPEX ok. 5), antena ceramiczna ok. 22 × 7 × 6,5. Tacki na dnie usunięte (antena patrzyłaby poziomo do tyłu). Dwie kieszenie od środka na **górnej ściance** (na plecach u góry – antena widzi niebo przez PETG), wsuwane od strony wieczka: tył = ścianka, boki, wąskie wargi z przodu, półka na dole z wycięciem 6 mm na przewód / IPEX.
+- antena: środek x 183,5 (nad wyłącznikiem), 63,5–71 mm nad płytą – **ceramiką (białą stroną) do ścianki**;
+- GPS: środek x 158 (między kanałem masztu a wyłącznikiem), 47,5–63,5 mm nad płytą – **złączem IPEX w dół**, piny (VCC…PPS) do góry.
+Sprawdzone w modelu: wnętrza kieszeni i droga wsuwania wolne, bez kolizji z wyłącznikiem i XH-M609.

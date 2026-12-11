@@ -420,6 +420,9 @@ RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm - malina nad dachem kanalu masztu (18,5 nad plyta)
 PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL4016), dlugoscia wzdluz y; lapki 12 x 63 wzdluz y. Bylo:    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1)]
+# 11.12 18:29 kieszenie na gornej sciance (od srodka), wsuwane od wieczka: (srodek x, dol z nad plyta, szer., wys., grubosc)
+# antena ceramiczna ok. 22 x 7 x 6,5 (ceramika do scianki, nad wylacznikiem), GPS ATGM336H 13,4 x 15,7 x ok. 5 (zlacze IPEX w dol)
+KIESZENIE_GPS = [(183.5, DNO + 58.0, 22.4, 7.4, 6.5), (158.0, DNO + 42.0, 13.8, 16.0, 5.0)]
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
 WAGO_H = 26.0                                      # 11.12 18:23 (Piotr): podest pod WAGO ponad przetwornica 5 V (6 + 18 = 24 mm nad dnem)
 # 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
@@ -491,10 +494,17 @@ def puszka():
         b -= kost(BX1 - SC - 1, y, zd + 4, BX1 + 1, y + 2.6, zd + 22)
     for x in (192.0, 198.0, 204.0):                                                 # zaluzje w dolnej sciance (nad lapa)
         b -= kost(x, BY0 - 1, zd + 6, x + 2.6, BY0 + SC + 1, zd + 22)
-    # tacki GPS (ATGM336H 13,5 x 15,7) i anteny ceramicznej (6,5 x 22)
-    for x0, y0, dx, dy in ((158.0, 113.0, 14.1, 16.3), (131.0, 113.0, 22.8, 7.3)):
-        b += kost(x0 - 1.2, y0 - 1.2, zd, x0 + dx + 1.2, y0 + dy + 1.2, zd + 4) - kost(x0, y0, zd, x0 + dx, y0 + dy, zd + 5)
-        b -= kost(x0 + dx / 2 - 3, y0 + dy - 0.5, zd, x0 + dx / 2 + 3, y0 + dy + 2, zd + 5)   # wyjscie przewodow
+    # 11.12 18:29: GPS i antena w kieszeniach na gornej sciance (na plecach u gory - antena widzi niebo przez PETG);
+    # kieszen otwarta od wieczka: tyl = scianka, boki, waskie wargi z przodu, polka na dole z wycieciem na przewod
+    yw = BY1 - SC
+    for xc, zb_, w, h, t in KIESZENIE_GPS:
+        g = t + 0.3
+        for sx in (-1, 1):
+            xa = xc + sx * (w / 2 + 0.2)
+            b += kost(min(xa, xa + sx * 1.6), yw - g - 1.2, Z0 + zb_ - 1.6, max(xa, xa + sx * 1.6), yw, Z0 + zb_ + h)      # bok
+            b += kost(min(xa, xa - sx * 2.0), yw - g - 1.2, Z0 + zb_ - 1.6, max(xa, xa - sx * 2.0), yw - g, Z0 + zb_ + h)  # warga
+        b += kost(xc - w / 2 - 1.8, yw - g - 1.2, Z0 + zb_ - 1.6, xc + w / 2 + 1.8, yw, Z0 + zb_)                            # polka
+        b -= kost(xc - 3.0, yw - g - 2, Z0 + zb_ - 2, xc + 3.0, yw - 0.3, Z0 + zb_ + 0.1)                                   # wyciecie
     # slupki srub pokrywy (M3 wkret / mufka wtapiana)
     for x, y in SRUBY_POKR:
         b += walec(x, y, zd, zg, 4.8) - walec(x, y, zg - 12, zg + 1, 1.3)
@@ -804,8 +814,9 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle((kx0 - 2, ky0), 2, ky1 + 2 - ky0, fc='#888', ec='none')); ax.add_patch(Rectangle((kx0 - 2, ky1), kx1 - kx0 + 2, 2, fc='#888', ec='none'))
     ax.add_patch(Rectangle((191.8, 119.4), 16.4, 3.2, fc='#9cc', ec='teal', lw=0.8))
     ax.text((kx0 + kx1) / 2, ky0 + 16, 'SHT40', fontsize=6.5, ha='center', color='teal')
-    ax.add_patch(Rectangle((158, 113), 14.1, 16.3, fc='#cde', ec='navy', lw=0.8)); ax.text(165, 121, 'GPS', fontsize=6.5, ha='center', va='center', color='navy')
-    ax.add_patch(Rectangle((131, 113), 22.8, 7.3, fc='#cde', ec='navy', lw=0.8)); ax.text(142.4, 124, 'antena', fontsize=6.5, ha='center', color='navy')
+    for (xc, zb_, w, h, t), nz in zip(KIESZENIE_GPS, ('antena', 'GPS')):
+        ax.add_patch(Rectangle((xc - w / 2 - 1.8, BY1 - SC - t - 1.5), w + 3.6, t + 1.5, fc='#cde', ec='navy', lw=0.8, zorder=4))
+        ax.text(xc, BY1 - SC - t - 4, nz, fontsize=5.5, ha='center', va='top', color='navy', zorder=4)
     for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 4.8, fc='#ddd', ec='k', lw=0.7)); ax.add_patch(Circle((x, y), 1.3, fc='w', ec='k', lw=0.5))
     ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, w dole nakrętka M4 wsuwana z boku – śruba M4×16 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
     for x, y in RPI_OTW: ax.text(x, y - 5, 'M3', fontsize=5, ha='center')
