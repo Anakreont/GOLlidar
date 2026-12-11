@@ -95,3 +95,9 @@ Prośby Piotra: wtyczka micro-USB maliny ma się mieścić w środku puszki; wy�
 
 ## Napis na wieczku (11.12.2026, 17:10)
 Na prośbę Piotra napis jest wyśrodkowany na wieczku (oś x 125) i ma drugi wiersz: „GOLlidar” (104 mm szer., y 173–189) i pod nim „www.goltech.pl” (84 mm, y 157–167). Oba wgłębione 0,8 mm, między oknem kamery a okienkiem XH-M609. Parametr `NAPISY_POKRYWY`.
+
+## Układ wnętrza (11.12.2026, 17:13–17:15)
+- **XH-M609 obrócony poziomo** (57 × 42, otwory 50,6 × 35,6), cyfry czytane normalnie, zaciski u góry – blisko wyłącznika. Środek (182; 262), płytka y 241–283, tuż pod korpusem wyłącznika (od y 284). Okienko 25 × 17 na (192,7; 257,4).
+- **Przetwornica 5 V YJ-240505X przeniesiona pod malinę, w lewy dolny róg** (korpus x 70–116, y 114–146, słupki M3 na (66; 130) i (120; 130)). Wcześniej zasłaniała gniazda USB i Ethernet maliny; teraz po prawej stronie maliny jest ok. 45 mm wolnego na wtyczki (Ethernet Livoxa). Krótki przewód do gniazda micro-USB maliny (x 53,6).
+- Stożki wysokich słupków XH nie wchodzą w kanał masztu (kanał docinany po dodaniu słupków).
+- Kolizje sprawdzone w modelu (bryły modułów: malina + nakładka, wtyczka micro-USB z łukiem 38 mm, strefa 45 mm na wtyczki USB/Ethernet, XL4016, XH-M609, YJ, wyłącznik, kamera) – brak.

@@ -94,12 +94,13 @@ BY1_STARA = 200.0
 KANAL = (99.5, 150.5, 13.0)   # 4.12 17:21: maszt 50 + 2 x 0,5 mm luzu, scianki kanalu KSC    # kanal na maszt w dnie: x0, x1, wysokosc nad plyta (maszt 5 + nakretka M5 + koniec sruby)
 # 4.12 (Piotr): XH-M609 po prawej, blisko wejscia kabla baterii (obrocony 90 st., wyswietlacz czyta sie z boku),
 # XL4016 po lewej; wymiary: srodek x, y, wymiar x, wymiar y, rozstaw otworow x, y, wysokosc
-XHM = (182.5, 230.0, 42.0, 57.0, 35.6, 50.6, 19.0)
+# 11.12.2026 17:13 (Piotr): XH-M609 obrocony poziomo - dluzszy bok wzdluz x, cyfry czytane normalnie, zaciski u gory (do wylacznika)
+XHM = (182.0, 262.0, 57.0, 42.0, 50.6, 35.6, 19.0)   # 17:15: wyzej, tuz pod wylacznikiem
 KSC = 1.6                                             # grubosc scianek i dna kanalu (bylo 2)
 # 11.12.2026: wyswietlacz NIE jest na srodku modulu - ze zdjec Piotra (rozstaw otworow 35,6 x 50,6 jako skala) srodek
 # wyswietlacza 4,6 mm w lewo i 10,7 mm w dol od srodka otworow (uklad plyty); ramka wyswietlacza ok. 16,3 x 23,9
-XHM_OKNO = (17.0, 25.0)                               # okno wyswietlacza w pokrywie (z zapasem +-0,4 / +-0,5)
-XHM_OKNO_SR = (XHM[0] - 4.6, XHM[1] - 10.7)
+XHM_OKNO = (25.0, 17.0)                               # okno wyswietlacza w pokrywie (z zapasem +-0,4 / +-0,5)
+XHM_OKNO_SR = (XHM[0] + 10.7, XHM[1] - 4.6)        # po obrocie o 90 st. (bylo -4,6 / -10,7 w pionie)
 XL = (70.5, 271.0, 52.0, 66.0, 26.5, 58.0, 24.0)      # 11.12.2026: XL4016 15 mm wyzej (y 235,5 -> 250,5)      # XL4016 obrocony: dl. wzdluz y; pomiar Piotra 4.12 18:25: plytka 65,7 x 36,8, z radiatorami ok. 52, otwory 58 x 26,5
 SLUPEK_MOD = 6.0                                      # slupki modulow: wkret M3 x 8 do plastiku wchodzi ok. 7 mm
 SC, DNO, WEW, POKR = 3.0, 2.5, 70.0, 2.5      # 4.12 17:21 (Piotr): wnetrze 70 mm
@@ -415,7 +416,7 @@ def przekroj(poly, h, z0=0.0):
 RPI = (43.0, 151.0, 85.0, 56.0)                    # 11.12.2026: 2 mm w prawo (wtyczka micro-USB mija slupek w rogu)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
 RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm - malina nad dachem kanalu masztu (18,5 nad plyta)
-PRZ = (143.0, 163.0, 46.0, 32.0)                   # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
+PRZ = (70.0, 114.0, 46.0, 32.0)    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2 + s * 27.0, PRZ[1] + PRZ[3] / 2) for s in (-1, 1)]
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
@@ -510,6 +511,7 @@ def puszka():
                 if hs > 30 and sx > 0:                                                       # zebro do prawej scianki
                     b += kost(x, y - 1.0, zd, BX1 - SC + 0.5, y + 1.0, zd + hs - 4)
                 b -= walec(x, y, zd + hs - 9, zd + hs + 1, 1.25)
+    b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
     wl, wg, wh = WAGO
     for cx, cy in WAGO_POZ:
