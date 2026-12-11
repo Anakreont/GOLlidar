@@ -170,3 +170,6 @@ Wcięcie U na przewody (11.12, 18:34): w przedniej ściance kieszeni nad GPS, 8 
 
 ## Pionowa ścianka pod WAGO (11.12.2026, 19:31 – zamiast stolika)
 Ścianka x 96–99,5 (zlana ze ścianką kanału masztu), y 228–302, 42 mm nad dnem. WAGO 221-415 przyklejane **pionowo na jej lewej stronie** (od strony przetwornicy). Między przetwornicą a WAGO ok. 15 mm na przewody. Bez kolizji z kamerą i przyciskami (sprawdzone w modelu).
+
+## Prowadnice czujnika SHT40 (11.12.2026, 20:48)
+Piotr zmierzył płytkę suwmiarką: szerokość ok. 12,5 mm (było założone 16 – rowki za szeroko). Prowadnice przerobione (`SHT_PLYTKA = (12.5, 1.6)`): rowki 1,5 mm głębokie, luz 0,3 mm na stronę i 0,2 mm na grubość; płytka wsuwana od góry, otworami montażowymi w dół. Płytka 12,5 × 1,6 wchodzi, 13,5 już nie.

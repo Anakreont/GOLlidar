@@ -446,6 +446,7 @@ KAM = (91.21, 213.75)                              # os obiektywu kamery (pokryw
 KAM_OTW = [(KAM[0] + s * 10.5, KAM[1] + 6.15 + t * 6.25) for s in (-1, 1) for t in (-1, 1)]   # otwory M2 plytki 21 x 12,5
 KAM_R = 7.0                                        # okno O14
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
+SHT_PLYTKA = (12.5, 1.6)                           # 11.12 20:48: plytka czujnika Piotra - szerokosc, grubosc (pomiar suwmiarka)
 # 11.12 15:38: slupek (118; 192,5) jest pod malina - zostaje tylko jego dol (nakretka M4 do plyty), bez wkretu pokrywy;
 # lewy gorny wkret pokrywy przeniesiony nad kanal masztu (w rogu stoi XL4016)
 SRUBY_POKR = [p for p in LAPY if p != (118.0, 192.5)] + [(112.0, BY1 - 6.5), (208.5, BY1 - 6.5)]
@@ -489,8 +490,12 @@ def puszka():
     kx0, ky0, kx1, ky1 = KOM
     b += kost(kx0 - 2, ky0, zd, kx0, ky1 + 2, zg) + kost(kx0 - 2, ky1, zd, kx1, ky1 + 2, zg)
     b -= kost(kx0 - 3, 121.0, zg - 6, kx0 + 1, 125.0, zg + 1)                       # przepust przewodu czujnika
-    for x0, x1, g0, g1 in ((190.3, 193.3, 191.8, 193.4), (206.7, 209.7, 206.6, 208.2)):
-        b += kost(x0, 117.5, zd, x1, 124.5, zd + 18) - kost(g0, 119.4, zd + 2, g1, 122.6, zd + 19)
+    # 11.12 20:48: prowadnice pod plytke Piotra zmierzona suwmiarka: szer. ok. 12,5 (bylo zalozone 16), grubosc 1,6
+    sc_, sw_ = (kx0 + kx1) / 2, SHT_PLYTKA[0]
+    for sx in (-1, 1):
+        xi, xg = sc_ + sx * (sw_ / 2 - 1.2), sc_ + sx * (sw_ / 2 + 0.3)           # lico prowadnicy, dno rowka
+        xo = xg + sx * 2.0
+        b += kost(min(xi, xo), 117.5, zd, max(xi, xo), 124.5, zd + 18) - kost(min(xi - sx * 0.1, xg), 121 - SHT_PLYTKA[1] / 2 - 0.2, zd + 2, max(xi - sx * 0.1, xg), 121 + SHT_PLYTKA[1] / 2 + 0.2, zd + 19)
     for y in (114.5, 120.0, 125.5):                                                 # zaluzje w prawej sciance
         b -= kost(BX1 - SC - 1, y, zd + 4, BX1 + 1, y + 2.6, zd + 22)
     for x in (192.0, 198.0, 204.0):                                                 # zaluzje w dolnej sciance (nad lapa)
