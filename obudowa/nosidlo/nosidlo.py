@@ -502,6 +502,9 @@ def puszka():
     kx0, kx1, kz0, kz1, kt = KIESZEN_GPS
     b += kost(kx0 - 1.6, yw - kt - 1.6, Z0 + kz0 - 1.6, kx1 + 1.6, yw, Z0 + kz1) - kost(kx0, yw - kt, Z0 + kz0, kx1, yw + 0.5, Z0 + kz1 + 1)
     xd = kx0 + KIESZEN_ANT_W
+    # 18:34 (Piotr): wciecie U w przedniej sciance kieszeni nad GPS na przewody (8 szer., 8 gl., dno zaokraglone)
+    xu = (xd + 1.2 + kx1) / 2
+    b -= kost(xu - 4.0, yw - kt - 2.0, Z0 + kz1 - 4.0, xu + 4.0, yw - kt + 0.1, Z0 + kz1 + 1) + walec_os('y', xu, Z0 + kz1 - 4.0, 0, yw - kt - 2.0, yw - kt + 0.1, 4.0)
     b += kost(xd, yw - kt, Z0 + kz0, xd + 1.2, yw, Z0 + kz0 + 8.0)                       # prog miedzy antena a GPS
     for xs in (xd + 1.2, kx1 - 1.5):
         b += kost(xs, yw - kt, Z0 + kz0, xs + 1.5 if xs < kx1 - 2 else kx1, yw, Z0 + kz0 + 3.0)   # polki pod GPS
