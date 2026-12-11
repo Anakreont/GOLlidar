@@ -87,7 +87,7 @@ UCHW_X = (107.5, 142.5)
 BAT = (115.0, 75.0, 65.0)      # bateria: dlugosc (wsuwanie) x szerokosc x wysokosc nad uchwytem
 
 # puszka (druk): obrys zewnetrzny na plycie
-BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 276.0
+BX0, BX1, BY0, BY1 = 35.0, 215.0, 108.0, 291.0   # 11.12.2026: gora 276 -> 291 (miejsce na przewody miedzy nakladka GPIO a XL4016)
 # 4.12.2026 (Piotr): puszka powiekszona w gore (te same 4 otwory montazowe) - w gornej czesci po obu stronach masztu
 # modul odciecia XH-M609 (lewo) i step-down 12 V XL4016 dla Livoxa (prawo); maszt przechodzi pod puszka kanalem w dnie
 BY1_STARA = 200.0
@@ -100,13 +100,13 @@ KSC = 1.6                                             # grubosc scianek i dna ka
 # wyswietlacza 4,6 mm w lewo i 10,7 mm w dol od srodka otworow (uklad plyty); ramka wyswietlacza ok. 16,3 x 23,9
 XHM_OKNO = (17.0, 25.0)                               # okno wyswietlacza w pokrywie (z zapasem +-0,4 / +-0,5)
 XHM_OKNO_SR = (XHM[0] - 4.6, XHM[1] - 10.7)
-XL = (70.5, 235.5, 52.0, 66.0, 26.5, 58.0, 24.0)      # XL4016 obrocony: dl. wzdluz y; pomiar Piotra 4.12 18:25: plytka 65,7 x 36,8, z radiatorami ok. 52, otwory 58 x 26,5
+XL = (70.5, 250.5, 52.0, 66.0, 26.5, 58.0, 24.0)      # 11.12.2026: XL4016 15 mm wyzej (y 235,5 -> 250,5)      # XL4016 obrocony: dl. wzdluz y; pomiar Piotra 4.12 18:25: plytka 65,7 x 36,8, z radiatorami ok. 52, otwory 58 x 26,5
 SLUPEK_MOD = 6.0                                      # slupki modulow: wkret M3 x 8 do plastiku wchodzi ok. 7 mm
 SC, DNO, WEW, POKR = 3.0, 2.5, 70.0, 2.5      # 4.12 17:21 (Piotr): wnetrze 70 mm
 XHM_SL = WEW - (XHM[6] - 1.8) - 1.5             # XH-M609: 19 mm z lutami pod plytka (ok. 1,8) -> przekaznik ok. 1,5 mm pod pokrywa
 XL_SL = 15.0                                  # XL4016 na slupkach 15 mm, pod nim 2 x WAGO 221-415 (30 x 18,6 x 8,4)
 WAGO = (30.0, 18.6, 8.4)
-WAGO_POZ = [(70.5, 221.2), (70.5, 253.2)]     # srodki kieszeni pod XL4016 (30 wzdluz y), wejscia przewodow w strone kanalu (+x)
+WAGO_POZ = [(70.5, 236.2), (70.5, 268.2)]     # srodki kieszeni pod XL4016 (30 wzdluz y), wejscia przewodow w strone kanalu (+x)
 PRZYC = [140.0, 175.0]                        # 2 przyciski O12 (START, STOP) w lewej sciance przy malinie: y
 PRZYC_Z = DNO + 45.0                          # os przyciskow nad plyta (nad malina i wtyczkami GPIO)
 # mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
@@ -407,7 +407,7 @@ def przekroj(poly, h, z0=0.0):
 
 
 # elementy w puszce (wspolrzedne plyty)
-RPI = (41.0, 131.0, 85.0, 56.0)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
+RPI = (43.0, 131.0, 85.0, 56.0)                    # 11.12.2026: 2 mm w prawo (wtyczka micro-USB mija slupek w rogu)                    # x0, y0, dl, szer; GPIO u gory, USB/Ethernet w prawo, karta SD w lewo
 RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 5.0                                        # slupki pod maline
 PRZ = (143.0, 163.0, 46.0, 32.0)                   # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
@@ -419,6 +419,7 @@ KAM_OTW = [(90.0 + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]   # sl
 KAM = (90.0, 120.75 + 6.15)                        # os obiektywu kamery (pokrywa), zlacze tasmy w strone +y
 KAM_R = 7.0                                        # okno O14 (byl O13) + faza 1 mm od zewnatrz - zapas na tolerancje
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
+NOS = (45.0, 63.0, 86.0, 22.5)                     # nos na wtyczke micro-USB: x0, x1, y0 (zewn.), gora z
 SRUBY_POKR = LAPY + [(41.5, BY1 - 6.5), (208.5, BY1 - 6.5)]   # 2 dodatkowe w gornych rogach powiekszonej puszki
 KAB_LIV = (134.5, 28.0, 16.0, 20.0)                # otwor kabla Livoxa w gornej sciance: x, z srodka nad plyta, szer., wys.
 WYL = (112.0, DNO + 38.0, 6.1)                     # wylacznik dzwigienkowy M12 x 0,75: otwor O12,2 z wpustem 1,9 x 0,9 (u gory), gorna scianka nad kanalem: x, z, r
@@ -532,8 +533,14 @@ def puszka():
         b -= kost(x, BY1 - SC - 1, zd + XL_SL + 4, x + 3, BY1 + 1, zd + XL_SL + 28)
     # 6.12.2026 (Piotr: "czy ta wentylacja nie powinna byc wieksza"): wlot w dolnej sciance (w noszeniu od ziemi) powiekszony
     # z 3 szczelin 3 x 15 (135 mm2) do 10 szczelin 3 x 24 (720 mm2) - wiecej niz wylot u gory (6 x 3 x 24 = 432 mm2), ciag kominowy
-    for x in np.arange(52.0, 128.0, 8.0):
+    for x in np.arange(68.0, 128.0, 8.0):
         b -= kost(x, BY0 - 1, zd + 6, x + 3, BY0 + SC + 1, zd + 30)
+    # 11.12.2026 (Piotr: brak miejsca na wtyczke zasilania maliny): niski 'nos' w dolnej sciance pod gniazdem micro-USB.
+    # Wtyczka z oslonka ok. 25 mm + luk kabla; od krawedzi maliny do konca nosa ok. 43 mm. Nos tylko do 22,5 mm nad spodem
+    # plyty, ponizej baterii Parkside (lezy od z = 23 na uchwycie 20 mm), i poza uchwytem baterii (x od 94).
+    nx0, nx1, ny0, nz = NOS
+    b += kost(nx0, ny0, Z0, nx1, BY0 + SC, nz)
+    b -= kost(nx0 + 2, ny0 + 2, Z0 + DNO, nx1 - 2, BY0 + SC + 1, nz - 2)   # wnetrze nosa polaczone z puszka
     return b
 
 
@@ -780,7 +787,11 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle((XHM_OKNO_SR[0] - XHM_OKNO[0] / 2, XHM_OKNO_SR[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
     ax.text((KANAL[0] + KANAL[1]) / 2, BY1_STARA + 8, 'bezpiecznik 3 A\n(gniazdo z przewodem)\nluzem, na opasce', fontsize=6, color='#a00', ha='center')
     ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
-    ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(BY0 - 16, BY1 + 28)
+    nx0, nx1, ny0, nz = NOS
+    ax.add_patch(Rectangle((nx0, ny0), nx1 - nx0, BY0 - ny0, fc='#e9e3f2', ec='k', lw=1.2))
+    ax.add_patch(Rectangle((RPI[0] + 10.6 - 5.5, RPI[1] - 25), 11, 25, fc='#333', ec='none', alpha=0.6))
+    ax.annotate('nos na wtyczkę micro-USB\n(niski, pod baterią)', (nx1, ny0 + 8), (nx1 + 14, ny0 + 4), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.set_xlim(BX0 - 34, BX1 + 52); ax.set_ylim(NOS[2] - 8, BY1 + 28)
     fig.savefig(plik, bbox_inches='tight', facecolor='w'); plt.close(fig)
 
 

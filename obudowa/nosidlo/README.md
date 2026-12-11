@@ -72,3 +72,12 @@ Piotr wydrukował puszkę i wieczko na swojej Bambu A1. Uwagi i decyzje:
 - **Zasilanie maliny bez wtyczki micro-USB** (decyzja Piotra 15:18): między krawędzią maliny a ścianką jest ok. 20 mm, wtyczka z odgiętym kablem potrzebuje ok. 40. Zamiast powiększać puszkę: przewody z YJ-240505X do zacisków **5V i GND na nakładce GPIO** (piny 2/4 i 6). Puszka bez zmian, drukuje się tylko nowe wieczko.
 - Ciasno między nakładką GPIO a XL4016 (ok. 7 mm) – przewody w górnym rzędzie zacisków wkładać przed przykręceniem XL4016.
 - Przed całym wieczkiem można wydrukować `druk/pokrywa_probka_kamera_okienko.stl` (dwa fragmenty wieczka: kamera i okienko, kilkanaście minut) i przymierzyć.
+
+## Puszka powiększona (11.12.2026, 15:25 – prośba Piotra, druk na jego Bambu A1)
+Zastępuje obejście z zasilaniem przez zaciski GPIO – wtyczka micro-USB się mieści.
+- **Góra puszki 276 → 291** (puszka 180 × 205 × 72,5 z nosem, wieczko 180 × 183 × 11,5 – A1 ma 256 × 256 × 256). Pas Livoxa zaczyna się najniżej na y 338, więc nic nie koliduje.
+- **XL4016 (z kieszeniami WAGO) 15 mm wyżej** (y 250,5): między nakładką GPIO a XL4016 jest ok. 22 mm zamiast 7.
+- **Malina 2 mm w prawo** (x 43), żeby wtyczka minęła słupek w lewym dolnym rogu.
+- **Nos w dolnej ściance pod gniazdem micro-USB:** x 45–63, wystaje 22 mm w dół (do y 86), wysoki tylko do 22,5 mm nad płytą – mieści się pod baterią Parkside (leży od 23 mm na uchwycie) i obok uchwytu. Od krawędzi maliny do końca nosa ok. 43 mm (wtyczka z osłonką ok. 25 mm + łuk kabla).
+- Te same 4 otwory w płycie, płyta z CNC bez zmian. Okno kamery i okienko XH-M609 jak w poprawce wyżej.
+- Druk ok. 283 + 83 cm³ PETG.
