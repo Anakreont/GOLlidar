@@ -784,7 +784,7 @@ def rysunek_puszki(plik):
     ax.text(KABEL_DNO[0], KABEL_DNO[1] - 17, 'kabel baterii\nprzez dno (Ø14)\nnad ażurem Ø26', fontsize=5.5, ha='center', va='center', color='#a00')
     for mx, my, kier in MOSTKI:
         w, h = (10.0, 5.0) if kier == 'x' else (5.0, 10.0)
-        ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5))
+        ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5, zorder=5))
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
