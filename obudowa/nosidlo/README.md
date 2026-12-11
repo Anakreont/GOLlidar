@@ -92,3 +92,6 @@ Prośby Piotra: wtyczka micro-USB maliny ma się mieścić w środku puszki; wy�
 - Przyciski START/STOP wyżej (oś 57 mm nad płytą), nad nakładką GPIO. Szczelina karty SD przeniesiona na wysokość podniesionej maliny.
 - Kanał masztu, otwór kabla Livoxa (x 134,5) i kabla baterii (y 172,5) bez zmian. Trytytki na maszcie na y 232/268/300 są teraz pod puszką – kabel Livoxa przypiąć wyżej, dookoła masztu i pasa.
 - Okno kamery i okienko XH-M609 jak w poprawce wieczka (kamera i XH nie zmieniły miejsca).
+
+## Napis na wieczku (11.12.2026, 17:10)
+Na prośbę Piotra napis jest wyśrodkowany na wieczku (oś x 125) i ma drugi wiersz: „GOLlidar” (104 mm szer., y 173–189) i pod nim „www.goltech.pl” (84 mm, y 157–167). Oba wgłębione 0,8 mm, między oknem kamery a okienkiem XH-M609. Parametr `NAPISY_POKRYWY`.

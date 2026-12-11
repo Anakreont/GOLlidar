@@ -293,6 +293,11 @@ def grawer_poly(txt=GRAWER, wys=11.0):
     return affinity.translate(wynik, MASZT_W / 2 - (x0 + x1) / 2, 159.0 - (y0 + y1) / 2)
 
 
+# 11.12.2026 17:10 (Piotr): napis wysrodkowany na wieczku (os x = 125) i drugi wiersz z adresem; oba miedzy oknem kamery
+# (do y 135) a okienkiem XH-M609 (od y 206,8), wiec pelna szerokosc bez kolizji
+NAPISY_POKRYWY = [(GRAWER, 104.0, (125.0, 181.0)), ('www.goltech.pl', 84.0, (125.0, 162.0))]
+
+
 def napis_pokrywy(txt=GRAWER, dl=110.0, srodek=(130.0, 160.0)):
     """Napis na wieczku puszki (wspolrzedne plyty, czytany normalnie patrzac na puszke od strony sprzetu)."""
     from matplotlib.textpath import TextPath
@@ -564,9 +569,10 @@ def pokrywa():
     ox, oy = XHM_OKNO_SR
     p -= kost(ox - XHM_OKNO[0] / 2, oy - XHM_OKNO[1] / 2, zg - 1, ox + XHM_OKNO[0] / 2, oy + XHM_OKNO[1] / 2, zg + POKR + 1)
     # napis GOLlidar wglebiony 0,8 mm w wierzch wieczka (przy druku od strony stolu, bez podpor)
-    n = napis_pokrywy()
-    for q in getattr(n, 'geoms', [n]):
-        p -= przekroj(q, 2.0, zg + POKR - 0.8)
+    for txt, dl, sr in NAPISY_POKRYWY:
+        n = napis_pokrywy(txt, dl, sr)
+        for q in getattr(n, 'geoms', [n]):
+            p -= przekroj(q, 2.0, zg + POKR - 0.8)
     return p
 
 
