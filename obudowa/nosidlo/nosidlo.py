@@ -108,9 +108,9 @@ XHM_SL = WEW - (XHM[6] - 1.8) - 1.5             # XH-M609: 19 mm z lutami pod pl
 XL_SL = 15.0                                  # XL4016 na slupkach 15 mm, pod nim 2 x WAGO 221-415 (30 x 18,6 x 8,4)
 WAGO = (30.0, 18.6, 8.4)
 WAGO_POZ = [(70.5, 256.7), (70.5, 288.7)]     # srodki kieszeni pod XL4016 (30 wzdluz y), wejscia przewodow w strone kanalu (+x)
-DIODY = [140.0, 175.0]                         # 11.12 17:52: oprawki diod 5 mm (gwint O7,5) pod przyciskami: zielona (START), czerwona (STOP)
+DIODY = [255.0, 290.0]   # 18:09: razem z przyciskami w gore lewej scianki                         # 11.12 17:52: oprawki diod 5 mm (gwint O7,5) pod przyciskami: zielona (START), czerwona (STOP)
 DIODY_Z = DNO + 40.0                           # os diod nad plyta (14 mm pod osia przyciskow)
-PRZYC = [140.0, 175.0]                        # 2 przyciski O12 (START, STOP) w lewej sciance przy malinie: y
+PRZYC = [255.0, 290.0]   # 11.12 18:09 (Piotr): w gore lewej scianki, nad przetwornica 5 V (wiecej miejsca, blisko nakladki GPIO)                        # 2 przyciski O12 (START, STOP) w lewej sciance przy malinie: y
 PRZYC_Z = DNO + 54.0   # 11.12 15:38: wyzej, nad podniesiona malina z nakladka GPIO                          # os przyciskow nad plyta (nad malina i wtyczkami GPIO)
 # mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
 # na nakretke M4 wsuwana z boku (od srodka puszki); sruba M4 x 16 stozkowa od plecow przez plyte; z zewnatrz nic nie widac

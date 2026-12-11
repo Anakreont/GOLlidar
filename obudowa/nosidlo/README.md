@@ -140,3 +140,6 @@ Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – 
 ## Mostki na trytytki i malina na M3 (11.12.2026, 18:05)
 - **12 mostków na trytytki** w miejscach zaznaczonych przez Piotra (`MOSTKI`): wokół dachu kanału masztu (6, na dachu), przy gnieździe USB/Ethernet maliny, przy otworze kabla baterii, obok XH-M609, przy GPS i pod kamerą. Mostek 10 × 5 mm, przelot 6 × 2,5 mm (trytytki do ok. 5 mm szer.); kabel leży wzdłuż mostka, trytytka przechodzi pod nim w poprzek. Przeloty sprawdzone w modelu – drożne.
 - **Malina przykręcana M3** (Piotr rozwiercił otwory): w słupkach otwory Ø2,5 gł. 10 pod wkręt M3 × 10 do plastiku (było Ø2,1 pod M2,5).
+
+## Przyciski i diody wyżej na lewej ściance (11.12.2026, 18:09)
+START y 255, STOP y 290 (osie 57 mm nad płytą), diody pod nimi (42,5 mm). Na rysunku z góry nakładają się na przetwornicę 5 V, ale są ok. 22 mm nad nią (przetwornica do 29,5 mm nad płytą, dół przycisku ok. 51,5) – w modelu bez kolizji. Szczelina karty SD bez zmian (przy malinie).
