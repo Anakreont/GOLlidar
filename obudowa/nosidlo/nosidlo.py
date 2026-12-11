@@ -768,7 +768,7 @@ def rysunek_puszki(plik):
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
     ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 14.4), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
-    ax.text(KAM[0] + 15, KAM[1] + 2, 'kamera\n(w pokrywie,\ntaśmą do góry)', fontsize=6.5, color='crimson', va='center')
+    ax.text(KAM[0] - 14, KAM[1] + 4, 'kamera w pokrywie\n(obiektyw w „O”)', fontsize=6, color='crimson', va='center', ha='right')
     kx0, ky0, kx1, ky1 = KOM
     ax.add_patch(Rectangle((kx0 - 2, ky0), 2, ky1 + 2 - ky0, fc='#888', ec='none')); ax.add_patch(Rectangle((kx0 - 2, ky1), kx1 - kx0 + 2, 2, fc='#888', ec='none'))
     ax.add_patch(Rectangle((191.8, 119.4), 16.4, 3.2, fc='#9cc', ec='teal', lw=0.8))
@@ -782,25 +782,25 @@ def rysunek_puszki(plik):
     ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('wyłącznik Ø12,2 + wpust', (WYL[0], BY1), (WYL[0] - 30, BY1 + 18), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
+    ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 30, RPI[1] + 44), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('przewiew', (70, BY1), (44, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     # 4.12.2026: gorna czesc - kanal masztu, XH-M609, XL4016, bezpiecznik
     k0, k1, kh = KANAL
     ax.add_patch(Rectangle((k0 - 2, BY1_STARA + 1), k1 - k0 + 4, BY1 - SC - BY1_STARA - 1, fc='#eef', ec='#557', lw=0.8, ls='--'))
     ax.text((k0 + k1) / 2, (BY1_STARA + BY1) / 2, f'pod dnem kanał\nna maszt 50×5\n(dno {kh:g} mm\nnad płytą)\n\nkable: Livox\n→ malina / zasilanie', ha='center', va='center', fontsize=6.5, color='#335')
-    for (cx, cy, a_, b_, rx, ry, h_), kol, t in ((XHM, '#ffc9a0', f'XH-M609 odcięcie 16 V\nsłupki {XHM_SL:g} mm\n(wyświetlacz pod okienkiem)\nVOUT → Livox i 5 V'),):
-        ax.add_patch(Rectangle((cx - a_ / 2, cy - b_ / 2), a_, b_, fc=kol, ec='#a60', lw=1, alpha=0.8)); ax.text(cx, cy, t, ha='center', va='center', fontsize=6.5)
+    for (cx, cy, a_, b_, rx, ry, h_), kol, t in ((XHM, '#ffc9a0', f'XH-M609\nodcięcie 16 V\nsłupki {XHM_SL:g} mm\nVOUT → Livox, 5 V'),):
+        ax.add_patch(Rectangle((cx - a_ / 2, cy - b_ / 2), a_, b_, fc=kol, ec='#a60', lw=1, alpha=0.8)); ax.text(cx - 12, cy + 6, t, ha='center', va='center', fontsize=5.5)
         for sx in (-1, 1):
             for sy in (-1, 1):
                 ax.add_patch(Circle((cx + sx * rx / 2, cy + sy * ry / 2), 3.2, fc='none', ec='#a60', lw=0.7))
     for y, kol in zip(DIODY, ('#2a2', '#d22')):
         ax.add_patch(Circle((BX0 - 9, y), 3.85, fc=kol, ec='k', lw=0.6))
-    ax.text(BX0 - 9, DIODY[0] - 8, 'diody\nØ7,7\n(niżej)', fontsize=5, ha='center', va='top')
+    ax.text(BX0 - 9, DIODY[0] - 8, 'diody Ø7,7\nziel. / czerw.\n(pod przyciskami)', fontsize=5, ha='center', va='top')
     for y, t in zip(PRZYC, ('START', 'STOP')):
         ax.add_patch(Circle((BX0 + SC / 2, y), 6.1, fc='#fdd', ec='#a00', lw=0.9))
         ax.annotate(f'{t} Ø12', (BX0, y), (BX0 - 30, y + 4), fontsize=7, va='center', color='#a00', arrowprops=dict(arrowstyle='->', lw=0.7, color='#a00'))
     ax.add_patch(Rectangle((XHM_OKNO_SR[0] - XHM_OKNO[0] / 2, XHM_OKNO_SR[1] - XHM_OKNO[1] / 2), *XHM_OKNO, fc='none', ec='k', ls=':', lw=0.8))
-    ax.text((KANAL[0] + KANAL[1]) / 2, BY1_STARA + 8, 'bezpiecznik 3 A\n(gniazdo z przewodem)\nluzem, na opasce', fontsize=6, color='#a00', ha='center')
+    ax.text(KABEL_DNO[0], KABEL_DNO[1] - 46, 'bezpiecznik 3 A luzem\nna kablu baterii', fontsize=5.5, color='#a00', ha='center')
     ax.text(BX0, BY1 + 22, f'PUSZKA (druk PETG/ASA) – widok bez pokrywy · {BX1 - BX0:g} × {BY1 - BY0:g} × {DNO + WEW + POKR:g} mm, wnętrze {BX1 - BX0 - 2 * SC:g} × {BY1 - BY0 - 2 * SC:g} × {WEW:g}', fontsize=9.5, weight='bold')
     ax.add_patch(Rectangle((RPI[0] + 10.6 - 5.5, RPI[1] - 25), 11, 25, fc='#333', ec='none', alpha=0.6))
     ax.text(RPI[0] + 18, RPI[1] - 14, 'wtyczka\nmicro-USB', fontsize=6, va='center')
