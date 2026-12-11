@@ -153,3 +153,6 @@ Piotr przysłał rysunek wymiarowy CM3 Wide i zdjęcia suwmiarki: płytka ok. 25
 
 ## Podest pod WAGO (11.12.2026, 18:23)
 Pole WAGO (x 76–97, y 228–302) podniesione: podest 26 mm nad dnem (przetwornica 5 V kończy się na 24 mm). WAGO przyklejane na wierzch podestu; nad nim do wieczka 44 mm. Podest pełny – wypełnienie ustawia slicer.
+
+## Stolik pod WAGO (11.12.2026, 18:25)
+Przewody YJ-240505X wychodzą z długiego boku (zdjęcie Piotra). Podest zamieniony na stolik: blat 3 mm na 26 mm, nóżki 4 × 4 w rogach + jedna środkowa od strony kanału; pod blatem 23 mm pusto na przewody. **Przetwornicę montować przewodami w prawo (w stronę stolika)** – od lewej ścianki jest tylko 2 mm.

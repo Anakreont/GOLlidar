@@ -530,9 +530,13 @@ def puszka():
                 b -= walec(x, y, zd + hs - 9, zd + hs + 1, 1.25)
     b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
-    # 11.12 17:23: bez kieszeni - WAGO przyklejane; 18:23: na podescie 26 mm ponad przetwornica 5 V
+    # 11.12 17:23: bez kieszeni - WAGO przyklejane; 18:23: na podescie 26 mm ponad przetwornica 5 V; 18:25: stolik
     wx0, wy0, wx1, wy1 = WAGO_POLE
-    b += kost(wx0, wy0, zd - 0.5, wx1, wy1, zd + WAGO_H)          # pelny (wypelnienie robi slicer)
+    # 18:25 (Piotr): przewody przetwornicy wychodza z dlugiego boku -> podest jako stolik: blat 3 mm na nozkach 4 x 4,
+    # pod blatem pusto (23 mm) na przewody; nozki w rogach + jedna srodkowa od strony kanalu (strona przetwornicy otwarta)
+    b += kost(wx0, wy0, zd + WAGO_H - 3, wx1, wy1, zd + WAGO_H)
+    for nx, ny in ((wx0, wy0), (wx0, wy1 - 4), (wx1 - 4, wy0), (wx1 - 4, wy1 - 4), (wx1 - 4, (wy0 + wy1) / 2 - 2)):
+        b += kost(nx, ny, zd - 0.5, nx + 4, ny + 4, zd + WAGO_H - 2.9)
     b -= walec(KABEL_DNO[0], KABEL_DNO[1], Z0 - 1, zd + 1, KABEL_DNO[2])          # kabel baterii przez dno (nad azurem plyty)
     # mostki na trytytki: na dnie, a nad kanalem masztu na jego dachu
     pw, ph, pn, ps, pg = MOSTEK
@@ -792,7 +796,7 @@ def rysunek_puszki(plik):
         ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5, zorder=5))
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
-    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, f'WAGO\n221-415\n(przykleić\nna podeście\n{WAGO_H:g} mm)', ha='center', va='center', fontsize=6, color='#36a')
+    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, f'WAGO\n221-415\n(przykleić\nna stoliku\n{WAGO_H:g} mm,\npod nim\nprzewody)', ha='center', va='center', fontsize=6, color='#36a')
     ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.46), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] - 14, KAM[1] + 4, 'kamera w pokrywie\n(obiektyw w „O”)', fontsize=6, color='crimson', va='center', ha='right')
