@@ -147,3 +147,6 @@ START y 255, STOP y 290 (osie 57 mm nad płytą), diody pod nimi (42,5 mm). Na r
 ## Kamera złączem taśmy w dół (11.12.2026, 18:12)
 Kamera obrócona o 180°: złącze taśmy w stronę −y (do gniazda CSI maliny, które jest pod kamerą) – krótka prosta taśma, obraz od razu prosty. Obiektyw dalej w środku „O” (91,2; 213,75), słupki M2 przesunięte: (80,7/101,7; 213,7/226,2). W `skan_web.py` domyślnie `--kamera-obrot 0` (było 180 dla starej puszki). Po przeniesieniu kamery trzeba powtórzyć kalibrację kamera–Livox (szachownica).
 **Montaż: złącze taśmy kamery w stronę dolnej ścianki (do maliny).** Obrócona odwrotnie kamera trafi obiektywem 12 mm obok okna.
+
+## Kamera – sprawdzenie z rysunkiem i pomiarem Piotra (11.12.2026, 18:17)
+Piotr przysłał rysunek wymiarowy CM3 Wide i zdjęcia suwmiarki: płytka ok. 25 × 23,9, obudowa obiektywu 10,8 × 10,8, 4 mm od krawędzi ze złączem taśmy; środek obiektywu 9,46 mm od tej krawędzi, w osi pary otworów bliższej złączu i w połowie między otworami lewo–prawo (21 mm). Model (`KAM`, `KAM_OTW`, złącze w stronę −y) zgadza się z tym – bez zmian.
