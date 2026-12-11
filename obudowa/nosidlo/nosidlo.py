@@ -534,7 +534,7 @@ def puszka():
     for dz in (-1, 1):
         b -= walec_os('y', lx, Z0 + lz + dz * (lwy / 2 - lsz / 2), 0, BY1 - SC - 1, BY1 + 1, lsz / 2)
     # kabel baterii: otwor O8 w prawej sciance
-    b -= walec_os('x', 172.5, zd + 12, 0, BX1 - SC - 1, BX1 + 1, 4.0)
+    # 11.12 17:57: otwor kabla baterii w prawej sciance (y 172,5) usuniety - kabel wchodzi przez dno (KABEL_DNO)
     # wylacznik O12 w gornej sciance
     b -= walec_os('y', WYL[0], Z0 + WYL[1], 0, BY1 - SC - 1, BY1 + 1, WYL[2])
     b -= kost(WYL[0] - 0.95, BY1 - SC - 1, Z0 + WYL[1] + WYL[2] - 0.5, WYL[0] + 0.95, BY1 + 1, Z0 + WYL[1] + WYL[2] + 0.9)   # wpust 1,9 x 0,9
@@ -780,7 +780,6 @@ def rysunek_puszki(plik):
     for x, y in RPI_OTW: ax.text(x, y - 5, 'M2,5', fontsize=5, ha='center')
     for x, y in PRZ_OTW: ax.add_patch(Circle((x, y), 3.5, fc='none', ec='darkorange', lw=0.8)); ax.text(x, y - 6, 'M3', fontsize=5, ha='center')
     ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
-    ax.annotate('zasilanie z baterii', (BX1, 172.5), (BX1 + 12, 172.5), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('wyłącznik Ø12,2 + wpust', (WYL[0], BY1), (WYL[0] - 30, BY1 + 18), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('żaluzje (powietrze\nz zewnątrz)', (BX1, 121), (BX1 + 12, 118), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('karta SD', (BX0, RPI[1] + 28), (BX0 - 26, RPI[1] + 28), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))

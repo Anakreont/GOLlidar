@@ -122,7 +122,7 @@ Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – 
 - wyjście przy baterii na tył płyty: ażur **Ø26 (174,5; 77,2)** – na prawo od uchwytu baterii, częściowo pod jego krawędzią – albo **Ø14 (201; 102,3)** tuż pod puszką;
 - po tylnej stronie płyty w górę;
 - wejście do puszki: ażur **Ø26 (191; 220,1)** pod puszką + **otwór Ø14 w dnie puszki** w tym samym miejscu (`KABEL_DNO`) – w środku obok XH-M609, nad nim nic nie stoi.
-- Na tyle płyty kabel leży między płytą a panelem szelek – lepiej dwa cienkie przewody silikonowe niż gruby okrągły; przypiąć trytytkami przez ażur. Otwór w prawej ściance (y 172,5) został jako zapasowy.
+- Na tyle płyty kabel leży między płytą a panelem szelek – lepiej dwa cienkie przewody silikonowe niż gruby okrągły; przypiąć trytytkami przez ażur. Otwór w prawej ściance (y 172,5) usunięty 11.12 17:57 – niepotrzebny.
 
 ## Diody NAGRYWA / STOP (11.12.2026, 17:30–17:52)
 - Oprawki Piotra: dioda 5 mm, gwint oprawki Ø7,5 → **2 otwory Ø7,7 w lewej ściance pod przyciskami** (y 140 i 175, oś 42,5 mm nad płytą, 14 mm pod osią przycisków): zielona pod START, czerwona pod STOP.
