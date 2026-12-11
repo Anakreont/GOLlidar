@@ -421,6 +421,7 @@ RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm -
 PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL4016), dlugoscia wzdluz y; lapki 12 x 63 wzdluz y. Bylo:    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1)]
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
+WAGO_H = 26.0                                      # 11.12 18:23 (Piotr): podest pod WAGO ponad przetwornica 5 V (6 + 18 = 24 mm nad dnem)
 # 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
 # i otwor w dnie puszki - bez wiercenia, kabel niewidoczny z wierzchu. Wyjscie przy baterii: azur O26 (174,5; 77,2) albo O14 (201; 102,3)
 KABEL_DNO = (191.0, 220.1, 7.0)
@@ -529,7 +530,9 @@ def puszka():
                 b -= walec(x, y, zd + hs - 9, zd + hs + 1, 1.25)
     b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
-    # 11.12 17:23: bez kieszeni - WAGO przyklejane na plaskie dno (pole WAGO_POLE, x 76-97, y 228-302)
+    # 11.12 17:23: bez kieszeni - WAGO przyklejane; 18:23: na podescie 26 mm ponad przetwornica 5 V
+    wx0, wy0, wx1, wy1 = WAGO_POLE
+    b += kost(wx0, wy0, zd - 0.5, wx1, wy1, zd + WAGO_H)          # pelny (wypelnienie robi slicer)
     b -= walec(KABEL_DNO[0], KABEL_DNO[1], Z0 - 1, zd + 1, KABEL_DNO[2])          # kabel baterii przez dno (nad azurem plyty)
     # mostki na trytytki: na dnie, a nad kanalem masztu na jego dachu
     pw, ph, pn, ps, pg = MOSTEK
@@ -789,7 +792,7 @@ def rysunek_puszki(plik):
         ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5, zorder=5))
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
-    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
+    ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, f'WAGO\n221-415\n(przykleić\nna podeście\n{WAGO_H:g} mm)', ha='center', va='center', fontsize=6, color='#36a')
     ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 9.46), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] - 14, KAM[1] + 4, 'kamera w pokrywie\n(obiektyw w „O”)', fontsize=6, color='crimson', va='center', ha='right')

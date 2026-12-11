@@ -150,3 +150,6 @@ Kamera obrócona o 180°: złącze taśmy w stronę −y (do gniazda CSI maliny,
 
 ## Kamera – sprawdzenie z rysunkiem i pomiarem Piotra (11.12.2026, 18:17)
 Piotr przysłał rysunek wymiarowy CM3 Wide i zdjęcia suwmiarki: płytka ok. 25 × 23,9, obudowa obiektywu 10,8 × 10,8, 4 mm od krawędzi ze złączem taśmy; środek obiektywu 9,46 mm od tej krawędzi, w osi pary otworów bliższej złączu i w połowie między otworami lewo–prawo (21 mm). Model (`KAM`, `KAM_OTW`, złącze w stronę −y) zgadza się z tym – bez zmian.
+
+## Podest pod WAGO (11.12.2026, 18:23)
+Pole WAGO (x 76–97, y 228–302) podniesione: podest 26 mm nad dnem (przetwornica 5 V kończy się na 24 mm). WAGO przyklejane na wierzch podestu; nad nim do wieczka 44 mm. Podest pełny – wypełnienie ustawia slicer.
