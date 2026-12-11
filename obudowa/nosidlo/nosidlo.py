@@ -95,7 +95,7 @@ KANAL = (99.5, 150.5, 13.0)   # 4.12 17:21: maszt 50 + 2 x 0,5 mm luzu, scianki 
 # 4.12 (Piotr): XH-M609 po prawej, blisko wejscia kabla baterii (obrocony 90 st., wyswietlacz czyta sie z boku),
 # XL4016 po lewej; wymiary: srodek x, y, wymiar x, wymiar y, rozstaw otworow x, y, wysokosc
 # 11.12.2026 17:13 (Piotr): XH-M609 obrocony poziomo - dluzszy bok wzdluz x, cyfry czytane normalnie, zaciski u gory (do wylacznika)
-XHM = (182.0, 262.0, 57.0, 42.0, 50.6, 35.6, 19.0)   # 17:15: wyzej, tuz pod wylacznikiem
+XHM = (182.0, 252.0, 57.0, 42.0, 50.6, 35.6, 19.0)   # 17:59: 1 cm nizej (plytka y 231-273)
 KSC = 1.6                                             # grubosc scianek i dna kanalu (bylo 2)
 # 11.12.2026: wyswietlacz NIE jest na srodku modulu - ze zdjec Piotra (rozstaw otworow 35,6 x 50,6 jako skala) srodek
 # wyswietlacza 4,6 mm w lewo i 10,7 mm w dol od srodka otworow (uklad plyty); ramka wyswietlacza ok. 16,3 x 23,9

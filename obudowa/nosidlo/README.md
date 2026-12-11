@@ -133,3 +133,6 @@ Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – 
 - Napis „GOLlidar” 134 mm (środek (125; 214)), „www.goltech.pl” 96 mm pod nim (środek (125; 193)). **Oś obiektywu w środku „O” (91,2; 213,75)**, okno Ø14 bez fazy – z litery zostaje wgłębiony pierścień ok. 3,4 mm wokół obiektywu.
 - Słupki M2 kamery liczone od `KAM` (płytka 25 × 23,86, złącze taśmy w stronę +y, do maliny). Kamera wisi pod wieczkiem nad nakładką GPIO (ok. 15 mm odstępu), z nikim nie koliduje (sprawdzone w modelu).
 - Próbka `druk/pokrywa_probka_kamera_okienko.stl` obejmuje nowe miejsce kamery i okienko XH-M609.
+
+## XH-M609 1 cm niżej (11.12.2026, 17:59)
+Środek (182; 252), płytka y 231–273; okienko w wieczku (192,7; 247,4). Do wyłącznika ok. 11 mm, do napisu ok. 20 mm.
