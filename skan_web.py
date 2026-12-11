@@ -787,6 +787,40 @@ def watek_przyciski(pin_start, pin_stop, stop_s):
     KONIEC.wait()
 
 
+# ----------------------------------------------------------------------------- diody na puszce (11.12.2026)
+def watek_diody(pin_z, pin_c):
+    """Zielona: swieci ciagle = nagrywa i LiDAR daje dane; miga szybko = nagrywa, ale brak danych z LiDAR-u > 2 s.
+    Czerwona: swieci ciagle = nie nagrywa (gotowy / zatrzymane); 3 szybkie migniecia = wlasnie zatrzymano.
+    Po starcie programu obie mrugaja raz (test diod). Dioda: GPIO -> rezystor 330 R -> anoda, katoda -> GND."""
+    try:
+        from gpiozero import LED
+        z, c = LED(pin_z), LED(pin_c)
+    except Exception as e:
+        print(f"diody: GPIO{pin_z}/GPIO{pin_c} niedostepne ({e})")
+        return
+    z.on(); c.on(); time.sleep(0.6); z.off(); c.off(); time.sleep(0.3)
+    print(f"diody: zielona = GPIO{pin_z}, czerwona = GPIO{pin_c}")
+    bylo = False
+    while not KONIEC.is_set():
+        nagr = STAN["nagrywa"]
+        if bylo and not nagr:                      # przejscie nagrywanie -> stop: 3 migniecia czerwonej
+            z.off()
+            for _ in range(3):
+                c.on(); time.sleep(0.12); c.off(); time.sleep(0.12)
+        bylo = nagr
+        if nagr:
+            c.off()
+            dane = time.time() - STAN["l2_chm_t"] < 2.0
+            if dane:
+                z.on()
+            else:
+                z.toggle()
+        else:
+            z.off(); c.on()
+        time.sleep(0.15)
+    z.off(); c.off()
+
+
 KOL_POM = ("czas_ns;godzina;pomieszczenie;rodzaj_oprawy;punktow_w_oprawie;liczba_opraw;punktow_razem;uwagi;"
            "wysokosc_wzgl_m;budynek;kondygnacja;moc_punktu_W;moc_razem_W;wpis")
 ZN_SYSTEMOWE = ("AUTO_", "PRZEKROJ_", "PAUZA_", "KONDYGNACJA ", "FOTO ", "LIDAR_POZIOMY ", "POM ", "GRZ ", "OKN ", "EDYCJA ", "USUNIETO ")
@@ -2434,6 +2468,8 @@ def main():
     ap.add_argument("--przycisk-start", type=int, default=5, help="GPIO przycisku START (pin 29, drugi styk do GND pin 30); -1 = bez przyciskow")
     ap.add_argument("--przycisk-stop", type=int, default=6, help="GPIO przycisku STOP (pin 31, drugi styk do GND pin 30)")
     ap.add_argument("--przycisk-stop-s", type=float, default=1.0, help="STOP dziala po przytrzymaniu tylu sekund")
+    ap.add_argument("--dioda-zielona", type=int, default=13, help="GPIO zielonej diody NAGRYWA (pin 33, GND pin 34; rezystor 330 R); -1 = bez diod")
+    ap.add_argument("--dioda-czerwona", type=int, default=19, help="GPIO czerwonej diody STOP / gotowy (pin 35, GND pin 39; rezystor 330 R)")
     ap.add_argument("--katalog", default=os.path.expanduser("~/skany"))
     ap.add_argument("--port", type=int, default=8080)
     ARGS = ap.parse_args()
@@ -2454,6 +2490,8 @@ def main():
         watki.append((watek_kamera, ()))
     if ARGS.przycisk_start >= 0:
         watki.append((watek_przyciski, (ARGS.przycisk_start, ARGS.przycisk_stop, ARGS.przycisk_stop_s)))
+    if ARGS.dioda_zielona >= 0:
+        watki.append((watek_diody, (ARGS.dioda_zielona, ARGS.dioda_czerwona)))
     for f, a in watki:
         threading.Thread(target=f, args=a, daemon=True).start()
     try:

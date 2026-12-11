@@ -108,6 +108,8 @@ XHM_SL = WEW - (XHM[6] - 1.8) - 1.5             # XH-M609: 19 mm z lutami pod pl
 XL_SL = 15.0                                  # XL4016 na slupkach 15 mm, pod nim 2 x WAGO 221-415 (30 x 18,6 x 8,4)
 WAGO = (30.0, 18.6, 8.4)
 WAGO_POZ = [(70.5, 256.7), (70.5, 288.7)]     # srodki kieszeni pod XL4016 (30 wzdluz y), wejscia przewodow w strone kanalu (+x)
+DIODY = [140.0, 175.0]                         # 11.12 17:52: oprawki diod 5 mm (gwint O7,5) pod przyciskami: zielona (START), czerwona (STOP)
+DIODY_Z = DNO + 40.0                           # os diod nad plyta (14 mm pod osia przyciskow)
 PRZYC = [140.0, 175.0]                        # 2 przyciski O12 (START, STOP) w lewej sciance przy malinie: y
 PRZYC_Z = DNO + 54.0   # 11.12 15:38: wyzej, nad podniesiona malina z nakladka GPIO                          # os przyciskow nad plyta (nad malina i wtyczkami GPIO)
 # mocowanie puszki niewidoczne: 4 slupki w srodku (te same co pod sruby pokrywy), w dole slupka otwor O4,5 i kieszen
@@ -296,7 +298,7 @@ def grawer_poly(txt=GRAWER, wys=11.0):
 
 # 11.12.2026 17:10 (Piotr): napis wysrodkowany na wieczku (os x = 125) i drugi wiersz z adresem; oba miedzy oknem kamery
 # (do y 135) a okienkiem XH-M609 (od y 206,8), wiec pelna szerokosc bez kolizji
-NAPISY_POKRYWY = [(GRAWER, 104.0, (125.0, 181.0)), ('www.goltech.pl', 84.0, (125.0, 162.0))]
+NAPISY_POKRYWY = [(GRAWER, 134.0, (125.0, 214.0)), ('www.goltech.pl', 96.0, (125.0, 193.0))]   # 17:53: O = okno kamery
 
 
 def napis_pokrywy(txt=GRAWER, dl=110.0, srodek=(130.0, 160.0)):
@@ -425,9 +427,11 @@ KABEL_DNO = (191.0, 220.1, 7.0)              # plaskie dno na przyklejenie WAGO 
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
 # czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
-KAM_OTW = [(90.0 + s * 10.5, y) for s in (-1, 1) for y in (114.5, 127.0)]   # slupki M2 bez zmian (plytka do nich pasuje)
-KAM = (90.0, 120.75 + 6.15)                        # os obiektywu kamery (pokrywa), zlacze tasmy w strone +y
-KAM_R = 7.0                                        # okno O14 (byl O13) + faza 1 mm od zewnatrz - zapas na tolerancje
+# 11.12 17:53 (Piotr): kamera "wtopiona" w litere O napisu GOLlidar - os obiektywu w srodku O (napis 134 mm, srodek (125; 214)),
+# okno O14 wycina srodek litery, z litery zostaje wglebiony pierscien ok. 3,4 mm wokol obiektywu; bez fazy (zjadalaby pierscien)
+KAM = (91.21, 213.75)                              # os obiektywu kamery (pokrywa), zlacze tasmy w strone +y
+KAM_OTW = [(KAM[0] + s * 10.5, KAM[1] - 6.15 + t * 6.25) for s in (-1, 1) for t in (-1, 1)]   # otwory M2 plytki 21 x 12,5
+KAM_R = 7.0                                        # okno O14
 KOM = (188.0, 111.0, 212.0, 133.0)                 # komora czujnika temp./wilg. (SHT40), oddzielona scianka
 # 11.12 15:38: slupek (118; 192,5) jest pod malina - zostaje tylko jego dol (nakretka M4 do plyty), bez wkretu pokrywy;
 # lewy gorny wkret pokrywy przeniesiony nad kanal masztu (w rogu stoi XL4016)
@@ -537,6 +541,8 @@ def puszka():
     # 2 przyciski zwierne O12 (START, STOP) w lewej sciance przy malinie
     for y in PRZYC:
         b -= walec_os('x', y, Z0 + PRZYC_Z, 0, BX0 - 1, BX0 + SC + 1, 6.1)
+    for y in DIODY:                                                               # oprawki diod: otwor O7,7
+        b -= walec_os('x', y, Z0 + DIODY_Z, 0, BX0 - 1, BX0 + SC + 1, 3.85)
     for y, t in zip(PRZYC, ('START', 'STOP')):                                   # podpisy nad otworami (5.12.2026)
         b -= napis_sciany_lewej(t, y, Z0 + PRZYC_Z + 11.5)
     # przewiew: gorna scianka nad malina, dolna pod malina
@@ -568,7 +574,6 @@ def pokrywa():
     for x, y in KAM_OTW:
         p += walec(x, y, zg - 9, zg, 2.3) - walec(x, y, zg - 10, zg - 1, 0.8, 24)
     p -= walec(KAM[0], KAM[1], zg - 1, zg + POKR + 1, KAM_R)
-    p -= m3.Manifold.cylinder(1.01, KAM_R, KAM_R + 1.0, 64).translate([KAM[0], KAM[1], zg + POKR - 1.0])   # faza od zewnatrz
     # okno wyswietlacza XH-M609 (napiecie baterii widac bez otwierania)
     ox, oy = XHM_OKNO_SR
     p -= kost(ox - XHM_OKNO[0] / 2, oy - XHM_OKNO[1] / 2, zg - 1, ox + XHM_OKNO[0] / 2, oy + XHM_OKNO[1] / 2, zg + POKR + 1)
@@ -761,7 +766,7 @@ def rysunek_puszki(plik):
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
-    ax.add_patch(Rectangle((KAM[0] - 12.5, 112.5), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
+    ax.add_patch(Rectangle((KAM[0] - 12.5, KAM[1] - 14.4), 25, 23.86, fc='none', ec='crimson', ls='--', lw=1)); ax.add_patch(Circle(KAM, KAM_R, fc='none', ec='crimson', lw=1))
     ax.text(KAM[0], KAM[1] - 13.5 + 30, '', fontsize=6)
     ax.text(KAM[0] + 15, KAM[1] + 2, 'kamera\n(w pokrywie,\ntaśmą do góry)', fontsize=6.5, color='crimson', va='center')
     kx0, ky0, kx1, ky1 = KOM
@@ -789,6 +794,9 @@ def rysunek_puszki(plik):
         for sx in (-1, 1):
             for sy in (-1, 1):
                 ax.add_patch(Circle((cx + sx * rx / 2, cy + sy * ry / 2), 3.2, fc='none', ec='#a60', lw=0.7))
+    for y, kol in zip(DIODY, ('#2a2', '#d22')):
+        ax.add_patch(Circle((BX0 - 9, y), 3.85, fc=kol, ec='k', lw=0.6))
+    ax.text(BX0 - 9, DIODY[0] - 8, 'diody\nØ7,7\n(niżej)', fontsize=5, ha='center', va='top')
     for y, t in zip(PRZYC, ('START', 'STOP')):
         ax.add_patch(Circle((BX0 + SC / 2, y), 6.1, fc='#fdd', ec='#a00', lw=0.9))
         ax.annotate(f'{t} Ø12', (BX0, y), (BX0 - 30, y + 4), fontsize=7, va='center', color='#a00', arrowprops=dict(arrowstyle='->', lw=0.7, color='#a00'))

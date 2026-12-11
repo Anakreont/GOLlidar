@@ -123,3 +123,13 @@ Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – 
 - po tylnej stronie płyty w górę;
 - wejście do puszki: ażur **Ø26 (191; 220,1)** pod puszką + **otwór Ø14 w dnie puszki** w tym samym miejscu (`KABEL_DNO`) – w środku obok XH-M609, nad nim nic nie stoi.
 - Na tyle płyty kabel leży między płytą a panelem szelek – lepiej dwa cienkie przewody silikonowe niż gruby okrągły; przypiąć trytytkami przez ażur. Otwór w prawej ściance (y 172,5) został jako zapasowy.
+
+## Diody NAGRYWA / STOP (11.12.2026, 17:30–17:52)
+- Oprawki Piotra: dioda 5 mm, gwint oprawki Ø7,5 → **2 otwory Ø7,7 w lewej ściance pod przyciskami** (y 140 i 175, oś 42,5 mm nad płytą, 14 mm pod osią przycisków): zielona pod START, czerwona pod STOP.
+- Podłączenie: GPIO → rezystor 330 Ω → anoda (dłuższa nóżka), katoda → GND. **Zielona GPIO13 (pin 33), czerwona GPIO19 (pin 35), GND pin 34 / 39.** Diody czerwona / żółta / zwykła zielona (ok. 2 V) – 220–330 Ω; niebieska / biała – 47–100 Ω. Diody „12 V” z wbudowanym rezystorem z 3,3 V nie zaświecą.
+- `skan_web.py` (`watek_diody`, opcje `--dioda-zielona 13 --dioda-czerwona 19`, -1 wyłącza): zielona ciągle = nagrywa i LiDAR daje dane, miga szybko = nagrywa, ale brak danych z LiDAR-u > 2 s; czerwona ciągle = nie nagrywa (gotowy), 3 mignięcia = właśnie zatrzymano; po starcie programu obie mrugają raz (test).
+
+## Kamera w literze „O” (11.12.2026, 17:53)
+- Napis „GOLlidar” 134 mm (środek (125; 214)), „www.goltech.pl” 96 mm pod nim (środek (125; 193)). **Oś obiektywu w środku „O” (91,2; 213,75)**, okno Ø14 bez fazy – z litery zostaje wgłębiony pierścień ok. 3,4 mm wokół obiektywu.
+- Słupki M2 kamery liczone od `KAM` (płytka 25 × 23,86, złącze taśmy w stronę +y, do maliny). Kamera wisi pod wieczkiem nad nakładką GPIO (ok. 15 mm odstępu), z nikim nie koliduje (sprawdzone w modelu).
+- Próbka `druk/pokrywa_probka_kamera_okienko.stl` obejmuje nowe miejsce kamery i okienko XH-M609.
