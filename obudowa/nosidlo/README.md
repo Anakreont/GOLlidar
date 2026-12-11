@@ -116,3 +116,10 @@ Opis „Moduł PRZETWORNICY STEP-DOWN z gniazdem USB oraz wtykiem MicroUSB 5V 5A
 - **puszka 46 × 32 × 18 mm (63 mm z uszami), rozstaw otworów ok. 53 mm** – w modelu słupki zmienione z 54 na **53 mm** (pomiar Piotra i opis aukcji się zgadzają); wysokość 18 mm (było założone ≤ 26).
 - Przewód 33 cm z wtykiem micro-USB biegnie z lewego górnego rogu do gniazda maliny (x 53,6, y 151) – nadmiar zwinąć i przypiąć trytytką; nieużywane końcówki (USB-C, gniazdo USB) można odciąć i zaizolować albo zwinąć.
 - Na wejściu Livoxa osobny bezpiecznik ok. 1 A (Livox ok. 6,5 W ≈ 0,35 A przy 18 V).
+
+## Kabel baterii od tyłu płyty (11.12.2026, 17:29)
+Piotr chce, żeby kabel baterii nie był widoczny z wierzchu. Bez wiercenia – przez otwory ażuru już wyciętej płyty (`CNC_plyta_Al3.dxf`, wersja zamówiona 3.12, commit 852fd42):
+- wyjście przy baterii na tył płyty: ażur **Ø26 (174,5; 77,2)** – na prawo od uchwytu baterii, częściowo pod jego krawędzią – albo **Ø14 (201; 102,3)** tuż pod puszką;
+- po tylnej stronie płyty w górę;
+- wejście do puszki: ażur **Ø26 (191; 220,1)** pod puszką + **otwór Ø14 w dnie puszki** w tym samym miejscu (`KABEL_DNO`) – w środku obok XH-M609, nad nim nic nie stoi.
+- Na tyle płyty kabel leży między płytą a panelem szelek – lepiej dwa cienkie przewody silikonowe niż gruby okrągły; przypiąć trytytkami przez ażur. Otwór w prawej ściance (y 172,5) został jako zapasowy.

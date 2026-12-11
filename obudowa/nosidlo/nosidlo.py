@@ -418,7 +418,10 @@ RPI_OTW = [(RPI[0] + a, RPI[1] + b) for a in (3.5, 61.5) for b in (3.5, 52.5)]
 RPI_H = 20.0                                       # 11.12 15:38: slupki 20 mm - malina nad dachem kanalu masztu (18,5 nad plyta)
 PRZ = (40.0, 245.0, 32.0, 46.0)   # 11.12 17:23: lewy gorny rog (miejsce po XL4016), dlugoscia wzdluz y; lapki 12 x 63 wzdluz y. Bylo:    # 11.12 17:14: pod malina, lewy dol (wczesniej zaslaniala gniazda USB/Ethernet maliny) -                 # przetwornica 5 V YJ-240505X: korpus; lapki 63 x 12, M3 co 54 (kompromis: pomiar 53, opis sklepu 55; otwor w uszach O3,5-4 daje luz +-0,5)
 PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1)]
-WAGO_POLE = (76.0, 228.0, 97.0, 302.0)              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
+WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
+# 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
+# i otwor w dnie puszki - bez wiercenia, kabel niewidoczny z wierzchu. Wyjscie przy baterii: azur O26 (174,5; 77,2) albo O14 (201; 102,3)
+KABEL_DNO = (191.0, 220.1, 7.0)              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
 # czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
@@ -515,6 +518,7 @@ def puszka():
     b -= kost(k0, BY1_STARA + 3.0, Z0 - 1, k1, BY1 + 1, Z0 + kh)   # stozki slupkow nie moga wchodzic w kanal masztu
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
     # 11.12 17:23: bez kieszeni - WAGO przyklejane na plaskie dno (pole WAGO_POLE, x 76-97, y 228-302)
+    b -= walec(KABEL_DNO[0], KABEL_DNO[1], Z0 - 1, zd + 1, KABEL_DNO[2])          # kabel baterii przez dno (nad azurem plyty)
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + RPI_H - 3.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -751,6 +755,9 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle(PRZ[:2], PRZ[2], PRZ[3], fc='#f6d9b0', ec='darkorange', lw=1))
     ax.add_patch(Rectangle((PRZ[0] + 10, PRZ[1] - 8.5), 12, 63, fc='none', ec='darkorange', lw=0.7))
     ax.text(PRZ[0] + 16, PRZ[1] + 23, 'przetwornica 5 V\nYJ-240505X', ha='center', va='center', fontsize=6.5, rotation=90)
+    ax.add_patch(Circle(KABEL_DNO[:2], 13.0, fc='none', ec='#999', ls=':', lw=0.8))
+    ax.add_patch(Circle(KABEL_DNO[:2], KABEL_DNO[2], fc='#ffd0d0', ec='#a00', lw=1))
+    ax.text(KABEL_DNO[0], KABEL_DNO[1] - 17, 'kabel baterii\nprzez dno (Ø14)\nnad ażurem Ø26', fontsize=5.5, ha='center', va='center', color='#a00')
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
