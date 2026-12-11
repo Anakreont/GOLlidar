@@ -423,7 +423,13 @@ PRZ_OTW = [(PRZ[0] + PRZ[2] / 2, PRZ[1] + PRZ[3] / 2 + s * 26.5) for s in (-1, 1
 WAGO_POLE = (76.0, 228.0, 97.0, 302.0)
 # 11.12 17:29 (Piotr): kabel baterii od tylu plyty, przez otwor azuru O26 (191; 220,1) w juz wycietej plycie
 # i otwor w dnie puszki - bez wiercenia, kabel niewidoczny z wierzchu. Wyjscie przy baterii: azur O26 (174,5; 77,2) albo O14 (201; 102,3)
-KABEL_DNO = (191.0, 220.1, 7.0)              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
+KABEL_DNO = (191.0, 220.1, 7.0)
+# 11.12 18:05 (Piotr zaznaczyl na rysunku): mostki na trytytki do przywiazania kabli do dna / dachu kanalu masztu.
+# (x, y, kierunek kabla 'x'/'y'); trytytka przechodzi pod mostkiem w poprzek kabla. Przelot 6 x 2,5 mm (trytytki do ok. 5 mm).
+MOSTKI = [(125.7, 297.6, 'x'), (104.7, 282.5, 'y'), (146.0, 282.5, 'y'), (103.9, 244.0, 'y'), (146.4, 241.2, 'y'),
+          (121.6, 211.2, 'x'), (170.7, 206.8, 'x'), (152.1, 189.6, 'y'), (198.9, 187.1, 'y'), (173.8, 147.9, 'x'),
+          (121.6, 131.0, 'y'), (83.1, 125.9, 'y')]
+MOSTEK = (6.0, 2.5, 2.0, 5.0, 1.6)                 # przelot wzdluz kabla, wysokosc przelotu, nozki, szerokosc w poprzek, grubosc gory              # plaskie dno na przyklejenie WAGO 221-415 (30 x 18,6)
 # 11.12.2026 (Piotr, zdjecia po druku): obiektyw nie trafial w okno. Camera Module 3 (Wide) ma obiektyw INACZEJ niz v2:
 # wg rysunku RP-008155 srodek obiektywu 14,4 mm od krawedzi plytki po stronie otworow (otwory 2 i 14,5 od tej krawedzi),
 # czyli prawie w linii drugiego rzedu otworow - 6,15 mm od srodka otworow w strone zlacza tasmy (bylo zalozone 1,25 jak w v2).
@@ -468,7 +474,7 @@ def puszka():
     # slupki maliny
     for x, y in RPI_OTW:
         b += walec(x, y, zd, zd + RPI_H, 3.4) + m3.Manifold.cylinder(8.0, 6.0, 3.4, 48).translate([x, y, zd])   # wysoki slupek ze stozkiem
-        b -= walec(x, y, zd + RPI_H - 9, zd + RPI_H + 1, 1.05)                                              # O2,1, gl. 9: wkret M2,5 x 8
+        b -= walec(x, y, zd + RPI_H - 10, zd + RPI_H + 1, 1.25)                                             # 11.12 18:05: Piotr rozwiercil otwory maliny pod M3 -> O2,5 gl. 10: wkret M3 x 10 (do plastiku)
     # slupki przetwornicy
     for x, y in PRZ_OTW:
         b += walec(x, y, zd, zd + 6, 3.5) - walec(x, y, zd - 2.0, zd + 7, 1.25)              # 4.12: 6 mm, O2,5 gl. 8: wkret M3 x 8
@@ -523,6 +529,19 @@ def puszka():
     # kieszenie na 2 x WAGO 221-415 pod XL4016 (otwarte od strony wejsc przewodow, +x)
     # 11.12 17:23: bez kieszeni - WAGO przyklejane na plaskie dno (pole WAGO_POLE, x 76-97, y 228-302)
     b -= walec(KABEL_DNO[0], KABEL_DNO[1], Z0 - 1, zd + 1, KABEL_DNO[2])          # kabel baterii przez dno (nad azurem plyty)
+    # mostki na trytytki: na dnie, a nad kanalem masztu na jego dachu
+    pw, ph, pn, ps, pg = MOSTEK
+    for mx, my, kier in MOSTKI:
+        na_dachu = k0 - KSC < mx < k1 + KSC and my > BY1_STARA + 1
+        z0 = Z0 + kh + DNO if na_dachu else zd
+        dl = pw + 2 * pn
+        if kier == 'x':
+            m = kost(mx - dl / 2, my - ps / 2, z0 - 0.5, mx + dl / 2, my + ps / 2, z0 + ph + pg) \
+                - kost(mx - pw / 2, my - ps / 2 - 1, z0, mx + pw / 2, my + ps / 2 + 1, z0 + ph)
+        else:
+            m = kost(mx - ps / 2, my - dl / 2, z0 - 0.5, mx + ps / 2, my + dl / 2, z0 + ph + pg) \
+                - kost(mx - ps / 2 - 1, my - pw / 2, z0, mx + ps / 2 + 1, my + pw / 2, z0 + ph)
+        b += m
     # szczelina karty SD (lewa scianka)
     b -= kost(BX0 - 1, RPI[1] + 28 - 8.5, zd + RPI_H - 3.5, BX0 + SC + 1, RPI[1] + 28 + 8.5, zd + RPI_H + 2.5)
     # wyciecia kabli w prawej sciance (otwarte od gory): Ethernet Livoxa i zasilanie z baterii
@@ -763,6 +782,9 @@ def rysunek_puszki(plik):
     ax.add_patch(Circle(KABEL_DNO[:2], 13.0, fc='none', ec='#999', ls=':', lw=0.8))
     ax.add_patch(Circle(KABEL_DNO[:2], KABEL_DNO[2], fc='#ffd0d0', ec='#a00', lw=1))
     ax.text(KABEL_DNO[0], KABEL_DNO[1] - 17, 'kabel baterii\nprzez dno (Ø14)\nnad ażurem Ø26', fontsize=5.5, ha='center', va='center', color='#a00')
+    for mx, my, kier in MOSTKI:
+        w, h = (10.0, 5.0) if kier == 'x' else (5.0, 10.0)
+        ax.add_patch(Rectangle((mx - w / 2, my - h / 2), w, h, fc='#333', ec='k', lw=0.5))
     wx0, wy0, wx1, wy1 = WAGO_POLE
     ax.add_patch(Rectangle((wx0, wy0), wx1 - wx0, wy1 - wy0, fc='#e8f4ff', ec='#36a', lw=0.9, ls='--'))
     ax.text((wx0 + wx1) / 2, (wy0 + wy1) / 2, 'WAGO\n221-415\n(przykleić)', ha='center', va='center', fontsize=6, color='#36a')
@@ -777,7 +799,7 @@ def rysunek_puszki(plik):
     ax.add_patch(Rectangle((131, 113), 22.8, 7.3, fc='#cde', ec='navy', lw=0.8)); ax.text(142.4, 124, 'antena', fontsize=6.5, ha='center', color='navy')
     for x, y in SRUBY_POKR: ax.add_patch(Circle((x, y), 4.8, fc='#ddd', ec='k', lw=0.7)); ax.add_patch(Circle((x, y), 1.3, fc='w', ec='k', lw=0.5))
     ax.text(BX0, BY0 - 9, 'szare słupki: od góry wkręt M3 pokrywy, w dole nakrętka M4 wsuwana z boku – śruba M4×16 stożkowa od pleców przez płytę (mocowanie niewidoczne)', fontsize=7)
-    for x, y in RPI_OTW: ax.text(x, y - 5, 'M2,5', fontsize=5, ha='center')
+    for x, y in RPI_OTW: ax.text(x, y - 5, 'M3', fontsize=5, ha='center')
     for x, y in PRZ_OTW: ax.add_patch(Circle((x, y), 3.5, fc='none', ec='darkorange', lw=0.8)); ax.text(x, y - 6, 'M3', fontsize=5, ha='center')
     ax.annotate('kabel Livoxa z masztu', (132.5, BY1), (140, BY1 + 12), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
     ax.annotate('wyłącznik Ø12,2 + wpust', (WYL[0], BY1), (WYL[0] - 30, BY1 + 18), fontsize=7, va='center', arrowprops=dict(arrowstyle='->', lw=0.7))
