@@ -173,3 +173,20 @@ Wcięcie U na przewody (11.12, 18:34): w przedniej ściance kieszeni nad GPS, 8 
 
 ## Prowadnice czujnika SHT40 (11.12.2026, 20:48)
 Piotr zmierzył płytkę suwmiarką: szerokość ok. 12,5 mm (było założone 16 – rowki za szeroko). Prowadnice przerobione (`SHT_PLYTKA = (12.5, 1.6)`): rowki 1,5 mm głębokie, luz 0,3 mm na stronę i 0,2 mm na grubość; płytka wsuwana od góry, otworami montażowymi w dół. Płytka 12,5 × 1,6 wchodzi, 13,5 już nie.
+
+## Wykaz śrub i wkrętów (15.12.2026)
+Stan konstrukcji z 11.12 (bez XL4016, malina na M3, osłona Livoxa od spodu, nóżki).
+| Gdzie | Śruba / wkręt | Szt. | Nakrętka |
+|---|---|---|---|
+| maszt → płyta | M5 × 12 stożkowa (od pleców, otwory sfazowane) | 3 | M5 zwykła + klej do gwintów (samokontrująca weszłaby tylko ok. 4 mm; M5 × 16 dotknęłaby dachu kanału puszki 13 mm) |
+| pas Livoxa → maszt | M5 × 16 (łeb walcowy/imbus) – M5 × 12 za krótka na 5 + 3 mm + samokontrującą | 2 | M5 samokontrująca |
+| uchwyt baterii → płyta | M5 stożkowa, długość wg grubości dna uchwytu (płyta 3 + dno do pogłębienia Ø10 + nakrętka) | 2 | M5 w pogłębieniach uchwytu |
+| puszka → płyta | M4 × 16 stożkowa | 4 | M4 zwykła w kieszeniach słupków |
+| nóżki | M4 × 12 (docisk) | 2 | M4 zwykła, wsuwana z boku |
+| Livox → półka pasa (przez osłonę) | M3 × 10 (bez osłony M3 × 6) | 4 | gwint w Livoxie |
+| malina | wkręt M3 × 10 do plastiku | 4 | – |
+| wieczko | wkręt M3 × 10 do plastiku | 6 | – |
+| XH-M609 | wkręt M3 × 8 do plastiku | 4 | – |
+| YJ-240505X | wkręt M3 × 8 do plastiku | 2 | – |
+| kamera | wkręt M2 × 6 do plastiku | 4 | – |
+Razem: M5 – 3 stożk. × 12, 2 stożk. (uchwyt), 2 × 16, nakrętki 7; M4 – 4 stożk. × 16, 2 × 12, nakrętki 6; M3 – 4 × 10 do Livoxa; do plastiku M3 × 10 – 10, M3 × 8 – 6, M2 × 6 – 4. Wkręty M3 do plastiku można zastąpić blachowkrętami 2,9 × 9,5.
