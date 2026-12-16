@@ -789,7 +789,8 @@ def watek_przyciski(pin_start, pin_stop, stop_s):
 
 # ----------------------------------------------------------------------------- diody na puszce (11.12.2026)
 def watek_diody(pin_z, pin_c):
-    """Zielona: swieci ciagle = nagrywa i LiDAR daje dane; miga szybko = nagrywa, ale brak danych z LiDAR-u > 2 s.
+    """Zielona: miga wolno (1 s swieci / 1 s zgaszona) = nagrywa i LiDAR daje dane (16.12.2026, prosba Piotra);
+    miga szybko = nagrywa, ale brak danych z LiDAR-u > 2 s.
     Czerwona: swieci ciagle = nie nagrywa (gotowy / zatrzymane); 3 szybkie migniecia = wlasnie zatrzymano.
     Po starcie programu obie mrugaja raz (test diod). Dioda: GPIO -> rezystor 330 R -> anoda, katoda -> GND."""
     try:
@@ -812,7 +813,7 @@ def watek_diody(pin_z, pin_c):
             c.off()
             dane = time.time() - STAN["l2_chm_t"] < 2.0
             if dane:
-                z.on()
+                z.value = int(time.time()) % 2 == 0       # wolne miganie 0,5 Hz
             else:
                 z.toggle()
         else:
