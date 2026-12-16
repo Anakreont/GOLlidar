@@ -789,10 +789,15 @@ def watek_przyciski(pin_start, pin_stop, stop_s):
 
 # ----------------------------------------------------------------------------- diody na puszce (11.12.2026)
 def watek_diody(pin_z, pin_c):
-    """Zielona: miga wolno (1 s swieci / 1 s zgaszona) = nagrywa i LiDAR daje dane (16.12.2026, prosba Piotra);
-    miga szybko = nagrywa, ale brak danych z LiDAR-u > 2 s.
-    Czerwona: swieci ciagle = nie nagrywa (gotowy / zatrzymane); 3 szybkie migniecia = wlasnie zatrzymano.
-    Po starcie programu obie mrugaja raz (test diod). Dioda: GPIO -> rezystor 330 R -> anoda, katoda -> GND."""
+    """Sygnalizacja dwiema diodami (16.12.2026, uklad uzgodniony z Piotrem):
+    czerwona ciagle         = gotowy, nie nagrywa
+    zielona wolno miga      = nagrywa, wszystko OK (1 s / 1 s)
+    zielona szybko miga     = nagrywa, ale brak danych z Livoxa > 2 s
+    obie ciagle             = start programu, czekanie na Livoxa (jeszcze nie nagrywac)
+    na przemian             = BLAD: Livox nie odpowiada (> 40 s od startu albo zniknal), karta < 2 GB wolnego
+    obie razem wolno migaja = OSTRZEZENIE (tylko poza nagrywaniem): nie odpowiada GPS / SHT40 / barometr / kamera
+    czerwona 3 migniecia    = wlasnie zatrzymano.
+    Po starcie programu obie mrugaja raz (test diod)."""
     try:
         from gpiozero import LED
         z, c = LED(pin_z), LED(pin_c)
@@ -801,21 +806,51 @@ def watek_diody(pin_z, pin_c):
         return
     z.on(); c.on(); time.sleep(0.6); z.off(); c.off(); time.sleep(0.3)
     print(f"diody: zielona = GPIO{pin_z}, czerwona = GPIO{pin_c}")
-    bylo = False
+    t0, bylo, livox_byl, wolne, t_dysk = time.time(), False, False, 1e12, 0.0
+
+    def ostrzezenia(teraz):
+        if teraz - t0 < 20:                                # czujniki maja chwile na rozruch
+            return False
+        o = STAN["ost"]
+        if not ARGS.bez_gps and teraz - o["gps"] > 5:
+            return True
+        if not ARGS.bez_sht and teraz - STAN["sht_t"] > 10:
+            return True
+        if not ARGS.bez_baro and teraz - o["baro"] > 5:
+            return True
+        kam_wl = ARGS.kamera == "tak" or (ARGS.kamera == "auto" and (STAN["kam_ost"] > 0 or STAN["kam_blad"] not in ("", "brak python3-picamera2")))
+        return kam_wl and teraz - STAN["kam_ost"] > 5
+
     while not KONIEC.is_set():
+        teraz = time.time()
+        if teraz - t_dysk > 10:
+            try:
+                wolne = shutil.disk_usage(ARGS.katalog).free
+            except OSError:
+                pass
+            t_dysk = teraz
         nagr = STAN["nagrywa"]
-        if bylo and not nagr:                      # przejscie nagrywanie -> stop: 3 migniecia czerwonej
+        if bylo and not nagr:                              # przejscie nagrywanie -> stop: 3 migniecia czerwonej
             z.off()
             for _ in range(3):
                 c.on(); time.sleep(0.12); c.off(); time.sleep(0.12)
         bylo = nagr
-        if nagr:
+        livox_ok = ARGS.livox == "nie" or livox_aktywny()
+        livox_byl = livox_byl or livox_ok
+        wolno = int(teraz) % 2 == 0                        # 0,5 Hz
+        blad = wolne < 2e9 or (not livox_ok and (livox_byl or teraz - t0 > 40))
+        if blad:                                           # na przemian
+            z.value, c.value = wolno, not wolno
+        elif nagr:
             c.off()
-            dane = time.time() - STAN["l2_chm_t"] < 2.0
-            if dane:
-                z.value = int(time.time()) % 2 == 0       # wolne miganie 0,5 Hz
+            if teraz - STAN["l2_chm_t"] < 2.0:
+                z.value = wolno
             else:
                 z.toggle()
+        elif not livox_ok:                                 # start: czekamy na Livoxa
+            z.on(); c.on()
+        elif ostrzezenia(teraz):
+            z.value = c.value = wolno
         else:
             z.off(); c.on()
         time.sleep(0.15)
