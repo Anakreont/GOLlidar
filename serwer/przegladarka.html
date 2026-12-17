@@ -1635,7 +1635,8 @@ async function l3Foto(){   // 17.12.2026: kolory z kamery plecaka (api/l2_kolory
  const kl=L3.klucz,g=matchMedia('(min-width:900px)').matches;$('l3info').textContent='Wczytuję kolory z kamery…';
  try{const r=await fetch('api/l2_kolory?n='+encodeURIComponent(S.n)+'&w='+$('l3wer').value+(g?'&g=1':''));
   if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}
-  const b=new Uint8Array(await r.arrayBuffer());if(L3.klucz!=kl)return;L3.rgb=b;L3.rgbK=kl;$('l3info').textContent='Kolory z kamery: '+Math.round(b.length/3).toLocaleString('pl')+' pkt (szare = poza kadrem kamery)';l3Kolory()}
+  const b=new Uint8Array(await r.arrayBuffer());if(L3.klucz!=kl)return;L3.rgb=b;L3.rgbK=kl;if(+$('l3pkt').value<4){$('l3pkt').value=4;l3Pkt()}   // 17.12: zdjecia czytelne dopiero przy wiekszym punkcie (Piotr)
+ $('l3info').textContent='Kolory z kamery: '+Math.round(b.length/3).toLocaleString('pl')+' pkt (szare = poza kadrem kamery)';l3Kolory()}
  catch(e){$('l3info').textContent='Kolory z kamery niedostępne: '+e.message;if(typeof dymek=='function')dymek('Kolory z kamery niedostępne: '+e.message,1);$('l3kol').value='z';l3Kolory();l3FotoB()}}
 function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
  for(let i=a;i<b;i++){const z=P[3*i+2];let k;
