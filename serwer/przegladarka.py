@@ -1245,7 +1245,7 @@ def stan_l2(n, k):
             'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)), 'wzorcowe': wzorcowe(k), 'ostrzezenia': ostrzezenia_l2(wy),
             'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Livox Mid-360 (cudzy rosbag)' if czujnik_bag(k) == 'livox' else 'Unitree L2',
             'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd')),
-                         'kolor': os.path.exists(os.path.join(wy, 'petle', 'chmura_kolor.npz')), 'kamery': os.path.exists(os.path.join(wy, 'petle', 'kamery.json')), 'plaszczyzny': os.path.exists(os.path.join(wy, 'petle', 'plaszczyzny.json'))},     # 17.12.2026: kolory z kamery
+                         'kolor': os.path.exists(os.path.join(wy, 'petle', 'chmura_kolor.npz')), 'kamery': os.path.exists(os.path.join(wy, 'petle', 'kamery.json')), 'plaszczyzny': os.path.exists(os.path.join(wy, 'petle', 'plaszczyzny.json')), 'siatka': os.path.exists(os.path.join(wy, 'petle', 'siatka.bin'))},     # 17.12.2026: kolory z kamery
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
             'narzedzia': {w_: W_L2N.get((n, w_)) for w_ in ('bez', 'petle') if W_L2N.get((n, w_))}}
 
@@ -1313,7 +1313,7 @@ def automat():
 # Link https://lidar.bms.co.pl/k/<klucz> -> ciasteczko "klient" -> widok tylko do odczytu wybranych nagran: 3D (z przekrojem, pomiarem,
 # filmem), Plan (pomiar), Zdjecia; pobieranie PDF / DXF / LAS wg zaznaczen. Bez edycji, przeliczania, innych budynkow, surowych danych.
 UDOST_LOCK = threading.Lock()
-KLIENT_GET = {'/', '/api/ja', '/api/sesje', '/api/sesja', '/api/l2_plan', '/api/l2_chmura', '/api/l2_ciecie', '/api/klatki', '/klatka', '/plik', '/api/l2_kamery', '/api/l2_kolory', '/api/l2_plaszczyzny',
+KLIENT_GET = {'/', '/api/ja', '/api/sesje', '/api/sesja', '/api/l2_plan', '/api/l2_chmura', '/api/l2_ciecie', '/api/klatki', '/klatka', '/plik', '/api/l2_kamery', '/api/l2_kolory', '/api/l2_plaszczyzny', '/api/l2_siatka',
               '/static/three.module.js', '/static/OrbitControls.js'}
 
 
@@ -1612,6 +1612,20 @@ class H(BaseHTTPRequestHandler):
             pl['kond_reczne'] = json.load(open(pk_, encoding='utf-8')) if os.path.isfile(pk_) else {}
             pl['ustawienia'] = ustawienia(wy)
             return self._json(pl)
+        if u.path == '/api/l2_siatka':
+            # 17.12.2026 wieczorem: model z tekstura (l2/kolor_siatka.py): f=bin (siatka), jpg&i= (atlas), glb (do pobrania)
+            wy = os.path.join(k, '_wynik', 'l2', 'petle'); f = q.get('f', 'bin')
+            try:
+                i = int(q.get('i', '0'))
+            except ValueError:
+                i = 0
+            pk = {'bin': 'siatka.bin', 'jpg': f'siatka_{i}.jpg', 'glb': 'siatka.glb'}.get(f)
+            if not pk or not os.path.isfile(os.path.join(wy, pk)):
+                return self._json({'blad': 'brak modelu z tekstura (l2/kolor_siatka.py)'}, 404)
+            typ = {'bin': 'application/octet-stream', 'jpg': 'image/jpeg', 'glb': 'model/gltf-binary'}[f]
+            dod = [('Cache-Control', 'no-cache')] + ([('Content-Disposition', 'attachment; filename="model_' + os.path.basename(k) + '.glb"')] if f == 'glb' else [])
+            with open(os.path.join(wy, pk), 'rb') as fh:
+                return self._wyslij(200, typ, fh.read(), dod)
         if u.path == '/api/l2_plaszczyzny':
             # 17.12.2026 wieczorem: sciany/podlogi/sufity z tekstura ze zdjec (l2/kolor_plaszczyzny.py)
             wy = os.path.join(k, '_wynik', 'l2', 'petle'); f = q.get('f', 'json')

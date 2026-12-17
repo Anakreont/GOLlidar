@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Model 3D z tekstura ze zdjec (siatka trojkatow jak ReCap / fotogrametria, ale ksztalt z LiDAR-u) - 17.12.2026 wieczorem.
+
+    python3 l2/kolor_siatka.py <sesja> [--wynik _wynik/l2/petle] [--glebia 10] [--trojkaty 800000] [--res 0.008]
+
+Piotr 17.12: "pamietam narzedzie Autodesku do modelu 3D ze zdjec, jakosc renderowania byla bardzo dobra". Tam wynikiem byla
+siatka trojkatow z tekstura - tu tak samo, tylko ksztalt z chmury Livoxa (dokladniejszy niz ze zdjec), a zdjecia jako tekstura.
+ 1. Siatka: Poisson (Open3D) z chmura_gesta (przerzedzona 1,5 cm, normalne w strone trasy), przyciecie (gestosc, > 4 cm od
+    punktow), uproszczenie do --trojkaty.
+ 2. UV bez xatlas (xatlas na milionie trojkatow > 25 min): trojkaty grupowane wg glownej osi normalnej, kostki 1 m i warstwy
+    10 cm wzdluz tej osi, kazda grupa rzutowana prostopadle (tekstura bez znieksztalcen), polki w atlasach 4096x4096.
+ 3. Texele: rysowanie trojkatow w atlasie (cv2.fillConvexPoly z numerem trojkata) -> polozenie 3D kazdego texela.
+ 4. Kolor texeli: kamera_kolor.koloruj (te same pozy, kalibracja, zasloniecia, wyrownanie ekspozycji, winietowanie).
+Wynik w <wynik>: siatka.bin (naglowek JSON + pozycje uint16 + uv uint16 + indeksy uint32, osobno dla kazdego atlasu),
+siatka_<i>.jpg (atlasy), siatka.glb (do Blendera / przegladarek glTF). Przegladarka 3D: "🗿 model z tekstura".
+"""
+import argparse, json, os, struct, sys, time
+
+import numpy as np
+import cv2
+
+TU = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TU)
+import kamera_kolor as KK  # noqa: E402
+import kolor_kalib as KB  # noqa: E402
+from l2_podglad3d import czytaj_pcd  # noqa: E402
+
+T0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - T0:6.0f} s]", *a, flush=True)
+
+
+def siatka(P, pozy, glebia, trojkaty):
+    import open3d as o3d
+    from scipy.spatial import cKDTree
+    pc = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(P.astype(np.float64))).voxel_down_sample(0.015)
+    pc.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=0.06, max_nn=30))
+    Q = np.asarray(pc.points); N = np.asarray(pc.normals)
+    _, i = cKDTree(pozy.p).query(Q, workers=-1)
+    N[((pozy.p[i] - Q) * N).sum(1) < 0] *= -1; pc.normals = o3d.utility.Vector3dVector(N)
+    m, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pc, depth=glebia, linear_fit=True)
+    dens = np.asarray(dens); m.remove_vertices_by_mask(dens < np.quantile(dens, 0.12))
+    dd, _ = cKDTree(Q).query(np.asarray(m.vertices), workers=-1); m.remove_vertices_by_mask(dd > 0.04)
+    m.remove_unreferenced_vertices()
+    log(f"siatka Poisson (glebia {glebia}): {len(m.triangles)} trojkatow")
+    if len(m.triangles) > trojkaty:
+        m = m.simplify_quadric_decimation(trojkaty)
+    m.remove_degenerate_triangles(); m.remove_unreferenced_vertices()
+    log(f"po uproszczeniu: {len(m.triangles)} trojkatow, {len(m.vertices)} wierzcholkow")
+    return np.asarray(m.vertices).astype(np.float64), np.asarray(m.triangles).astype(np.int64)
+
+
+def uv_grupy(V, F, res, A, pad=3):
+    """Grupy trojkatow -> mapy prostopadle -> polki w atlasach AxA. Zwraca (strona atlasu trojkata, uv wierzcholkow trojkatow F x 3 x 2 w px)."""
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    n = np.cross(b - a, c - a); n /= np.maximum(1e-12, np.linalg.norm(n, axis=1))[:, None]
+    ax = np.abs(n).argmax(1); zn = np.sign(n[np.arange(len(F)), ax]).astype(int)
+    cen = (a + b + c) / 3
+    kost = np.floor(cen / 1.0).astype(np.int64)
+    warst = np.floor(cen[np.arange(len(F)), ax] / 0.10).astype(np.int64)
+    klucz = ((ax * 2 + (zn > 0)) * 1_000_003 + kost[:, 0] * 7919 + kost[:, 1] * 104729 + kost[:, 2] * 1_299_709 + warst * 15_485_863)
+    _, grp = np.unique(klucz, return_inverse=True)
+    osie = {0: (1, 2), 1: (0, 2), 2: (0, 1)}
+    UV = np.zeros((len(F), 3, 2)); strona = np.zeros(len(F), np.int32)
+    G = np.argsort(grp, kind="stable"); gr_s = grp[G]
+    gran = np.flatnonzero(np.r_[True, gr_s[1:] != gr_s[:-1], True])
+    grupy = []
+    for s_, e_ in zip(gran[:-1], gran[1:]):
+        fi = G[s_:e_]; x = ax[fi[0]]; i, j = osie[x]
+        pts = np.stack([V[F[fi]][..., i], V[F[fi]][..., j]], -1)            # (k,3,2) m
+        lo = pts.reshape(-1, 2).min(0); hi = pts.reshape(-1, 2).max(0)
+        wpx = int(np.ceil((hi[0] - lo[0]) / res)) + 2 * pad; hpx = int(np.ceil((hi[1] - lo[1]) / res)) + 2 * pad
+        grupy.append((hpx, wpx, fi, (pts - lo) / res + pad))
+    grupy.sort(key=lambda g: -g[0])
+    st = 0; x = y = hp = 0
+    for hpx, wpx, fi, uvp in grupy:
+        if wpx > A or hpx > A:                       # za duza grupa (bardzo dluga sciana) - mniejsza rozdzielczosc tej grupy
+            f = max(wpx, hpx) / (A - 2); uvp = uvp / f; wpx = int(wpx / f) + 1; hpx = int(hpx / f) + 1
+        if x + wpx > A:
+            x = 0; y += hp; hp = 0
+        if y + hpx > A:
+            st += 1; x = y = hp = 0
+        UV[fi] = uvp + [x, y]; strona[fi] = st
+        x += wpx; hp = max(hp, hpx)
+    log(f"UV: {len(grupy)} grup, {st + 1} atlas(y) {A}x{A}, texel {res * 1000:.0f} mm")
+    return strona, UV, st + 1
+
+
+def texele(V, F, strona, UV, nst, A):
+    """Numer trojkata w kazdym texelu (cv2.fillConvexPoly) -> polozenie 3D texela (barycentrycznie)."""
+    wyn = []
+    for s in range(nst):
+        idm = np.full((A, A), -1, np.int32)
+        fi = np.flatnonzero(strona == s)
+        U8 = np.round(UV[fi] * 16).astype(np.int32)                         # 4 bity podpikselowo
+        for k, t in zip(fi, U8):
+            cv2.fillConvexPoly(idm, t, int(k), lineType=cv2.LINE_8, shift=4)
+        # rozszerzenie o 1 px (krawedzie trojkatow, filtrowanie tekstury)
+        pusty = idm < 0
+        d = cv2.dilate(idm.astype(np.float32), np.ones((3, 3), np.uint8)).astype(np.int32)
+        idm[pusty & (d >= 0)] = d[pusty & (d >= 0)]
+        yy, xx = np.nonzero(idm >= 0); t = idm[yy, xx]
+        p = np.stack([xx + 0.5, yy + 0.5], 1)
+        A_, B_, C_ = UV[t, 0], UV[t, 1], UV[t, 2]
+        v0 = B_ - A_; v1 = C_ - A_; v2 = p - A_
+        den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den[np.abs(den) < 1e-9] = 1e-9
+        l1 = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; l2 = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+        l1 = np.clip(l1, 0, 1); l2 = np.clip(l2, 0, 1); s12 = l1 + l2; m = s12 > 1; l1[m] /= s12[m]; l2[m] /= s12[m]
+        X = V[F[t, 0]] * (1 - l1 - l2)[:, None] + V[F[t, 1]] * l1[:, None] + V[F[t, 2]] * l2[:, None]
+        wyn.append((yy, xx, X.astype(np.float32)))
+        log(f"atlas {s}: {len(t) / 1e6:.1f} mln texeli")
+    return wyn
+
+
+def pull_push(img, m, poziomy=9):
+    f = img.astype(np.float32) * m[..., None]; wg = m.astype(np.float32)
+    pir = [(f, wg)]
+    for _ in range(poziomy):
+        f = cv2.pyrDown(f); wg = cv2.pyrDown(wg); pir.append((f, wg))
+    kol = pir[-1][0] / np.maximum(1e-6, pir[-1][1])[..., None]
+    for f, wg in reversed(pir[:-1]):
+        kol = cv2.resize(kol, (f.shape[1], f.shape[0]), interpolation=cv2.INTER_LINEAR)
+        c = f / np.maximum(1e-6, wg)[..., None]; a_ = np.clip(wg * 4, 0, 1)[..., None]
+        kol = c * a_ + kol * (1 - a_)
+    out = img.copy(); out[~m] = np.clip(kol[~m], 0, 255).astype(np.uint8)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("sesja")
+    ap.add_argument("--wynik", default="_wynik/l2/petle")
+    ap.add_argument("--glebia", type=int, default=10)
+    ap.add_argument("--trojkaty", type=int, default=800000)
+    ap.add_argument("--res", type=float, default=0.008)
+    ap.add_argument("--atlas", type=int, default=4096)
+    ap.add_argument("--pomin", default="")
+    a = ap.parse_args()
+    S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
+    kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
+    zew = json.load(open(os.path.join(W, "kamera_zew.json")))
+    kp = zew.get("kal", "")
+    if not os.path.isfile(kp):
+        kp = os.path.join(kd, os.path.basename(kp or "kamera_wewn_20261217.json"))
+    kal = json.load(open(kp)); K = np.array(kal[zew.get("model", "radialny5")]["K"]); D = np.array(kal[zew.get("model", "radialny5")]["D"]); w, h = kal["rozmiar"]
+    R_bc = np.array(zew["R_imu_kamera"]); t_bc = np.array(zew["t_imu_kamera_m"]); dt = float(zew.get("dt_s", 0)); rs = float(zew.get("migawka_s", 0))
+    pozy = KK.Pozy(os.path.join(W, "pozy.npz")); ruch = KB.Ruch(pozy)
+    pg = os.path.join(W, "chmura_gesta.pcd")
+    P = czytaj_pcd(pg if os.path.isfile(pg) else os.path.join(W, "chmura.pcd")).astype(np.float32); P = P[np.isfinite(P).all(1)]
+    V, F = siatka(P, pozy, a.glebia, a.trojkaty)
+    A = a.atlas
+    strona, UV, nst = uv_grupy(V, F, a.res, A)
+    TX = texele(V, F, strona, UV, nst, A)
+    # kolor texeli jak punktow chmury
+    Xall = None
+    F_ = [(t, e, d) for t, e, d in KK.klatki(os.path.join(S, "kamera_anon.bin")) if pozy.t[0] + 0.3 <= t <= pozy.t[-1] - 0.3]
+    import types
+    ak = types.SimpleNamespace(kostka=0.15, mieszaj=0.0, wyrownaj=True, kat=False, z0=1.0, zbufor=4, max_odl=6.0, r2max=1.2, vin=None)
+    pv = os.path.join(kd, "kamera_winietowanie.json")
+    if os.path.isfile(pv):
+        v_ = json.load(open(pv)); ak.vin = (float(v_["log_r2"]), float(v_["log_r4"]))
+    pomin = [int(x) for x in a.pomin.split(",") if x.strip()]
+    del Xall
+    obrazy = []; pokr = []
+    for s, (yy, xx, X) in enumerate(TX):
+        # kazdy atlas osobno (18 mln texeli naraz nie miescilo sie w pamieci); wzmocnienia klatek liczone w kazdym atlasie
+        Bl = KB.Bloki(X)
+        k_, m_, _g = KK.koloruj(X, Bl, None, None, F_, ruch, K, D, w, h, R_bc, t_bc, dt, rs, ak, pomin=pomin)   # RGB
+        del Bl; pokr.append(m_.mean())
+        img = np.zeros((A, A, 3), np.uint8); img[yy, xx] = k_[:, ::-1]
+        jest = np.zeros((A, A), np.uint8); jest[yy[m_], xx[m_]] = 255
+        szary = (jest == 0); img[szary] = 0
+        # wypelnienie texeli bez koloru (17.12: szare plamy na scianach): piramida "pull-push" - srednia z pokolorowanych
+        # sasiadow w coraz wiekszej skali, wiec dziura dostaje kolor otoczenia zamiast szarego
+        img = pull_push(img, jest > 0)
+        cv2.imwrite(os.path.join(W, f"siatka_{s}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 85]); obrazy.append(img)
+    # zapis: dla kazdej strony atlasu osobna lista wierzcholkow (wierzcholek = trojkat x 3, scalane po polozeniu i uv)
+    lo = V.min(0); sk = (V.max(0) - lo).max() / 65535.0
+    czesci = []; dane = b""
+    for s in range(nst):
+        fi = np.flatnonzero(strona == s)
+        uvq = np.clip(np.round(UV[fi] / A * 65535), 0, 65535).astype(np.uint16).reshape(-1, 2)
+        vid = F[fi].reshape(-1)
+        klu = vid.astype(np.int64) * 4294967296 + uvq[:, 0].astype(np.int64) * 65536 + uvq[:, 1]
+        u_, inv = np.unique(klu, return_inverse=True)
+        pierw = np.zeros(len(u_), np.int64); pierw[inv] = np.arange(len(inv))
+        pos = np.clip(np.round((V[vid[pierw]] - lo) / sk), 0, 65535).astype(np.uint16)
+        uvv = uvq[pierw]; ind = inv.astype(np.uint32)
+        czesci.append({"atlas": s, "wierzcholki": int(len(u_)), "trojkaty": int(len(fi)), "pozycje": len(dane)})
+        dane += pos.tobytes(); dane += b"\0" * ((-len(dane)) % 4)              # kazdy blok od wielokrotnosci 4 (Uint32Array)
+        czesci[-1]["uv"] = len(dane); dane += uvv.tobytes(); dane += b"\0" * ((-len(dane)) % 4)
+        czesci[-1]["indeksy"] = len(dane); dane += ind.tobytes()
+    nag = json.dumps({"lo": lo.tolist(), "skala": sk, "atlas": A, "czesci": czesci, "texel_m": a.res}).encode()
+    with open(os.path.join(W, "siatka.bin"), "wb") as f:
+        f.write(b"GSI1" + struct.pack("<I", len(nag)) + nag + b"\0" * ((-len(nag)) % 4) + dane)
+    log(f"siatka.bin: {sum(c['trojkaty'] for c in czesci)} trojkatow, {os.path.getsize(os.path.join(W, 'siatka.bin')) / 1e6:.1f} MB, pokolorowane {np.mean(pokr) * 100:.0f} % texeli")
+    try:                                               # GLB do Blendera / innych przegladarek
+        import trimesh
+        from PIL import Image
+        sc = trimesh.Scene()
+        for s in range(nst):
+            fi = np.flatnonzero(strona == s)
+            vv = V[F[fi]].reshape(-1, 3); uu = UV[fi].reshape(-1, 2) / A; uu[:, 1] = 1 - uu[:, 1]
+            im_ = Image.open(os.path.join(W, f"siatka_{s}.jpg")); im_.load()                     # JPEG (PNG dawal GLB 110 MB)
+            mat = trimesh.visual.material.PBRMaterial(baseColorTexture=im_, roughnessFactor=1.0, metallicFactor=0.0)
+            sc.add_geometry(trimesh.Trimesh(vertices=vv, faces=np.arange(len(vv)).reshape(-1, 3), visual=trimesh.visual.TextureVisuals(uv=uu, material=mat), process=False))
+        sc.export(os.path.join(W, "siatka.glb"))
+        log(f"siatka.glb: {os.path.getsize(os.path.join(W, 'siatka.glb')) / 1e6:.1f} MB")
+    except Exception as e:
+        log("GLB pominiety:", e)
+    log("gotowe")
+
+
+if __name__ == "__main__":
+    main()

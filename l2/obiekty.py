@@ -211,7 +211,10 @@ def main():
         for i in np.argsort([-o["px"] for o in O]):
             if lab[i] >= 0:
                 continue
-            m = (np.linalg.norm(X - X[i], axis=1) < LACZ[g]) & (lab < 0)
+            dX = X - X[i]
+            if g == "oprawa":                                            # oprawy sufitowe: ta sama w rzucie (wysokosc z odbic bywa zla)
+                dX = dX[:, :2]
+            m = (np.linalg.norm(dX, axis=1) < LACZ[g]) & (lab < 0)
             if g in ("okno", "drzwi"):                                   # ta sama sciana (normalna)
                 m &= np.array([abs(o["n"] @ O[i]["n"]) > 0.8 for o in O])
             lab[m] = nl; nl += 1
