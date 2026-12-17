@@ -8,7 +8,7 @@ Mapy licza sie same w tle po zakonczeniu sesji (mapa/przetworz.py), mozna tez wy
 Uruchomienie:  python3 przegladarka.py [--port 8150] [--katalog ~/skany-lidar]
 Odpowiada tylko klientom z adresow prywatnych (siec domowa, localhost).
 """
-import array, argparse, hashlib, hmac, secrets, ipaddress, json, os, queue, re, shutil, struct, subprocess, sys, threading, time, types
+import shlex, array, argparse, hashlib, hmac, secrets, ipaddress, json, os, queue, re, shutil, struct, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -914,6 +914,20 @@ def obroc_zapisane(wy, delta):
             pass
 
 
+def model_po_wycieciu(k, wy, w):
+    """17.12.2026 (Piotr: "model dalej bez ciec"): model z tekstura i powierzchnie sa liczone z chmury - po wycieciu punktow
+    stary model znika od razu, a nowy liczy sie w tle (ok. 10-15 min, ~/venv-det); przelacznik "model" wraca, gdy gotowy."""
+    vd = os.path.expanduser('~/venv-det/bin/python')
+    if w != 'petle' or not os.path.isfile(os.path.join(wy, 'siatka.bin')) or not os.path.isfile(vd):
+        return
+    try:
+        os.remove(os.path.join(wy, 'siatka.bin'))
+        subprocess.Popen('nice -n 5 %s %s %s > %s 2>&1' % (vd, os.path.join(REPO, 'l2', 'kolor_siatka.py'), shlex.quote(k), shlex.quote(os.path.join(wy, 'siatka.log'))),
+                         shell=True, start_new_session=True, env=ENV_DZIECI)
+    except OSError as e:
+        print('model po wycieciu:', e, flush=True)
+
+
 def l2_przelicz_rzut(n, k, w, wytnij=None):
     """l2_rzut.py na gotowej chmurze (np. starsze wyniki bez plan.json albo po zmianie algorytmu rzutu).
     wytnij = argumenty l2_wytnij.py (reczne usuwanie punktow) - najpierw wyciecie, po rzucie nowy podglad 3D."""
@@ -943,6 +957,7 @@ def l2_przelicz_rzut(n, k, w, wytnij=None):
                         raise RuntimeError('wycinanie: ' + open(log, errors='replace').read()[-300:])
                 r = uruchom(('l2r', n), cmd, stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)
                 if wytnij and r.returncode == 0:
+                    model_po_wycieciu(k, wy, w)
                     G3 = next((os.path.join(wy, x) for x in ('chmura_pelna.pcd', 'chmura_gesta.pcd', 'chmura.pcd') if os.path.isfile(os.path.join(wy, x))))
                     pg = os.path.join(REPO, 'l2', 'l2_podglad3d.py')
                     uruchom(('l2r', n), [sys.executable, pg, G3, os.path.join(wy, 'podglad3d.bin')], stdout=f, stderr=subprocess.STDOUT, env=ENV_DZIECI)

@@ -163,19 +163,34 @@ def main():
         v_ = json.load(open(pv)); ak.vin = (float(v_["log_r2"]), float(v_["log_r4"]))
     pomin = [int(x) for x in a.pomin.split(",") if x.strip()]
     del Xall
-    obrazy = []; pokr = []
+    obrazy = []; pokr = []; KM = []
     for s, (yy, xx, X) in enumerate(TX):
-        # kazdy atlas osobno (18 mln texeli naraz nie miescilo sie w pamieci); wzmocnienia klatek liczone w kazdym atlasie
-        Bl = KB.Bloki(X)
-        k_, m_, _g = KK.koloruj(X, Bl, None, None, F_, ruch, K, D, w, h, R_bc, t_bc, dt, rs, ak, pomin=pomin)   # RGB
-        del Bl; pokr.append(m_.mean())
+        # kazdy atlas osobno (18 mln texeli naraz nie miescilo sie w pamieci). 17.12 22:40 (Piotr: zrzuty - szare i ciemne
+        # "odlamki" na scianach): zasloniecia liczyly sie tylko z texeli TEGO atlasu, wiec sciana za sofa brala kolor sofy -
+        # do bufora zasloniec dochodzi co 5. texel pozostalych atlasow
+        inne = [t[2][::5] for i, t in enumerate(TX) if i != s]
+        Xa = np.concatenate([X] + inne) if inne else X
+        Bl = KB.Bloki(Xa)
+        k_, m_, _g = KK.koloruj(Xa, Bl, None, None, F_, ruch, K, D, w, h, R_bc, t_bc, dt, rs, ak, pomin=pomin)   # RGB
+        del Bl, Xa; KM.append((k_[:len(X)].copy(), m_[:len(X)].copy())); pokr.append(KM[-1][1].mean())
+    # texele bez koloru: kolor najblizszego pokolorowanego texela W PRZESTRZENI (do 0,6 m), nie w atlasie - w atlasie sasiaduja
+    # kawalki z roznych miejsc budynku i wypelnienie stamtad dawalo obce, szare plamy
+    from scipy.spatial import cKDTree
+    Pk = np.concatenate([t[2][m_][::6] for t, (k_, m_) in zip(TX, KM)]); Ck = np.concatenate([k_[m_][::6] for k_, m_ in KM])
+    drz = cKDTree(Pk)
+    for s, ((yy, xx, X), (k_, m_)) in enumerate(zip(TX, KM)):
+        br = np.flatnonzero(~m_)
+        if len(br):
+            d_, i_ = drz.query(X[br], k=4, distance_upper_bound=0.6, workers=-1)
+            ok = np.isfinite(d_[:, 0])
+            ii = np.where(np.isfinite(d_), i_, i_[:, :1]).clip(0, len(Ck) - 1)
+            k_[br[ok]] = Ck[ii[ok]].astype(np.float32).mean(1).astype(np.uint8)   # srednia z 4 - bez ziarna
+            m_ = m_.copy(); m_[br[ok]] = True
         img = np.zeros((A, A, 3), np.uint8); img[yy, xx] = k_[:, ::-1]
-        jest = np.zeros((A, A), np.uint8); jest[yy[m_], xx[m_]] = 255
-        szary = (jest == 0); img[szary] = 0
-        # wypelnienie texeli bez koloru (17.12: szare plamy na scianach): piramida "pull-push" - srednia z pokolorowanych
-        # sasiadow w coraz wiekszej skali, wiec dziura dostaje kolor otoczenia zamiast szarego
-        img = pull_push(img, jest > 0)
+        jest = np.zeros((A, A), bool); jest[yy[m_], xx[m_]] = True
+        img = pull_push(img, jest)                                   # zostaja tylko odstepy miedzy kawalkami i dalekie dziury
         cv2.imwrite(os.path.join(W, f"siatka_{s}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 85]); obrazy.append(img)
+    del drz, Pk, Ck
     # zapis: dla kazdej strony atlasu osobna lista wierzcholkow (wierzcholek = trojkat x 3, scalane po polozeniu i uv)
     lo = V.min(0); sk = (V.max(0) - lo).max() / 65535.0
     czesci = []; dane = b""
