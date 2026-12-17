@@ -109,6 +109,7 @@ def main():
     ap.add_argument("--kal", default=os.path.expanduser("~/skany-lidar/_kalibracja/kamera_wewn_20261208.json"))
     ap.add_argument("--model", default="radialny5")
     ap.add_argument("--bez-dopasowania", action="store_true")
+    ap.add_argument("--srednia", action="store_true", help="kolor = srednia wazona wszystkich klatek (domyslnie: najlepsza klatka)")
     ap.add_argument("--par", help="poczatkowe: obrot rx,ry,rz [st.], przesuniecie tx,ty,tz [m], czas [s] wzgledem przyblizenia")
     ap.add_argument("--tylko-koszt", action="store_true")
     ap.add_argument("--zakres-obr", type=float, default=20.0, help="siatka obrotow +- [st.]")
@@ -331,14 +332,19 @@ def main():
         Xb, idx, uv, r2 = Xb[wid], idx[wid], uv[wid], r2[wid]
         z = Xb[:, 2]
         kol = img[uv[:, 1].astype(int), uv[:, 0].astype(int)].astype(np.float32)
-        wg = (1.0 / (0.5 + z * z)) * (1.0 / (1.0 + 2.0 * r2)) * np.float32(min(1.0, ost / 150.0) + 0.1)
-        wsum += np.bincount(idx, wg, N).astype(np.float32)
-        for c in range(3):
-            acc[:, c] += np.bincount(idx, kol[:, c] * wg, N).astype(np.float32)
+        wg = (1.0 / (0.3 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * np.float32(min(1.0, ost / 150.0) + 0.1)   # blisko, srodek kadru, ostra klatka
+        if a.srednia:
+            wsum += np.bincount(idx, wg, N).astype(np.float32)
+            for c in range(3):
+                acc[:, c] += np.bincount(idx, kol[:, c] * wg, N).astype(np.float32)
+        else:
+            # 17.12.2026: kolor z JEDNEJ najlepszej klatki (srednia z wielu klatek przy niedokladnym polozeniu kamery = szara papka)
+            lep = wg > wsum[idx]
+            wsum[idx[lep]] = wg[lep]; acc[idx[lep]] = kol[lep]
         if j % 50 == 0:
             log(f"kolorowanie: klatka {j}/{len(F)}, pokolorowane {np.mean(wsum > 0) * 100:.0f} %")
     kol = np.zeros((N, 3), np.uint8); m = wsum > 0
-    kol[m] = np.clip(acc[m] / wsum[m, None], 0, 255).astype(np.uint8)[:, ::-1]   # BGR -> RGB
+    kol[m] = (np.clip(acc[m] / wsum[m, None], 0, 255) if a.srednia else np.clip(acc[m], 0, 255)).astype(np.uint8)[:, ::-1]   # BGR -> RGB
     kol[~m] = 128
     log(f"pokolorowane {m.mean() * 100:.1f} % punktow")
     dtp = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("r", "u1"), ("g", "u1"), ("b", "u1")])
