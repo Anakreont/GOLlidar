@@ -995,6 +995,31 @@ def znaczniki_na_trasie(k, trasa):
     return out
 
 
+def klimat_na_trasie(k, trasa, co_s=3.0):
+    """17.12.2026: odczyty czujnika SHT40 z nosidla (klimat.bin, rekordy [czas_ns u64][dl u16][b"SHT t rh"]) -> punkt trasy.
+    BME (wnetrze puszki) pomijany. Zwraca [{t (s od startu), T, RH, x, y, k}] co ok. co_s sekund."""
+    p = os.path.join(k, 'klimat.bin')
+    if len(trasa) < 2 or not os.path.isfile(p):
+        return []
+    import bisect
+    d = open(p, 'rb').read(); i = 0; R = []
+    while i + 10 <= len(d):
+        t_ns, n = struct.unpack_from('<QH', d, i); i += 10
+        r = d[i:i + n].split(); i += n
+        if len(r) == 3 and r[0] == b'SHT':
+            try:
+                R.append((t_ns / 1e9, float(r[1]), float(r[2])))
+            except ValueError:
+                pass
+    T = [q[0] for q in trasa]; out = []; ost = -1e9
+    for t, te, rh in R:
+        if not (T[0] - 2 <= t <= T[-1] + 2) or t - ost < co_s:
+            continue
+        ost = t; j = min(len(T) - 1, bisect.bisect_left(T, t)); q = trasa[j]
+        out.append({'t': round(t - T[0], 1), 'T': round(te, 2), 'RH': round(rh, 1), 'x': q[1], 'y': q[2], 'k': q[4] if len(q) > 4 else 0})
+    return out
+
+
 def klatki_na_trasie(k, trasa):
     """Klatki kamery plecaka (kamera_anon.bin, twarze zamazane) -> punkt trasy w chwili klatki. Czas klatki to czas maliny
     w ns jak w znacznikach. Zwraca [{poz, t (s od pierwszej klatki), x, y, k}]."""
@@ -1556,6 +1581,10 @@ class H(BaseHTTPRequestHandler):
             pl['przekroje'] = json.load(open(pj, encoding='utf-8')) if os.path.isfile(pj) else []
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
             pl['klatki'] = klatki_na_trasie(k, pl.get('trasa') or [])
+            try:
+                pl['klimat'] = klimat_na_trasie(k, pl.get('trasa') or [])
+            except Exception as e:                             # zly plik czujnika nie psuje planu
+                pl['klimat'] = []; print('klimat:', e, flush=True)
             pl['wyciete'] = []
             try:
                 _pc = json.load(open(os.path.join(wy, 'przyciecie.json')))
