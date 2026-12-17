@@ -110,7 +110,8 @@ def main():
                     "_kalibracja/kamera_wewn_20261217.json (102 st.), dawny wycinek -> kamera_wewn_20261208.json (76 st.)")
     ap.add_argument("--model", default="radialny5")
     ap.add_argument("--bez-dopasowania", action="store_true")
-    ap.add_argument("--srednia", action="store_true", help="kolor = srednia wazona wszystkich klatek (domyslnie: najlepsza klatka)")
+    ap.add_argument("--srednia", action="store_true", help="(nieuzywane od 17.12 14:40)")
+    ap.add_argument("--kostka", type=float, default=0.15, help="kawalek powierzchni kolorowany z jednej klatki [m]")
     ap.add_argument("--par", help="poczatkowe: obrot rx,ry,rz [st.], przesuniecie tx,ty,tz [m], czas [s] wzgledem przyblizenia")
     ap.add_argument("--tylko-koszt", action="store_true")
     ap.add_argument("--zakres-obr", type=float, default=20.0, help="siatka obrotow +- [st.]")
@@ -315,19 +316,24 @@ def main():
               open(os.path.join(W, "kamera_zew.json"), "w"), indent=1)
 
     # ---------- kolorowanie calej chmury ----------
-    N = len(P); acc = np.zeros((N, 3), np.float32); wsum = np.zeros(N, np.float32)
-    Pd = P.astype(np.float64)
-    for j, (t, e, d) in enumerate(F):
+    # 17.12.2026 14:40: kolor z jednej klatki na CALY kawalek powierzchni (kostka --kostka, domyslnie 15 cm): sasiednie punkty
+    # tej samej sciany nie biora juz koloru z roznych zdjec (inna ekspozycja, lekkie przesuniecie = "sol z pieprzem").
+    # Przebieg 1: ocena kazdej klatki dla kazdej kostki (suma wag widocznych punktow), przebieg 2: kolor z klatki zwycieskiej
+    # kostki; punkt niewidoczny na tej klatce - kolor z jego wlasnej najlepszej klatki.
+    N = len(P); Pd = P.astype(np.float64)
+    kk = np.floor((Pd - Pd.min(0)) / a.kostka).astype(np.int64)
+    _, kost = np.unique((kk[:, 0] * 73856093) ^ (kk[:, 1] * 19349663) ^ (kk[:, 2] * 83492791), return_inverse=True)
+    NK = kost.max() + 1
+    best_k = np.zeros(NK, np.float32); fr_k = np.full(NK, -1, np.int32)        # najlepsza klatka kostki
+    best_p = np.zeros(N, np.float32); fr_p = np.full(N, -1, np.int32)          # najlepsza klatka punktu (zapas)
+
+    def widok(j):
+        t, e, d = F[j]
         po = pozy.w(t + dt)
         if po is None:
-            continue
+            return None
         Rw, pw = po; Rwc = Rw @ R_; pwc = Rw @ t_ + pw
-        img = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
-            continue
-        # ostrosc klatki (waga): wariancja Laplasjanu na 1/4
-        ost = cv2.Laplacian(cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (w // 4, h // 4)), cv2.CV_32F).var()
-        bl = np.flatnonzero(np.abs(Pd - pwc).max(1) < a.max_odl)     # tylko punkty w poblizu kamery
+        bl = np.flatnonzero(np.abs(Pd - pwc).max(1) < a.max_odl)
         Xb = (Pd[bl] - pwc) @ Rwc
         mb = (Xb[:, 2] > 0.25) & (Xb[:, 2] < a.max_odl)
         Xb, idx = Xb[mb], bl[mb]
@@ -335,20 +341,38 @@ def main():
         ok = (uv[:, 0] >= 0) & (uv[:, 0] < w - 1) & (uv[:, 1] >= 0) & (uv[:, 1] < h - 1) & (r2 < 1.2)
         Xb, idx, uv, r2 = Xb[ok], idx[ok], uv[ok], r2[ok]
         wid = widoczne(Xb, uv, w, h)
-        Xb, idx, uv, r2 = Xb[wid], idx[wid], uv[wid], r2[wid]
+        return Xb[wid], idx[wid], uv[wid], r2[wid]
+
+    ostr = {}
+    for j, (t, e, d) in enumerate(F):
+        v = widok(j)
+        if v is None:
+            continue
+        Xb, idx, uv, r2 = v
+        g = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_GRAYSCALE)
+        ostr[j] = ost = float(cv2.Laplacian(cv2.resize(g, (w // 4, h // 4)), cv2.CV_32F).var())
         z = Xb[:, 2]
+        wg = ((1.0 / (0.3 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * (min(1.0, ost / 150.0) + 0.1)).astype(np.float32)
+        sk = np.bincount(kost[idx], wg, NK).astype(np.float32)
+        lep = sk > best_k; best_k[lep] = sk[lep]; fr_k[lep] = j
+        lp = wg > best_p[idx]; best_p[idx[lp]] = wg[lp]; fr_p[idx[lp]] = j
+        if j % 100 == 0:
+            log(f"kolorowanie (wybor klatek): {j}/{len(F)}")
+    fr_pkt = fr_k[kost]                                                      # klatka kostki dla kazdego punktu
+    acc = np.zeros((N, 3), np.float32); wsum = np.zeros(N, np.float32)
+    for j in np.unique(np.concatenate([fr_k[fr_k >= 0], fr_p[fr_p >= 0]])):
+        v = widok(int(j))
+        if v is None:
+            continue
+        Xb, idx, uv, r2 = v
+        img = cv2.imdecode(np.frombuffer(F[j][2], np.uint8), cv2.IMREAD_COLOR)
         kol = img[uv[:, 1].astype(int), uv[:, 0].astype(int)].astype(np.float32)
-        wg = (1.0 / (0.3 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * np.float32(min(1.0, ost / 150.0) + 0.1)   # blisko, srodek kadru, ostra klatka
-        if a.srednia:
-            wsum += np.bincount(idx, wg, N).astype(np.float32)
-            for c in range(3):
-                acc[:, c] += np.bincount(idx, kol[:, c] * wg, N).astype(np.float32)
-        else:
-            # 17.12.2026: kolor z JEDNEJ najlepszej klatki (srednia z wielu klatek przy niedokladnym polozeniu kamery = szara papka)
-            lep = wg > wsum[idx]
-            wsum[idx[lep]] = wg[lep]; acc[idx[lep]] = kol[lep]
-        if j % 50 == 0:
-            log(f"kolorowanie: klatka {j}/{len(F)}, pokolorowane {np.mean(wsum > 0) * 100:.0f} %")
+        tak = (fr_pkt[idx] == j)                                            # punkt widoczny na klatce swojej kostki
+        acc[idx[tak]] = kol[tak]; wsum[idx[tak]] = 2.0
+        zap = (fr_p[idx] == j) & (wsum[idx] < 2.0)                          # zapas: wlasna najlepsza klatka
+        acc[idx[zap]] = kol[zap]; wsum[idx[zap]] = 1.0
+    a.srednia = False
+    log(f"kolor z klatki kostki: {np.mean(wsum == 2) * 100:.0f} %, z wlasnej klatki: {np.mean(wsum == 1) * 100:.0f} %")
     kol = np.zeros((N, 3), np.uint8); m = wsum > 0
     kol[m] = (np.clip(acc[m] / wsum[m, None], 0, 255) if a.srednia else np.clip(acc[m], 0, 255)).astype(np.uint8)[:, ::-1]   # BGR -> RGB
     kol[~m] = 128
