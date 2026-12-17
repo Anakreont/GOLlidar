@@ -86,3 +86,8 @@ Kalibracja wewnętrzna 17.12 (pełne pole, szachownica A4 10×7 pól po 25 mm, n
   albo jednorazowa kalibracja kamera–Livox szachownicą (z nagrań szachownicy 17.12 – pełne pole).
 - Przeglądarka 3D: lista kolorów → „kolor: zdjęcia z kamery” (`api/l2_kolory`, kolory dla punktów podglądu z `chmura_kolor.npz`
   przez najbliższego sąsiada ≤ 6 cm → `podglad3d*.bin.rgb`). Lidar Ready 1: 4,5 z 6 mln punktów podglądu z kolorem.
+- 17.12 po południu: średnia z wielu klatek dawała szarą papkę → kolor z **jednej klatki na kostkę 15 cm** (`--kostka`), zapas z
+  własnej najlepszej klatki punktu. Kolory liczone **automatycznie po mapie** (`l2_mapa.sh`, `L2_KOLOR=0` wyłącza), kalibracja
+  wewnętrzna wybierana z info.txt (`pole=pelne` → 20261217). W 3D tryb zdjęć włącza się sam dla pokolorowanych nagrań, przycisk
+  „🎨 zdjęcia”, punkt domyślnie 4 (Piotr: przy małym punkcie „nic nie widać”, przy większym widać pokój). Szachownica 2 (13:44,
+  pełne pole, 3 ms) wygląda dużo lepiej niż poranne nagranie (wąski wycinek, 10–67 ms).
