@@ -1021,7 +1021,8 @@ function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;co
  (PR.sciany||[]).forEach((w,i)=>{const[a,b]=E(w[0],w[1]),[c,d_]=E(w[2],w[3]);g.strokeStyle='#dc2626';g.lineWidth=4;g.beginPath();g.moveTo(a,b);g.lineTo(c,d_);g.stroke()});
  PR.pomieszczenia.forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle=p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827';
   g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-3);g.font='12px system-ui';if(p.pow_m2!=null)g.fillText(liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+cm(p.wys_m):''),x,y+12);
-  if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillText('⚠ '+p.ocena,x,y+26)}})}
+  const kl_=p2Klimat(p);if(kl_){g.font='600 12px system-ui';g.fillStyle='#1d4ed8';g.fillText('🌡 '+liczba(kl_.T,1)+' °C · 💧 '+liczba(kl_.RH,0)+' %',x,y+27)};
+  if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillStyle='#b91c1c';g.fillText('⚠ '+p.ocena,x,y+41)}})}
 function p2PomTraf(x,y){const PR=p2PomK();if(!PR)return null;const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
  return PR.pomieszczenia.filter(p=>p.obrys&&w(p.obrys,x,y)).sort((a,b)=>a.pow_m2-b.pow_m2)[0]||null}
 function p2PomPanel(){const PR=p2PomK(),pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',d=P2.d;if(!PR)return'';const P=PR.pomieszczenia.filter(p=>p.pow_m2!=null);
@@ -1088,7 +1089,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  if(V.ciecie){const c_=p2Cie(),C=c_?c_.pkt:k.ciecie_1m;kropki(C,'rgba(220,38,38,.6)',Math.max(1,Math.min(3,s*0.04)))}
  if(V.sciany)p2ScianyWid().forEach(pl=>linia(pl,P2KOL.sciany,2));
  if(V.otwory)(k.otwory||[]).forEach(o=>{linia([[o.x0,o.y0],[o.x1,o.y1]],o.typ=='okno'?'#06b6d4':'#16a34a',5);if(s>25){const[x,y]=E((o.x0+o.x1)/2,(o.y0+o.y1)/2);g.fillStyle='#0f172a';g.font='11px system-ui';g.textAlign='center';g.fillText((o.typ=='okno'?'O ':'D ')+cm(o.szer)+'×'+cm(o.wys),x,y-7)}});
- if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13)});
+ if(V.pom&&!PR)(k.pomieszczenia||[]).forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle='#14532d';g.font='600 12px system-ui';g.fillText((p.nr?p.nr+' ':'')+(p.nazwa||''),x,y-2);g.font='12px system-ui';g.fillText(liczba(p.pow_m2)+' m²',x,y+13);const kl_=p2Klimat(p);if(kl_){g.font='600 12px system-ui';g.fillStyle='#1d4ed8';g.fillText('🌡 '+liczba(kl_.T,1)+' °C · 💧 '+liczba(kl_.RH,0)+' %',x,y+28)}});
  const tr=(P2.d.trasa||[]).filter(p=>(p[4]||0)==P2.k);if(V.trasa)linia(tr.map(p=>[p[1],p[2]]),'rgba(219,39,119,.7)',1.5);
  if(V.przek)(P2.d.przekroje||[]).filter(p=>p.kond==k.nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   const A=[a[0]-t[0]*.5,a[1]-t[1]*.5],B=[b[0]+t[0]*.5,b[1]+t[1]*.5];linia([A,B],P2KOL.przek,2,[10,4,2,4]);
@@ -1153,13 +1154,13 @@ function p2TempUst(i,v,reczne){const k=p2K(),p=p2PomLista(reczne)[i];if(!k||!p||
  if(P2.d)P2.d.ustawienia=U;p2UstZapisz(v!==''?'Pomieszczenie '+p.nr+': '+liczba(v,1)+' °C – zapisane':'Pomieszczenie '+p.nr+': temperatura domyślna ('+liczba(p2TempDom(),0)+' °C)')}
 function p2TempDomUst(v){v=parseFloat(String(v).replace(',','.'));if(!(v>=0&&v<=35)){dymek('Temperatura: liczba od 0 do 35 °C',1);return}const U=p2Ust();U.temp_dom=v;if(P2.d)P2.d.ustawienia=U;p2UstZapisz('Temperatura domyślna '+liczba(v,1)+' °C – zapisana').then(()=>p2Panel())}
 // 17.12.2026: czujnik temperatury / wilgotnosci na nosidle (SHT40) - mediana odczytow, gdy trasa byla w pomieszczeniu;
-// pierwsze 30 s kazdego wejscia pomijane (czujnik w puszce dochodzi do temperatury pokoju z opoznieniem)
+// pierwsze 15 s kazdego wejscia pomijane (czujnik w osobnej komorze puszki, powietrze z zewnatrz - krotkie opoznienie)
 function p2Klimat(p){const K=(P2.d&&P2.d.klimat)||[];if(!K.length||!p.obrys||p.obrys.length<3)return null;const o=p.obrys,w=[];let wej=null,pop=null;
  const wew=(x,y)=>{let c=false;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[i],b=o[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
- K.forEach(z=>{if((z.k||0)!=P2.k||!wew(z.x,z.y)){pop=null;return}if(pop==null||z.t-pop>15)wej=z.t;pop=z.t;if(z.t-wej>=30)w.push(z)});
+ K.forEach(z=>{if((z.k||0)!=P2.k||!wew(z.x,z.y)){pop=null;return}if(pop==null||z.t-pop>15)wej=z.t;pop=z.t;if(z.t-wej>=15)w.push(z)});
  if(!w.length)return null;const med=a=>{a=a.slice().sort((x,y)=>x-y);return a[a.length>>1]};return{T:med(w.map(z=>z.T)),RH:med(w.map(z=>z.RH)),n:w.length}}
-function p2KlimatPole(p,i,reczne){const c=p2Klimat(p);if(!c)return'<span class="mala" title="za krótko w pomieszczeniu (min. 30 s) albo brak czujnika">–</span>';
- return '<a href="#" class="mala" title="czujnik na nosidle: mediana '+c.n+' odczytów (po 30 s w pomieszczeniu). Kliknij, by wpisać jako temperaturę pomieszczenia" onclick="p2TempUst('+i+','+liczba(c.T,1).replace(',','.')+','+(reczne?1:0)+');return false">'+liczba(c.T,1)+' °C · '+liczba(c.RH,0)+' %</a>'}
+function p2KlimatPole(p,i,reczne){const c=p2Klimat(p);if(!c)return'<span class="mala" title="za krótko w pomieszczeniu (min. 15 s) albo brak czujnika">–</span>';
+ return '<a href="#" class="mala" title="czujnik na nosidle: mediana '+c.n+' odczytów (po 15 s w pomieszczeniu). Kliknij, by wpisać jako temperaturę pomieszczenia" onclick="p2TempUst('+i+','+liczba(c.T,1).replace(',','.')+','+(reczne?1:0)+');return false">'+liczba(c.T,1)+' °C · '+liczba(c.RH,0)+' %</a>'}
 function p2TempNagl(){return '<div class="p2it"><span class="sp mala">temperatura domyślna pomieszczeń (TERMOCAD)</span><input class="tp" type="number" step="0.5" min="0" max="35" value="'+p2TempDom()+'" onchange="p2TempDomUst(this.value)"> °C</div>'}
 function p2ObPlan(){const d=P2.d||{};return +(d.obrot!=null?d.obrot:((d.kond_reczne||{}).obrot||0))}      // obrot, z ktorym policzono wczytany plan
 function p2ObZapisany(){const d=P2.d||{},z=(d.kond_reczne||{}).obrot;return z!=null?+z:p2ObPlan()}      // obrot zapisany na serwerze (moze wyprzedzac plan)
