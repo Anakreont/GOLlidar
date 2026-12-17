@@ -213,7 +213,7 @@ body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!import
     <button class="btn" id="l3fotob" style="display:none" onclick="$('l3kol').value=$('l3kol').value=='foto'?'z':'foto';l3Kolory();l3FotoB()">🎨 zdjęcia</button>
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
-    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
+    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label id="l3apl" style="display:none" title="aparaty na trasie - kliknij aparat, żeby zobaczyć oryginalne zdjęcie w tym miejscu modelu"><input type="checkbox" id="l3apc" checked onchange="l3Aparaty()"> 📷 aparaty</label><label title="okrągłe płatki z mieszaniem kolorów zamiast kwadratowych punktów - ciągła powierzchnia (wyłącz na słabym komputerze)"><input type="checkbox" id="l3hq" checked onchange="try{localStorage.l3hq=this.checked?1:0}catch(e){}"> gładkie</label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3fb" onclick="l3Film()" title="Filmik pod YouTube Shorts / Reels: budynek rośnie, przelot trasą, przekrój, obrót">🎬 Film</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
@@ -221,6 +221,10 @@ body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!import
    <div id="l3minibox" style="display:none;position:absolute;right:56px;top:92px;z-index:3;background:rgba(15,23,42,.88);border-radius:10px;padding:6px;font-size:11px;color:#94a3b8;text-align:center"><canvas id="l3mini" width="240" height="160" style="background:#0b1220;border:1px solid #334155;border-radius:6px;cursor:grab;touch-action:none;display:block" title="Miejsce przekroju na rzucie – przeciągnij, żeby płynnie przesuwać plaster"></canvas>plaster ▬ · strzałki = kierunek patrzenia · przeciągnij = przesuwaj</div>
    <div id="l3sek" style="display:none;position:absolute;left:8px;bottom:44px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:8px 10px;font-size:12px;max-width:520px"></div>
    <div id="l3skala"></div><div id="l3sk"><span id="l3zmax"></span><span id="l3zmin"></span></div>
+   <div id="l3zdj" style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:42px;z-index:3;background:rgba(15,23,42,.88);color:#e2e8f0;border-radius:10px;padding:6px 10px;font-size:13px;display:none;align-items:center;gap:8px;flex-wrap:wrap">
+    <button class="btn" onclick="l3ZdjKrok(-1)" title="poprzednie zdjęcie (←)">◀</button><span id="l3zdjt"></span><button class="btn" onclick="l3ZdjKrok(1)" title="następne zdjęcie (→)">▶</button>
+    <label title="przenikanie: zdjęcie ↔ chmura">zdjęcie <input type="range" id="l3zop" min="0" max="100" value="100" oninput="if(L3.zp){L3.zp.material.opacity=this.value/100}"></label>
+    <button class="btn" onclick="l3ZdjZamknij()" title="zamknij (Esc)">✕</button></div>
    <div class="podp" id="l3info">Wybierz nagranie.</div></div></section>
  </div>
 </main>
@@ -1530,6 +1534,7 @@ const L3={};
 async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{OrbitControls}=await import('./static/OrbitControls.js');L3.T=THREE;
  const box=$('pl3');L3.ren=new THREE.WebGLRenderer({antialias:false});L3.ren.setPixelRatio(Math.min(devicePixelRatio,2));L3.ren.localClippingEnabled=true;box.appendChild(L3.ren.domElement);
  L3.cam=new THREE.PerspectiveCamera(55,1,0.05,2000);L3.cam.up.set(0,0,1);L3.ctl=new OrbitControls(L3.cam,L3.ren.domElement);L3.ctl.enableDamping=true;L3.ctl.screenSpacePanning=true;
+ try{if(localStorage.l3hq==='0')$('l3hq').checked=false}catch(e){}
  L3.sc=new THREE.Scene();L3.gora=new THREE.Plane(new THREE.Vector3(0,0,-1),1e9);L3.dol=new THREE.Plane(new THREE.Vector3(0,0,1),1e9);
  L3.mat=new THREE.PointsMaterial({size:0.02,vertexColors:true,sizeAttenuation:true,clippingPlanes:[L3.gora,L3.dol]});
  L3.rozm=()=>{const r=box.getBoundingClientRect();if(!r.width)return;L3.ren.setSize(r.width,r.height);L3.cam.aspect=r.width/r.height;L3.cam.updateProjectionMatrix()};
@@ -1537,9 +1542,9 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
  let st=null;const cv=L3.ren.domElement;
  cv.addEventListener('pointerdown',e=>{st=[e.clientX,e.clientY]});
  cv.addEventListener('pointerup',e=>{if(st&&Math.hypot(e.clientX-st[0],e.clientY-st[1])<5)l3Klik(e);st=null});
- document.addEventListener('keydown',e=>{if(e.key=='Escape'&&L3.A){L3.A=null;l3Rysuj()}});
+ document.addEventListener('keydown',e=>{if(e.key=='Escape'&&L3.A){L3.A=null;l3Rysuj()}else if(e.key=='Escape'&&L3.zp)l3ZdjZamknij();if(L3.zp&&$('wl3').classList.contains('akt')&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){l3ZdjKrok(e.key=='ArrowRight'?1:-1);e.preventDefault()}});
  L3.ray=new THREE.Raycaster();L3.mg=new THREE.Group();L3.sc.add(L3.mg);L3.pg=new THREE.Group();L3.sc.add(L3.pg);L3.pomiary=[];
- (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){if(L3.film){l3FilmKlatka();return}L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
+ (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){if(L3.film){l3FilmKlatka();return}L3.ctl.update();l3Rys(L3.cam)}})()}
 async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;L3.sc.updateMatrixWorld(true);const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
  const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value=p2W();
@@ -1587,7 +1592,7 @@ async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/1
  catch(e){if(!pokazane){inf.textContent='Nie udało się wczytać chmury: '+e.message;return}}
  if(!buf||!n){inf.textContent='Pusta chmura';return}
  if(!pokazane)pokaz();przelicz();koniec=true;if(ile<n){n=ile;L3.n=ile;l3Gest()}   // ucieta transmisja: pokaz to, co doszlo
- l3Zakres();l3Kolory();opis();l3Podloga()}
+ l3Zakres();l3Kolory();opis();l3Podloga();l3Aparaty()}
 function l3Zakres(P,m){   // 1 i 99 percentyl wysokosci (kolory) z histogramu - bez sortowania milionow punktow
  if(!P){P=L3.pkt?L3.pkt.geometry.attributes.position.array:null;m=L3.zal||0}
  const zm=L3.zmax||1,B=2000,h=new Uint32Array(B);if(!P||!m){L3.zlo=0;L3.zhi=zm;return}
@@ -1611,6 +1616,7 @@ function l3Rysuj(){const T=L3.T;if(!L3.mg)return;L3.mg.clear();
  L3.pomiary.forEach(m=>dod(m[0],m[1],0xf97316,liczba(m[0].distanceTo(m[1])*100,1)+' cm'));
  if(L3.A){const m=new T.Mesh(new T.SphereGeometry(0.04,10,8),new T.MeshBasicMaterial({color:0xf97316,depthTest:false}));m.position.copy(L3.A);m.renderOrder=9;L3.mg.add(m)}}
 async function l3Klik(e){if(!L3.pkt)return;
+ if(!L3.tryb&&l3AparatKlik(e))return;
  if(L3.tryb=='miara'){const p=l3Punkt(e);if(!p){dymek('Nie trafiono w punkt chmury – przybliż',1);return}
   if(!L3.A){L3.A=p;l3Rysuj();$('l3info').textContent='📏 kliknij drugi punkt';return}
   const a=L3.A;L3.A=null;L3.pomiary.push([a,p]);l3Rysuj();const d=p.clone().sub(a);
@@ -1635,7 +1641,7 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
    const s_=pomSr(p);if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
-function l3Czysc(){l3SekWyl();if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
+function l3Czysc(){l3SekWyl();if(L3.zp)l3ZdjZamknij();if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}L3.kamP=null;if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
 function l3FotoB(){const b=$('l3fotob');if(!b)return;const C=((S&&S.l2)||{}).chmura3d||{};b.style.display=C.kolor?'':'none';
@@ -1644,7 +1650,7 @@ async function l3Foto(){   // 17.12.2026: kolory z kamery plecaka (api/l2_kolory
  const kl=L3.klucz,g=matchMedia('(min-width:900px)').matches;$('l3info').textContent='Wczytuję kolory z kamery…';
  try{const r=await fetch('api/l2_kolory?n='+encodeURIComponent(S.n)+'&w='+$('l3wer').value+(g?'&g=1':''));
   if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}
-  const b=new Uint8Array(await r.arrayBuffer());if(L3.klucz!=kl)return;L3.rgb=b;L3.rgbK=kl;if(+$('l3pkt').value<4){$('l3pkt').value=4;l3Pkt()}   // 17.12: zdjecia czytelne dopiero przy wiekszym punkcie (Piotr)
+  const b=new Uint8Array(await r.arrayBuffer());if(L3.klucz!=kl)return;L3.rgb=b;L3.rgbK=kl;{const mn=l3HQ()?7:4;if(+$('l3pkt').value<mn){$('l3pkt').value=mn;l3Pkt()}}   // 17.12: zdjecia czytelne dopiero przy wiekszym punkcie (Piotr); gladkie: 7 (walidacja wzgledem zdjec 17.12 wieczorem)
  $('l3info').textContent='Kolory z kamery: '+Math.round(b.length/3).toLocaleString('pl')+' pkt (szare = poza kadrem kamery)';l3Kolory()}
  catch(e){$('l3info').textContent='Kolory z kamery niedostępne: '+e.message;if(typeof dymek=='function')dymek('Kolory z kamery niedostępne: '+e.message,1);$('l3kol').value='z';l3Kolory();l3FotoB()}}
 function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
@@ -1662,7 +1668,7 @@ async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
   L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max,sciany:k.sciany||[],pom:(k.pomieszczenia||[]).map(p=>p.obrys).filter(o=>o&&o.length>2)}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
- l3Wyrownaj();l3Podloga();
+ l3Wyrownaj();l3Podloga();l3Aparaty();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
  if(!L3.pkt||L3.wyrK==L3.klucz)return;L3.wyrK=L3.klucz;if(l3Przeksztalc(0,L3.zal==null?L3.n:L3.zal))L3.pkt.geometry.computeBoundingSphere()}
@@ -1713,6 +1719,91 @@ function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*
  L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=cm(g)+' cm';$('l3dv').textContent=cm(d)+' cm'}
 function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.min(L3.zal==null?L3.n:L3.zal,Math.round(L3.n*p/100))));$('l3gestw').textContent=p+' % · '+(Math.round(L3.n*p/100)/1e6).toFixed(1).replace('.',',')+' mln pkt'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
+// 17.12.2026 wieczorem (Piotr: "nie jest to jakosc zdjecia"): gladkie punkty - okragle platki z wazonym mieszaniem kolorow
+// (jak "high quality splats" w Potree): 1) glebia platkow odsunieta o pol platka, 2) suma kolor*waga i wag platkow lezacych na
+// przedniej powierzchni (bez zapisu glebi, dodawanie), 3) kolor = suma/wagi + domkniecie drobnych dziur; potem reszta sceny
+// (trasa, podloga, pomieszczenia) z glebia platkow. Zamiast mozaiki kwadratow ciagla powierzchnia. Wylacznik: "gładkie".
+
+// ---- 17.12.2026 wieczorem: zdjecia w 3D (Piotr: "nie jest to jakosc zdjecia") - aparaty na trasie (kamery.json z l2/kamera_kolor.py:
+// polozenie kamery z kalibracji krawedziowej), klik -> kamera 3D w miejscu zdjecia, oryginalne zdjecie naklejone w przestrzeni
+// dokladnie na model (plaszczyzna 2 m przed kamera wg kalibracji wewnetrznej), suwak przenikania zdjecie/chmura, poprzednie/nastepne.
+function l3Mw(x,y,z){   // uklad mapy -> uklad punktow L3 (to samo co l3Przeksztalc dla jednego punktu)
+ const c=L3.c,o=L3.o,kd=(L3.wyrK==L3.klucz?L3.kd:null)||[];let X=x-c[0],Y=y-c[1],Z=z-o[2];
+ const ob=(L3.wyrK==L3.klucz?L3.obrot||0:0)*Math.PI/180;if(ob){const co=Math.cos(ob),so=Math.sin(ob),xx=X+c[0],yy=Y+c[1];X=xx*co-yy*so-c[0];Y=xx*so+yy*co-c[1]}
+ kd.forEach((k,i)=>{if(!k.wyr||!k.wyr[0])return;const z0=k.podl-0.15-o[2],nast=kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;if(Z<z0||Z>=z1)return;
+  const a=k.wyr[0]*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),px=k.wyr[1][0]-c[0],py=k.wyr[1][1]-c[1],dx=X-px,dy=Y-py;X=dx*ca-dy*sa+px;Y=dx*sa+dy*ca+py});
+ kd.forEach((k,i)=>{if(!k.poz)return;const z0=k.podl-0.15-o[2],nast=kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;if(Z<z0||Z>=z1)return;const[a,b,x0,y0]=k.poz;Z-=a*(X+c[0]-x0)+b*(Y+c[1]-y0)});
+ return new L3.T.Vector3(X,Y,Z)}
+function l3KamPoza(k){const p=k.p,P=l3Mw(p[0],p[1],p[2]),d=v=>l3Mw(p[0]+v[0],p[1]+v[1],p[2]+v[2]).sub(P).normalize();return{P,X:d(k.x),Y:d(k.y),Z:d(k.z)}}
+async function l3Aparaty(){const T=L3.T;if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}
+ const C=((S&&S.l2)||{}).chmura3d||{},b=$('l3apl');if(b)b.style.display=C.kamery&&$('l3wer').value=='petle'?'':'none';
+ if(!L3.pkt||!C.kamery||$('l3wer').value!='petle'||!$('l3apc').checked)return;const kl=L3.klucz;
+ if(L3.kamK!=kl){try{const r=await fetch('api/l2_kamery?n='+encodeURIComponent(S.n));if(!r.ok)throw 0;L3.kam=await r.json();L3.kamK=kl}catch(e){L3.kam=null;return}}
+ if(L3.klucz!=kl||!L3.kam)return;const V=[];L3.kamP=[];
+ L3.kam.klatki.forEach(k=>{const q=l3KamPoza(k);L3.kamP.push(q.P);const a=q.P,r=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>a.clone().addScaledVector(q.Z,0.14).addScaledVector(q.X,0.11*u).addScaledVector(q.Y,0.065*v));
+  r.forEach((c,i)=>{V.push(a.x,a.y,a.z,c.x,c.y,c.z);const n=r[(i+1)%4];V.push(c.x,c.y,c.z,n.x,n.y,n.z)})});
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(V),3));
+ L3.ap=new T.LineSegments(g,new T.LineBasicMaterial({color:0xffb020,transparent:true,opacity:.85}));L3.sc.add(L3.ap)}
+function l3AparatKlik(e){if(!L3.ap||!L3.kamP||!L3.ap.visible)return false;const r=L3.ren.domElement.getBoundingClientRect(),v=new L3.T.Vector3();let naj=-1,nd=14;
+ L3.sc.updateMatrixWorld();L3.kamP.forEach((p,i)=>{v.copy(p).applyMatrix4(L3.sc.matrixWorld).project(L3.cam);if(v.z>1)return;
+  const d=Math.hypot((v.x+1)/2*r.width-(e.clientX-r.left),(1-v.y)/2*r.height-(e.clientY-r.top));if(d<nd){nd=d;naj=i}});
+ if(naj<0)return false;l3Zdj(naj);return true}
+function l3Zdj(i){const T=L3.T,K=L3.kam,k=K.klatki[i];if(!k)return;L3.zdjI=i;const q=l3KamPoza(k),[w,h]=K.rozmiar,M=K.K,D=2.0;
+ if(L3.zp){L3.sc.remove(L3.zp);L3.zp.geometry.dispose();L3.zp.material.map&&L3.zp.material.map.dispose();L3.zp.material.dispose();L3.zp=null}
+ const kr=(u,v)=>q.P.clone().addScaledVector(q.Z,D).addScaledVector(q.X,(u-M[0][2])/M[0][0]*D).addScaledVector(q.Y,(v-M[1][2])/M[1][1]*D);
+ const A=[kr(0,0),kr(w,0),kr(w,h),kr(0,h)],g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(A.flatMap(a=>[a.x,a.y,a.z])),3));
+ g.setAttribute('uv',new T.BufferAttribute(new Float32Array([0,1,1,1,1,0,0,0]),2));g.setIndex([0,3,1,1,3,2]);
+ const m=new T.MeshBasicMaterial({transparent:true,opacity:+$('l3zop').value/100,depthTest:false,depthWrite:false,side:T.DoubleSide});
+ new T.TextureLoader().load('klatka?n='+encodeURIComponent(S.n)+'&poz='+k.poz,t=>{t.colorSpace=T.SRGBColorSpace;m.map=t;m.needsUpdate=true});
+ L3.zp=new T.Mesh(g,m);L3.zp.renderOrder=20;L3.sc.add(L3.zp);if(L3.ap)L3.ap.visible=false;   // ikony aparatow zaslanialy zdjecie
+ // przelot kamery 3D w miejsce zdjecia (uklad sceny obrocony o sc.rotation)
+ L3.sc.updateMatrixWorld();const W=L3.sc.matrixWorld,cel=q.P.clone().addScaledVector(q.Z,D).applyMatrix4(W),poz=q.P.clone().applyMatrix4(W),
+  up=q.Y.clone().negate().transformDirection(W),fov=2*Math.atan(h/2/M[1][1])*180/Math.PI;
+ const p0=L3.cam.position.clone(),t0=L3.ctl.target.clone(),f0=L3.cam.fov,u0=L3.cam.up.clone(),t_=performance.now();L3.zdjAn=true;
+ (function krok(){const a=Math.min(1,(performance.now()-t_)/700),s_=a*a*(3-2*a);L3.cam.position.lerpVectors(p0,poz,s_);L3.ctl.target.lerpVectors(t0,cel,s_);
+  L3.cam.fov=f0+(fov-f0)*s_;L3.cam.up.lerpVectors(u0,up,s_).normalize();L3.cam.lookAt(L3.ctl.target);L3.cam.updateProjectionMatrix();if(a<1)requestAnimationFrame(krok);else L3.zdjAn=false})();
+ $('l3zdj').style.display='flex';$('l3zdjt').textContent='📷 zdjęcie '+(i+1)+' / '+K.klatki.length+' · '+k.t.toFixed(0).replace('.',',')+' s'+(k.om>25?' · obrót '+Math.round(k.om)+'°/s (może być rozmyte)':'')}
+function l3ZdjKrok(d){if(L3.zdjI==null||!L3.kam)return;l3Zdj(Math.max(0,Math.min(L3.kam.klatki.length-1,L3.zdjI+d)))}
+function l3ZdjZamknij(){if(L3.zp){L3.sc.remove(L3.zp);L3.zp.geometry.dispose();L3.zp.material.dispose();L3.zp=null}L3.zdjI=null;$('l3zdj').style.display='none';if(L3.ap)L3.ap.visible=true;
+ L3.cam.fov=55;L3.cam.up.set(0,0,1);L3.cam.updateProjectionMatrix();L3.ctl.update()}
+function l3HQ(){const b=$('l3hq');return !!(b&&b.checked)}
+function l3HQinit(){const T=L3.T;if(L3.hqm)return;
+ const mk=tryb=>{const m=new T.PointsMaterial({size:0.02,vertexColors:true,sizeAttenuation:true});
+  m.onBeforeCompile=sh=>{
+   if(tryb=='g')sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{float d_=length(mvPosition.xyz);vec4 q_=mvPosition;q_.xyz*=(d_+size*0.5)/max(d_,1e-4);gl_Position=projectionMatrix*q_;}');
+   sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nvec2 c_=2.0*gl_PointCoord-1.0;float r2_=dot(c_,c_);if(r2_>1.0)discard;');
+   if(tryb=='k')sh.fragmentShader=sh.fragmentShader.replace(/}\s*$/,'float w_=exp(-2.5*r2_);gl_FragColor=vec4(gl_FragColor.rgb*w_,w_);\n}')};
+  m.customProgramCacheKey=()=>'l3hq'+tryb;
+  if(tryb=='g')m.colorWrite=false;
+  else{m.blending=T.CustomBlending;m.blendSrc=T.OneFactor;m.blendDst=T.OneFactor;m.blendSrcAlpha=T.OneFactor;m.blendDstAlpha=T.OneFactor;m.depthWrite=false;m.transparent=true}
+  return m};
+ L3.hqm={g:mk('g'),k:mk('k')};
+ L3.hqQ=new T.ShaderMaterial({uniforms:{tA:{value:null},tD:{value:null},px:{value:new T.Vector2()}},depthTest:true,depthFunc:T.AlwaysDepth,depthWrite:true,
+  vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+  fragmentShader:`uniform sampler2D tA;uniform sampler2D tD;uniform vec2 px;varying vec2 vU;
+   void main(){vec4 a=texture2D(tA,vU);float d=texture2D(tD,vU).x;
+    if(a.a<1e-4){vec4 s=vec4(0.0);float n=0.0;d=1.0;   // dziura w srodku powierzchni (>= 5 z 8 sasiadow) - domkniecie
+     for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){if(i==0&&j==0)continue;vec2 o=vec2(float(i),float(j))*px*2.5;vec4 b=texture2D(tA,vU+o);
+      if(b.a>1e-4){s+=vec4(b.rgb/b.a,1.0);n+=1.0;d=min(d,texture2D(tD,vU+o).x);}}
+     if(n<4.0)discard;a=vec4(s.rgb/n,1.0);}else a=vec4(a.rgb/a.a,1.0);
+    gl_FragColor=a;gl_FragDepth=d;}`});
+ L3.hqS=new T.Scene();L3.hqS.add(new T.Mesh(new T.PlaneGeometry(2,2),L3.hqQ));L3.hqC=new T.OrthographicCamera(-1,1,1,-1,0,1)}
+function l3Rys(cam){const R=L3.ren;
+ if(!L3.pkt||!l3HQ()){R.render(L3.sc,cam);return}
+ l3HQinit();const T=L3.T,v=R.getDrawingBufferSize(new T.Vector2()),w=Math.max(1,v.x),h=Math.max(1,v.y);
+ if(!L3.hqT||L3.hqT.width!=w||L3.hqT.height!=h){if(L3.hqT){L3.hqT.depthTexture.dispose();L3.hqT.dispose()}
+  L3.hqT=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,format:T.RGBAFormat,depthBuffer:true,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),minFilter:T.NearestFilter,magFilter:T.NearestFilter})}
+ const M=L3.mat;['g','k'].forEach(k=>{const m=L3.hqm[k];m.size=M.size;if(m.clippingPlanes!==M.clippingPlanes||(m.clippingPlanes||[]).length!=(M.clippingPlanes||[]).length){m.clippingPlanes=M.clippingPlanes;m.needsUpdate=true}});
+ const wid=[];L3.sc.children.forEach(o=>{if(o!==L3.pkt&&o.visible){wid.push(o);o.visible=false}});
+ const ac=R.autoClear,cc=R.getClearColor(new T.Color()),ca=R.getClearAlpha();
+ R.setRenderTarget(L3.hqT);R.setClearColor(0x000000,0);R.clear(true,true,false);R.autoClear=false;
+ L3.pkt.material=L3.hqm.g;R.render(L3.sc,cam);                 // 1) glebia
+ L3.pkt.material=L3.hqm.k;R.render(L3.sc,cam);                 // 2) suma kolorow i wag
+ L3.pkt.material=M;wid.forEach(o=>{o.visible=true});
+ R.setRenderTarget(null);R.setClearColor(cc,ca);R.clear(true,true,false);
+ L3.hqQ.uniforms.tA.value=L3.hqT.texture;L3.hqQ.uniforms.tD.value=L3.hqT.depthTexture;L3.hqQ.uniforms.px.value.set(1/w,1/h);
+ R.render(L3.hqS,L3.hqC);                                       // 3) normalizacja + glebia na ekran
+ const pv=L3.pkt.visible;L3.pkt.visible=false;R.render(L3.sc,cam);L3.pkt.visible=pv;R.autoClear=ac}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);
  if(j=='gora')L3.cam.position.set(0,-0.001,R*1.15+e[2]);else L3.cam.position.set(-R*.55,-R*.85,R*.6+e[2]);L3.cam.lookAt(t);L3.ctl.update()}
 // ---------------------------------------------------------------- przekroj w 3D (4.12.2026, Piotr: "jak w przykladowym pliku" - chmura OSP)
@@ -1862,7 +1953,7 @@ function l3FilmKlatka(){const F=L3.film,T3=L3.T,t=(performance.now()-F.t0)/1000;
   const d=Math.max((pX?ex[1]:ex[0])*(W_<H_?H_/W_*0.62:0.62),zm)*0.75/Math.tan(cam.fov*Math.PI/360)+1,sk=0.45;
   cel=[a[0],a[1],zm/2];poz=[a[0]-n[0]*d*Math.cos(sk)+t_[0]*d*Math.sin(sk)*0.5,a[1]-n[1]*d*Math.cos(sk)+t_[1]*d*Math.sin(sk)*0.5,zm/2+d*0.25]}
  else{const a=1.5+ease(u)*Math.PI*1.2,r=R*1.05+3;poz=[bc[0]+Math.cos(a)*r,bc[1]+Math.sin(a)*r,zm+r*0.55];cel=[bc[0],bc[1],zm*0.4]}
- cam.position.copy(w(poz));cam.lookAt(w(cel));cam.updateMatrixWorld();L3.ren.render(L3.sc,cam);
+ cam.position.copy(w(poz));cam.lookAt(w(cel));cam.updateMatrixWorld();l3Rys(cam);
  const g=F.kg,W=F.W,H=F.H;g.fillStyle='#000';g.fillRect(0,0,W,H);g.drawImage(L3.ren.domElement,0,0,W,H);
  if(idz){const G=F.G,s=u*G.d[G.d.length-1],ek=v=>{const q=w(v).project(cam);return[(q.x+1)/2*W,(1-q.y)/2*H,q.z]};   // przebyta trasa + kropka skanera
   g.strokeStyle='rgba(255,61,127,.9)';g.lineWidth=W*0.006;g.lineJoin='round';g.beginPath();let pierw=true;

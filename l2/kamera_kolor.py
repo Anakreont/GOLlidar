@@ -104,6 +104,28 @@ def widoczne(Xc, uv, w, h, skala=8, zapas=0.04):
     return wyn
 
 
+def zapisz_kamery(S, W, pozy, ruch, K, w, h, R_bc, t_bc, dt):
+    """17.12.2026 wieczorem: polozenie i kierunek kamery dla kazdej klatki (uklad mapy) -> <wynik>/kamery.json; przegladarka 3D
+    pokazuje aparaty na trasie i nakleja oryginalne zdjecie (pelna jakosc) dokladnie na model. poz = przesuniecie rekordu
+    w kamera_anon.bin (jak /klatka?poz= w przegladarce)."""
+    wyn = []
+    with open(os.path.join(S, "kamera_anon.bin"), "rb") as f:
+        while True:
+            poz = f.tell(); hd = f.read(NAGL.size)
+            if len(hd) < NAGL.size:
+                break
+            t, n, e, o = NAGL.unpack(hd); f.seek(n, 1)
+            km = KB.kamera_w_mapie(ruch, t / 1e9 + dt, R_bc, t_bc)
+            if km is None:
+                continue
+            Rwc, pwc = km[0], km[1]
+            wyn.append({"poz": poz, "t": round(t / 1e9 - pozy.t[0], 2), "p": np.round(pwc, 4).tolist(),
+                        "x": np.round(Rwc[:, 0], 5).tolist(), "y": np.round(Rwc[:, 1], 5).tolist(), "z": np.round(Rwc[:, 2], 5).tolist(),
+                        "om": round(float(np.degrees(np.linalg.norm(km[2]))), 1)})
+    json.dump({"K": np.asarray(K).tolist(), "rozmiar": [w, h], "klatki": wyn}, open(os.path.join(W, "kamery.json"), "w"))
+    log(f"kamery.json: {len(wyn)} klatek")
+
+
 def wczytaj_obraz(d, kolor=True):
     return cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR if kolor else cv2.IMREAD_GRAYSCALE)
 
@@ -385,6 +407,7 @@ def main():
     ap.add_argument("--walidacja", action="store_true", help="kolorowanie bez klatek walidacyjnych + ocena widoku na nich")
     ap.add_argument("--max-odl", type=float, default=6.0, help="punkty dalej od kamery nie sa kolorowane [m]")
     ap.add_argument("--bez-podgladow", action="store_true")
+    ap.add_argument("--tylko-kamery", action="store_true", help="tylko kamery.json z istniejacego kamera_zew.json (bez kolorowania)")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
     kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
@@ -408,6 +431,10 @@ def main():
         sys.exit("brak kamera_anon.bin (python3 l2/twarze.py <sesja>)")
     F = [(t, e, d) for t, e, d in klatki(kb) if pozy.t[0] + 0.3 <= t <= pozy.t[-1] - 0.3]
     log(f"klatek na trasie: {len(F)}")
+    if a.tylko_kamery:
+        z = json.load(open(os.path.join(W, "kamera_zew.json")))
+        zapisz_kamery(S, W, pozy, ruch, K, w, h, np.array(z["R_imu_kamera"]), np.array(z["t_imu_kamera_m"]), float(z.get("dt_s", 0)))
+        return
     Bl = KB.Bloki(P)
     Rbc, tbc, chod, dol = zew_poczatkowe(pozy)
     log("chod w ukl. IMU", np.round(chod, 3), "pion", np.round(dol, 3))
@@ -460,6 +487,7 @@ def main():
         log("walidacja widoku (klatki odlozone): " + ", ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}" for k, v in ocena.items()))
         json.dump(rap, open(os.path.join(W, "kolor_walidacja.json"), "w"), indent=1)
         return
+    zapisz_kamery(S, W, pozy, ruch, K, w, h, R_, t_, dt)
     kol, m, gain = koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_, t_, dt, rs, a)
     kol[~m] = 128
     N = len(P)
