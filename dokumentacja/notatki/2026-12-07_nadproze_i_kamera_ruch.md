@@ -54,3 +54,12 @@ Zmiany w `skan_web.py` (gałąź mapowanie):
 
 Do zrobienia po aktualizacji Pi (`~/skaner/start.sh`): sprawdzić na stronie „pole=pelne”; jeżeli pole się zmieni – **nowa kalibracja
 szachownicą** (stara z 8.12 jest dla wycinka 76°).
+
+Uzupełnienie 17.12 (wynik zadania na Dellu + aktualizacja Pi):
+- Pi stało na lokalnym `main` (9874d3c z 8.12) – nie miało ani pełnego pola, ani zmian z 11.12/16.12. Przełączone na `mapowanie`
+  (`git checkout -B mapowanie origin/mapowanie`); log po restarcie: `kamera: czujnik=2304x1296,pole=pelne,eksp_max=3000us`.
+- Stary kod Pi miał domyślny obrót 180°, więc klatki były prosto; po przejściu na 11.12 (domyślnie 0) obraz był do góry nogami →
+  domyślny obrót przywrócony na 180° (35ea27b).
+- Pełne dane z kamera.bin: naświetlanie mediana 10 ms, p90 20 ms, **max 67 ms**; odstęp klatek mediana 0,55 s, max 5 s.
+  Najniższa „ostrość” to klatki gładkich ścian (brak tekstury, nie rozmycie) – miara Laplasjanu nadaje się tylko do porównania
+  tych samych miejsc, nie bezwzględnie.
