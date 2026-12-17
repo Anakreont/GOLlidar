@@ -71,3 +71,18 @@ Kalibracja wewnętrzna 17.12 (pełne pole, szachownica A4 10×7 pól po 25 mm, n
 - Słabo pokryty nadal prawy brzeg kadru poniżej górnej 1/4 (0 narożników) – przy następnej okazji dograć.
 - Wynik: Dell `~/skany-lidar/_kalibracja/kamera_wewn_20261217.json` (zastępuje 20261208 – tamta dla wycinka 76°).
   Na razie nic w kodzie go nie czyta; użyje go kolorowanie chmury (kamera–Livox).
+
+## 17.12.2026 – pierwsze kolorowanie chmury (Lidar Ready 1)
+- Nowy `l2/kamera_kolor.py <sesja>`: pozy z `petle/pozy.npz` (interpolacja 10 Hz), klatki `kamera_anon.bin`, kalibracja
+  wewnętrzna z `~/skany-lidar/_kalibracja/` (rano jeszcze wycinek → `kamera_wewn_20261208.json`). Zasłonięcia: bufor głębokości
+  1/8. Kolor = średnia ważona (bliżej, środek kadru, ostrzejsza klatka). Wynik w `petle/`: `chmura_kolor.ply`, `chmura_kolor.npz`,
+  `kamera_zew.json`, `kolor_podglad_*.jpg`, log `kolor.log`. Na Dellu ok. 7,5 min (514 klatek, 8,6 mln pkt), 58 % punktów z kolorem
+  (kamera patrzy do tyłu, przód i sufit nad głową są poza kadrem).
+- Położenie kamery względem Livoxa **z ruchu**: oś optyczna przeciw kierunkowi chodu, dół obrazu = grawitacja, 0,55 m pod i 0,15 m za
+  Livoxem. Nakładka rzutu chmury na klatki: zgadza się z grubsza (drzwi, okna).
+- **Dopasowanie fotometryczne zawiodło** na realnych klatkach (białe ściany, okna, automatyka ekspozycji): uciekało na brzeg siatki
+  (ry 20–25°) i pogarszało nakładkę – na syntetycznym pokoju działało (8,0/−5,0/4,25° przy prawdzie 8,2/−5,7/4,4°, czas 40 ms).
+  Na razie `--bez-dopasowania`. Następny krok: dopasowanie po krawędziach (skoki głębokości z chmury ↔ krawędzie obrazu)
+  albo jednorazowa kalibracja kamera–Livox szachownicą (z nagrań szachownicy 17.12 – pełne pole).
+- Przeglądarka 3D: lista kolorów → „kolor: zdjęcia z kamery” (`api/l2_kolory`, kolory dla punktów podglądu z `chmura_kolor.npz`
+  przez najbliższego sąsiada ≤ 6 cm → `podglad3d*.bin.rgb`). Lidar Ready 1: 4,5 z 6 mln punktów podglądu z kolorem.
