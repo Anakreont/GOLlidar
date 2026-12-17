@@ -63,3 +63,11 @@ Uzupełnienie 17.12 (wynik zadania na Dellu + aktualizacja Pi):
 - Pełne dane z kamera.bin: naświetlanie mediana 10 ms, p90 20 ms, **max 67 ms**; odstęp klatek mediana 0,55 s, max 5 s.
   Najniższa „ostrość” to klatki gładkich ścian (brak tekstury, nie rozmycie) – miara Laplasjanu nadaje się tylko do porównania
   tych samych miejsc, nie bezwzględnie.
+
+Kalibracja wewnętrzna 17.12 (pełne pole, szachownica A4 10×7 pól po 25 mm, nagrania 20261217_115146 + 20261217_121121):
+- 180 klatek, 87 z szachownicą, naświetlanie 3 ms we wszystkich. Model radialny5: fx 636,1 fy 636,3 cx 773,8 cy 439,6,
+  RMS 0,92 px; wymierny8: fx 617,8, RMS 0,82 px, przy brzegu 0,95 px. Pole widzenia **101–102° × 68–70°** (zgodne z kartą Wide).
+- Samo pierwsze nagranie (góra kadru) dawało rozjechane fx 692/803 – pokrycie dołu kadru i pochylenia były konieczne.
+- Słabo pokryty nadal prawy brzeg kadru poniżej górnej 1/4 (0 narożników) – przy następnej okazji dograć.
+- Wynik: Dell `~/skany-lidar/_kalibracja/kamera_wewn_20261217.json` (zastępuje 20261208 – tamta dla wycinka 76°).
+  Na razie nic w kodzie go nie czyta; użyje go kolorowanie chmury (kamera–Livox).
