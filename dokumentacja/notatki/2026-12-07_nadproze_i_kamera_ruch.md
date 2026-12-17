@@ -182,3 +182,25 @@ Pierwsza próba na `chmura_pelna` dała złą siatkę (+12°) – niewygładzone
    przejść dalej od budynku (drugi koniec ogrodu, ulica) i postać chwilę przodem do dachu. **Krótkie łuki na ścieżce co kilka
    metrów** – prawdopodobnie stopy/nogi operatora przy postojach (ok. 1,8–2 m od czujnika, poza filtrem operatora 1,3 m);
    osłona kopułki odpada (jest w strefie `blind` 0,5 m). Do sprawdzenia: filtr operatora w dół do ~2,3 m.
+
+### 17.12.2026 ~19:00 – jakość widoku 3D (Piotr: „jest lepiej, ale nie jest to jakość zdjęcia”; „rób i wdrażaj, co daje efekt”)
+Przyczyna: jeden punkt = jeden kolor; podgląd 2 cm, a piksel zdjęcia z 2 m to ~3 mm (na 10×10 cm ściany ~1000 pikseli vs ~25
+punktów); kwadratowe punkty z prześwitami tła. Test: lokalna przeglądarka (Chrome bez GPU, Playwright) z widokiem ustawionym
+DOKŁADNIE w pozycji kamery z klatki 232 (salon) i 412 (garaż), render porównany ze zdjęciem (lokalne NCC):
+
+| render | punkt 4 | punkt 6 | punkt 7 | punkt 8 |
+|---|---|---|---|---|
+| kwadraty (dotąd) | 0,14 / 0,21 | | 0,28 / 0,23 | |
+| gładkie (wdrożone) | 0,19 / 0,23 | 0,31 / 0,25 | 0,32 / 0,25 | 0,37 / 0,25 |
+
+**Wdrożone (fbfadde):**
+1. „gładkie” (domyślnie wł., przełącznik w pasku, pamiętany w przeglądarce): okrągłe płatki z ważonym mieszaniem kolorów
+   (jak Potree HQ splats: głębia odsunięta o pół płatka → suma kolor·waga → normalizacja + domknięcie dziur 2,5 px), reszta
+   sceny rysowana z głębią płatków. W trybie zdjęć punkt domyślnie 7 (było 4).
+2. **Zdjęcia w 3D**: `kamera_kolor.py` zapisuje `petle/kamery.json` (pozycja i osie kamery każdej klatki z kalibracji
+   krawędziowej; `--tylko-kamery` dla starszych nagrań), `api/l2_kamery` (też dla klientów, razem z `api/l2_kolory`).
+   W 3D przełącznik „📷 aparaty” – ikony na trasie; klik → przelot kamery w miejsce zdjęcia, oryginalne zdjęcie (twarze
+   zamazane, `/klatka?poz=`) naklejone w przestrzeni 2 m przed kamerą wg kalibracji wewnętrznej – pokrywa się z chmurą;
+   ◀ ▶ (strzałki klawiatury) kolejne zdjęcia, suwak przenikania zdjęcie↔chmura, Esc zamyka.
+**Dalej (zalecane):** siatka z teksturą – ściany/podłogi/sufity jako płaszczyzny z planu, zdjęcia rzutowane na nie w pełnej
+rozdzielczości (~3 mm/px), meble chmurą; to docelowy model dla klientów.
