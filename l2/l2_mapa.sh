@@ -220,5 +220,7 @@ if [ -n "$TW" ]; then wait $TW || true; czas "czekanie na twarze (w tle)"; fi
 if [ "${L2_KOLOR:-1}" = 1 ] && [ -s "$WE/kamera_anon.bin" ] && [ -s "$WY/petle/pozy.npz" ]; then
   env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/kamera_kolor.py" "$WE" > "$WY/petle/kolor.log" 2>&1 || echo "kolorowanie z kamery nieudane - $WY/petle/kolor.log"
   czas "kolory z kamery"
+  # 17.12.2026 wieczorem: sciany/podlogi/sufity z tekstura ze zdjec (przegladarka 3D: "powierzchnie"); L2_POW=0 wylacza
+  if [ "${L2_POW:-1}" = 1 ]; then env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/kolor_plaszczyzny.py" "$WE" > "$WY/petle/plaszczyzny.log" 2>&1 || echo "powierzchnie z tekstura nieudane - $WY/petle/plaszczyzny.log"; czas "powierzchnie z tekstura"; fi
 fi
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"

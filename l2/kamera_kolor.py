@@ -253,6 +253,8 @@ def koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_bc, t_bc, dt, rs, a, pomin=()
         im = img.astype(np.float32)
         kol = (im[y0, x0] * (1 - fx) * (1 - fy) + im[y0, x0 + 1] * fx * (1 - fy) + im[y0 + 1, x0] * (1 - fx) * fy +
                im[y0 + 1, x0 + 1] * fx * fy)
+        if getattr(a, "vin", None) is not None:                          # winietowanie obiektywu (kolor_plaszczyzny.py)
+            kol = (kol + 4.0) * np.exp(-(a.vin[0] * r2 + a.vin[1] * r2 * r2))[:, None] - 4.0
         kol = np.clip(kol + 0.5, 0, 255).astype(np.uint8)
         z = Xc[:, 2]
         wg = (1.0 / (a.z0 ** 2 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * (min(1.0, ost / 150.0) + 0.1)
@@ -304,6 +306,8 @@ def koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_bc, t_bc, dt, rs, a, pomin=()
             g_new -= np.median(g_new[np.bincount(Ff, None, len(F)) > 0], 0)
             g = 0.5 * g + 0.5 * g_new.astype(np.float32) if it < 3 else g_new.astype(np.float32)
         gain = np.clip(g, -1.2, 1.2)
+        uz = np.bincount(f1[f1 >= 0], minlength=len(F)).astype(float)    # poziom = klatki, ktore daly kolor (nie mediana)
+        gain -= (uz[:, None] * gain).sum(0) / max(1.0, uz.sum())
         log(f"wyrownanie ekspozycji: rozrzut wzmocnien klatek (log) p10..p90 "
             f"{np.round(np.percentile(gain.mean(1), 10), 2)}..{np.round(np.percentile(gain.mean(1), 90), 2)}")
     mn = np.exp(-gain)                                                    # mnoznik koloru klatki
@@ -407,6 +411,7 @@ def main():
     ap.add_argument("--walidacja", action="store_true", help="kolorowanie bez klatek walidacyjnych + ocena widoku na nich")
     ap.add_argument("--max-odl", type=float, default=6.0, help="punkty dalej od kamery nie sa kolorowane [m]")
     ap.add_argument("--bez-podgladow", action="store_true")
+    ap.add_argument("--bez-winietowania", action="store_true")
     ap.add_argument("--tylko-kamery", action="store_true", help="tylko kamery.json z istniejacego kamera_zew.json (bez kolorowania)")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
@@ -445,6 +450,10 @@ def main():
         R0, t0, rs0, zrodlo = np.array(g["R_imu_kamera"]), np.array(g["t_imu_kamera_m"]), float(np.clip(g.get("migawka_s", a.migawka), 0.0, 0.035)), "kamera_livox.json"
         log(f"start z {plik_glob} ({g.get('sesja', '?')})")
     rap = {"start": zrodlo}
+    pv = os.path.join(kd, "kamera_winietowanie.json")
+    a.vin = None
+    if os.path.isfile(pv) and not a.bez_winietowania:
+        v_ = json.load(open(pv)); a.vin = (float(v_["log_r2"]), float(v_["log_r4"])); log(f"winietowanie: {a.vin}")
     Nv = inv = None
     wal = []
     dt = 0.0; rs = rs0; R_, t_ = R0, t0
