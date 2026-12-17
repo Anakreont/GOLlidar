@@ -97,3 +97,28 @@ Kalibracja wewnętrzna 17.12 (pełne pole, szachownica A4 10×7 pól po 25 mm, n
 - Plan: tabela pomieszczeń ma kolumnę „czujnik” – temperatura i wilgotność z SHT40 na nosidle (`klimat.bin`), mediana odczytów po
   30 s w pomieszczeniu; kliknięcie wpisuje wartość jako temperaturę pomieszczenia (TERMOCAD). Czujnik w puszce – dochodzi do
   temperatury pokoju z opóźnieniem, a malina go podgrzewa; traktować jako orientacyjne.
+
+### 17.12.2026 – podsumowanie dnia (prośba Piotra: „zapisz wszystko do notatek”)
+**Stan sprzętu i Pi**
+- Pi (rpimax, 192.168.1.36) stało na lokalnym `main` z 8.12 – przełączone na `mapowanie` (`git checkout -B mapowanie origin/mapowanie`),
+  `~/skaner/start.sh` pobiera teraz `mapowanie`. Kamera: pełne pole 2304×1296 → 1536×864, naświetlanie ≤ 3 ms, obrót 180° (domyślny).
+- Czujniki: **BME280 pod maliną** (wnętrze puszki) – nie do temperatury pomieszczeń; **SHT40 w osobnej komorze puszki, mierzy
+  powietrze z zewnątrz** – to on daje temperaturę i wilgotność pomieszczeń (wcześniejsza uwaga o podgrzewaniu przez malinę dotyczy
+  BME, nie SHT).
+
+**Kalibracja kamery 17.12**: szachownica A4 10×7 × 25 mm (plik PDF z rozmowy), nagrania 11:51 i 12:11, wynik
+`~/skany-lidar/_kalibracja/kamera_wewn_20261217.json` – fx ≈ 618–636 px, pole 101–102° × 68–70°, RMS 0,8–0,9 px.
+
+**Kolorowanie chmury** – `l2/kamera_kolor.py` (szczegóły wyżej). Liczy się samo na końcu `l2_mapa.sh`; w 3D kolor ze zdjęć
+włącza się sam, przycisk „🎨 zdjęcia”, punkt 4. Ocena na nagraniu 15:16 (pełne pole, 3 ms): **garaż bardzo dobrze** (krzesło,
+rowery, auto na swoich miejscach), **kuchnia i przedpokój źle** – z bliska (0,5–1 m od ściany/blatu) błąd przybliżonego położenia
+kamery (0,55 m pod / 0,15 m za Livoxem, z ruchu) jest duży. **Do zrobienia:** dokładne położenie kamery względem Livoxa
+(dopasowanie po krawędziach drzwi/okien albo szachownica widziana jednocześnie przez Livoxa i kamerę), przyspieszenie kolorowania
+(teraz ok. 9,5 min na 467 klatek – dwa przebiegi).
+
+**Temperatura i wilgotność pomieszczeń** (SHT40, `klimat.bin`, odczyt co 1 s): `api/l2_plan` zwraca `klimat` (punkty trasy);
+na **rzucie 2D** w każdym pomieszczeniu „🌡 °C · 💧 %” (mediana), w tabelach pomieszczeń kolumna „czujnik” – kliknięcie wpisuje
+temperaturę do TERMOCAD. Pomijane tylko pierwsze 3 s każdego wejścia (Piotr: w pomieszczeniu bywa najkrócej ok. 10 s).
+
+**Dell**: zadania z SQ9GOL działają (wcześniej źle pobierałem gałąź `wyniki` – trzeba `git fetch origin +wyniki:...`).
+Przeglądarka serwuje stronę z `Cache-Control: no-cache`.
