@@ -426,9 +426,18 @@ def main():
     elif not a.bez_dopasowania:
         if zrodlo != "ruch":
             a.zakres_obr = min(a.zakres_obr, 3.0)                       # znane polozenie: tylko doprecyzowanie
-        R_, t_, dt, rs, r_, Nv, inv, wal = kalibracja_krawedzie(P, Bl, F, pozy, ruch, K, D, w, h, R0, t0, a, rs0)
+        # 17.12 wieczorem (Dell): krawedzie z chmura_pelna (niewygladzonej) sa zaszumione - siatka uciekla na +12 st.;
+        # kalibracja zawsze na wygladzonej chmura_gesta, kolorowana moze byc pelna
+        Pk, Blk = P, Bl
+        pg = os.path.join(W, "chmura_gesta.pcd")
+        if os.path.abspath(pcd) != os.path.abspath(pg) and os.path.isfile(pg):
+            Pk = czytaj_pcd(pg).astype(np.float32); Pk = Pk[np.isfinite(Pk).all(1)]; Blk = KB.Bloki(Pk)
+            log(f"kalibracja na chmura_gesta.pcd ({len(Pk)} pkt)")
+        R_, t_, dt, rs, r_, Nv, inv, wal = kalibracja_krawedzie(Pk, Blk, F, pozy, ruch, K, D, w, h, R0, t0, a, rs0)
+        if Pk is not P:
+            Nv = inv = None
         rap.update(r_)
-        if r_["dopasowanie"]["krawedzie_wal_px"] < r_["przyblizenie"]["krawedzie_wal_px"] - 0.02 or zrodlo == "ruch":
+        if r_["dopasowanie"]["krawedzie_wal_px"] < r_["przyblizenie"]["krawedzie_wal_px"] - 0.02:
             os.makedirs(kd, exist_ok=True)
             json.dump({"R_imu_kamera": R_.tolist(), "t_imu_kamera_m": t_.tolist(), "dt_s": dt, "migawka_s": rs,
                        "sesja": os.path.basename(os.path.abspath(S)), "krawedzie_wal_px": r_["dopasowanie"]["krawedzie_wal_px"],
