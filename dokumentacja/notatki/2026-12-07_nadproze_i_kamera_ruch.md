@@ -128,3 +128,43 @@ Przeglądarka serwuje stronę z `Cache-Control: no-cache`.
 - Jedyna kopia testu 5: `~/repos/lidar-film/test5` (z filmu 5.12; też gałąź `lidar-film` SQ9GOL) – gęsta chmura 12,44 mln pkt, plan.json, trasa.csv (wersja „petle”).
 - Odtworzone (zadanie SQ9GOL `lidar_odtworz_test5_1712.sh`) jako `20261204_154955_livox_test_5_zewnatrz`, budynek Dom, kondygnacja „zewnatrz”, stan L2 „gotowe”. `chmura.pcd` = twardy link do gęstej (zwykłej rzadszej nie było w kopii). Bez surowych danych – „Policz mapę od nowa” nie zadziała; podgląd 3D zrobi się przy pierwszym otwarciu; DXF rzutu ewentualnie przez „Przelicz rzut”.
 - Pozostałe usunięte nagrania (testy 1–4, 6, 7, Lidar Ready 1): kopii na Dellu brak poza `~/repos/lidar-pom` (testy 1 i 3 – do sprawdzenia, co zawiera); surowe dane mogą być jeszcze na karcie maliny (`~/skany`) albo na pendrivie z sync.sh.
+
+## 17.12.2026 wieczorem – walidacja i przebudowa kolorowania (prośba Piotra: najlepsze szczegóły i jakość, wdrożyć to, co pomaga)
+**Metoda walidacji:** nagranie 15:16 (Szachownica 2, pełne pole, 3 ms). 15 klatek odłożonych (nieużytych do kolorowania);
+chmura w kolorach rzutowana w widok każdej z nich i porównana z prawdziwym zdjęciem: NCC jasności, NCC gradientów
+(szczegóły na swoim miejscu), lokalne NCC w oknach 31 px (główna miara). Dodatkowo błąd krawędzi (px) na klatkach odłożonych.
+
+| wariant | NCC | NCC grad. | lok. NCC | czas koloru |
+|---|---|---|---|---|
+| dawny (położenie kamery z ruchu, 2 przebiegi) | 0,31 | 0,02 | 0,06 | 566 s (Dell) |
+| + kalibracja z krawędzi | 0,45 | 0,11 | 0,18 | |
+| + bufor zasłonięć 1/4, wyrównanie ekspozycji, z0 = 1,0 (**wdrożone**) | 0,48 | 0,12 | 0,21 | ~3 min (laptop 2 rdz.) |
+
+**Wdrożone (`l2/kolor_kalib.py`, `l2/kamera_kolor.py`, gałąź mapowanie):**
+1. Położenie kamery względem Livoxa z **krawędzi** (krawędzie 3D z chmury: naroża, ościeżnice, meble ↔ Canny na klatce,
+   6 przedziałów kierunku), siatka obrotów ±12° + przeszukiwanie (obrót, przesunięcie, czas, migawka 0–35 ms), 60 klatek do
+   dopasowania + 16 do walidacji. Wynik dla 15:16: przybliżenie z ruchu myliło się o **−10,5° w pochyleniu** kamery
+   (kamera patrzy bardziej w dół) i ok. 4 cm – to był główny powód złych kolorów z bliska. Błąd krawędzi na klatkach
+   odłożonych 9,35 → 8,23 px. Zapis do `_kalibracja/kamera_livox.json`; kolejne nagrania startują od niego (siatka ±3°) i
+   przyjmują nowe położenie tylko, gdy błąd krawędzi na klatkach odłożonych spada (inaczej zostaje stare). Przestawienie
+   Livoxa (17.12: obniżony o 7 cm) łapie samo.
+2. Wyrównanie ekspozycji / balansu bieli klatek (wzmocnienia z kostek 30 cm widzianych na wielu klatkach) – ekspozycja
+   klatek różniła się ~2× (p10–p90).
+3. Bufor zasłonięć 1/4 zamiast 1/8, próbkowanie dwuliniowe, słabsza preferencja bliskich klatek (z0 = 1,0).
+4. Jedno przejście po klatkach z blokami 1 m i odsiewem w stożku kamery – ok. 3× szybciej.
+5. Domyślnie koloruje `chmura_pelna.pcd` (wszystkie punkty, z niej jest podgląd 3D) – kolory podglądu prawie 1:1.
+6. `l2_mapa.sh` bez `--bez-dopasowania`. `--walidacja` = ocena na klatkach odłożonych (`kolor_walidacja.json`).
+
+**Sprawdzone i NIE wdrożone:** kąt padania (+0,001), korekta obrotu każdej klatki osobno pod drgania masztu (gorzej: 0,196 –
+dopasowanie z jednej klatki łapie szum), mapa „znanej pustej przestrzeni” z `promienie.npz` (+0,001; klasa `Wolne` zostaje),
+pełny kadr r² < 2,2 (0,209), kostka 8 cm (bez zmian), średnia 2 klatek `--mieszaj` (spójniejsza jasność 0,497, ale mniej
+szczegółów 0,106 – do wyboru ręcznie). Synchronizacja czasu sprawdzona renderem: maksimum zgodności przy przesunięciu 0.
+
+**Co zostaje złe i dlaczego (zalecenia):**
+- Kuchnia/przedpokój z bliska: na zdjęciu blat 0,5 m za plecami, w chmurze go nie ma (najbliższe punkty w kadrze > 1,2 m).
+  Livox pochylony ~45° patrzy w dół do tyłu, a filtr cienia operatora (`kierunki_operatora`, 1,3 m) + `blind` 0,5 m wycinają
+  właśnie strefę, w którą patrzy kamera. **Zalecenie (do testu na mapie):** zmniejszyć zasięg filtra operatora do ~0,8 m
+  albo ograniczyć go do kierunków w górę/do przodu; ewentualnie przy blatach chwila postoju przodem.
+- Drgania wysokiego masztu – obniżenie Livoxa (zrobione 17.12) pomaga; per-klatkowa korekta z obrazu nie działa.
+- Szczegół jest ograniczony gęstością chmury (~1 cm), nie zdjęciem – do „fotograficznej” jakości potrzebna siatka
+  teksturowana (mesh), a nie punkty – kierunek na później.
