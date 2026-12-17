@@ -236,3 +236,27 @@ rozdzielczości (~3 mm/px), meble chmurą; to docelowy model dla klientów.
 - Pytanie Piotra 17.12 19:12 – czy zdjęcia pomogą w samym mapowaniu: przy 2 kl./s, kamerze do tyłu, migawce szczelinowej i Pi 3B+
   nie (LiDAR-kamera SLAM typu FAST-LIVO2 chce 10–30 kl./s, migawki globalnej, synchronizacji). Sensowny kierunek: rozpoznawanie
   ze zdjęć elementów audytu (okna, drzwi, grzejniki, oprawy) i wizualna kontrola rzutu.
+
+### 17.12.2026 ~21:30 – obiekty ze zdjęć, model z teksturą, cień krawędzi
+**Obiekty ze zdjęć (`l2/obiekty.py`, Piotr: „do rozpoznawania okien na rzucie, grzejników, opraw – wdrożyć”):**
+- YOLO-World (detektor z opisem tekstowym) sprawdzony i odrzucony: nie znalazł okna balkonowego w jadalni, witrynę brał za okno.
+- **SegFormer-B4 ADE20K** (segmentacja wnętrz: windowpane, curtain, door, radiator, light/chandelier/sconce, lamp) – drzwi i oprawy
+  bardzo dobrze, okno za firaną jako „curtain”. B2 gorszy (mylił kominek, witrynę). Na Dellu ~3 s/klatkę (440 klatek ~23 min).
+- Maska → 3D z chmury (mapa xyz najbliższych punktów w kadrze). Okno/drzwi: płaszczyzna z pierścienia wokół maski (ościeżnica,
+  ściana), kontur maski na tę płaszczyznę → szerokość, wysokość, parapet. **Okno uznane tylko, gdy przez maskę LiDAR widzi daleko za
+  ścianą (≥ 15 % punktów > 0,4 m za płaszczyzną)** – szklana witryna/obraz/TV odpadają; firana = okno na tej samej zasadzie.
+- Łączenie obserwacji (okna 0,9 m + ta sama normalna, drzwi 0,8 m, oprawy 0,5 m **w rzucie** – wysokość z odbić bywała zła),
+  min. 3 klatki. Przejście mapa → rzut dopasowane po trasie plan.json (czas), indeks kondygnacji jak w trasie, pomieszczenia z obrysów.
+- 15:16: okna 5 (kuchnia 134×111, kuchnia 89×81, jadalnia 305×216, garaż 143×120 …), drzwi 12, oprawy 18 (część duplikatów –
+  poprawione łączenie w rzucie), lampy 4. Grzejników 0 (ten dom – do sprawdzenia na budynku z grzejnikami).
+- Przeglądarka: warstwa planu „Ze zdjęć: okna, oprawy…” (okno/drzwi odcinek na ścianie z wymiarem, oprawa ✦, lampa L, grzejnik G),
+  liczniki w etykietach pomieszczeń, klik → zdjęcie z obiektem. Środowisko Della: `~/venv-det` (torch CPU, transformers, ultralytics,
+  open3d, scipy), model `~/det/segformer-b4-finetuned-ade-512-512`.
+**Model z teksturą (`l2/kolor_siatka.py`, Piotr: „jak Autodesk ze zdjęć – bardzo dobra jakość”):** Poisson (Open3D, głębia 10) z
+chmura_gesta → przycięcie → 800 tys. trójkątów; UV własne (xatlas na 1 mln trójkątów > 25 min – odrzucony): grupy wg osi normalnej,
+kostki 1 m, warstwy 10 cm, rzut prostopadły, półki w atlasach 4096² (15:16: 15 tys. grup, 5 atlasów, texel 8 mm, 18 mln texeli);
+texele przez `cv2.fillConvexPoly`, kolor `koloruj` atlas po atlasie (pamięć), dziury pull-push. Wynik `siatka.bin` (18 MB) +
+`siatka_*.jpg` + `siatka.glb` (Blender). Ok. 10 min. Przeglądarka 3D: „🗿 model” (chowa punkty), link „pobierz GLB”.
+Ocena (klatki odłożone): garaż lepiej niż punkty (0,26 vs 0,25 – bryły zamiast kropek), salon niżej (0,25 vs 0,34 – szare
+niepokolorowane plamy, poprawione pull-push po teście). W `l2_mapa.sh` na końcu (gdy jest `~/venv-det`): model, potem obiekty.
+**Cień krawędzi (EDL)** w „gładkich”: w trybie zdjęć prawie bez zysku, na podłodze ziarno – opcja „cień krawędzi”, domyślnie wył.
