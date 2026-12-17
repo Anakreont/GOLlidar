@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Kolorowanie chmury Livoxa klatkami kamery plecaka (17.12.2026).
+"""Kolorowanie chmury Livoxa klatkami kamery plecaka (17.12.2026; przebudowa po walidacji 17.12 wieczorem).
 
-    python3 l2/kamera_kolor.py <sesja> [--wynik _wynik/l2/petle] [--kal kamera_wewn.json] [--bez-dopasowania]
+    python3 l2/kamera_kolor.py <sesja> [--wynik _wynik/l2/petle] [--chmura pelna|gesta] [--walidacja] [--bez-dopasowania]
 
-Wejscie: <sesja>/kamera_anon.bin (twarze zamazane), <wynik>/pozy.npz (pozy IMU Livoxa w ukladzie mapy, po petlach),
-<wynik>/chmura_gesta.pcd (albo chmura.pcd), kalibracja wewnetrzna kamery (JSON z l2 kalibracji szachownica).
-Wyjscie (w <wynik>): chmura_kolor.ply (x y z float + r g b), kamera_zew.json (polozenie kamery wzgledem Livoxa,
-przesuniecie czasu, ocena), kolor_podglad_*.jpg (widoki kontrolne).
+Wejscie: <sesja>/kamera_anon.bin, <wynik>/pozy.npz, <wynik>/chmura_pelna.pcd (wszystkie punkty, jak podglad 3D; zapas:
+chmura_gesta / chmura), kalibracja wewnetrzna kamery (_kalibracja/kamera_wewn_*.json).
+Wyjscie: chmura_kolor.ply, chmura_kolor.npz, kamera_zew.json (polozenie kamery + raport), kolor_podglad_*.jpg;
+_kalibracja/kamera_livox.json = ostatnie dobre polozenie kamery wzgledem Livoxa (start dla kolejnych nagran).
 
-Polozenie kamery wzgledem Livoxa (bez osobnej kalibracji):
- 1. przyblizenie z ruchu: kamera patrzy do tylu (przeciwnie do kierunku chodu w ukladzie IMU), dol obrazu = grawitacja,
-    srodek ok. 0,55 m pod Livoxem i 0,15 m za nim (nosidlo: Livox nad glowa, kamera w wieczku puszki na plecach);
- 2. dopasowanie fotometryczne: ten sam punkt chmury widziany na wielu klatkach ma miec te sama jasnosc
-    (minimum wariancji jasnosci po 3 katach obrotu, 3 przesunieciach i przesunieciu czasu, od zgrubnego do dokladnego).
+Walidacja 17.12 (nagranie 15:16, 15 klatek odlozonych, chmura w kolorach rzutowana w ich widok vs zdjecie, lokalne NCC):
+  dawny (polozenie z ruchu) 0,06 -> kalibracja z krawedzi 0,18 -> + bufor zasloniec 1/4, wyrownanie ekspozycji klatek,
+  z0 = 1,0: 0,21. Bez efektu / gorzej (nie wlaczone): kat padania (+0,001), korekta obrotu kazdej klatki osobno (0,196),
+  mapa znanej przestrzeni z promieni (+0,001, klasa kolor_kalib.Wolne), pelny kadr r2 < 2,2 (0,209), kostka 8 cm (bez zmian),
+  srednia 2 klatek --mieszaj (spojniejsza jasnosc, ale mniej szczegolow).
+Jedno przejscie po klatkach (bloki 1 m + odsiew w stozku kamery) - ok. 3x szybciej niz dawne dwa przejscia.
 """
 import argparse, json, os, struct, sys, time
 
@@ -23,6 +24,7 @@ from scipy.spatial.transform import Rotation as Rot, Slerp
 TU = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TU)
 from l2_podglad3d import czytaj_pcd  # noqa: E402
+import kolor_kalib as KB  # noqa: E402
 
 NAGL = struct.Struct("<QIIH")
 T0 = time.time()
@@ -102,6 +104,263 @@ def widoczne(Xc, uv, w, h, skala=8, zapas=0.04):
     return wyn
 
 
+def wczytaj_obraz(d, kolor=True):
+    return cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR if kolor else cv2.IMREAD_GRAYSCALE)
+
+
+def predkosc_katowa(ruch, t):
+    po = ruch.w(t)
+    return np.inf if po is None else float(np.degrees(np.linalg.norm(po[2])))
+
+
+def kalibracja_krawedzie(P, Bl, F, pozy, ruch, K, D, w, h, R0, t0, a, rs0=0.0):
+    """Polozenie kamery wzgledem IMU Livoxa z krawedzi (kolor_kalib). Zwraca (R_bc, t_bc, dt, rs, raport)."""
+    t_ = time.time()
+    V, N, E, sv, inv = KB.normalne(P)
+    Ek, Ed = KB.krawedzie3d(V, E, sv, inv)
+    log(f"krawedzie 3D: {len(Ek)} z {len(V)} punktow przerzedzonych (2 cm), {time.time() - t_:.0f} s")
+    om = np.array([predkosc_katowa(ruch, f[0]) for f in F])
+    kand = np.flatnonzero(om < 25.0)
+    if len(kand) < 40:
+        kand = np.argsort(om)[:max(40, len(F) // 3)]; kand.sort()
+    wyb = kand[np.linspace(0, len(kand) - 1, min(a.klatek_dop + a.klatek_wal, len(kand))).astype(int)]
+    wal = wyb[1::max(2, len(wyb) // max(1, a.klatek_wal))][:a.klatek_wal]          # co n-ta - walidacja
+    dop = np.setdiff1d(wyb, wal)
+    G = [wczytaj_obraz(F[i][2], False) for i in wyb]
+    kr = KB.Krawedzie(Ek, Ed, G, np.array([F[i][0] for i in wyb]), ruch, K, D, w, h, Bl, log)
+    jd = np.flatnonzero(np.isin(wyb, dop)); jw = np.flatnonzero(np.isin(wyb, wal))
+    par = KB.dopasuj(kr, R0, t0, log, klatki_dop=jd, rs0=rs0, zakres_obr=a.zakres_obr)
+    p0 = {"R0": R0, "t0": t0, "x": np.r_[np.zeros(7), rs0]}
+    rap = {}
+    for nazwa, pp in (("przyblizenie", p0), ("dopasowanie", par)):
+        kr.widocznosc(pp); kr.przygotuj(1)
+        cd = kr.koszt(pp, 1, jd); cw, per = kr.koszt(pp, 1, jw, szczegoly=True)
+        rap[nazwa] = {"krawedzie_dop_px": round(cd, 3), "krawedzie_wal_px": round(cw, 3)}
+        log(f"walidacja krawedzi [{nazwa}]: dopasowanie {cd:.3f} px, klatki odlozone {cw:.3f} px (obciecie {KB.OBC:.0f})")
+    R_bc, t_bc, dt, rs = KB.rozpakuj(par)
+    rap["par"] = par["x"].tolist(); rap["klatki_dop"] = len(jd); rap["klatki_wal"] = len(jw)
+    rap["czas_s"] = round(time.time() - t_)
+    return R_bc, t_bc, dt, rs, rap, N, inv, wal
+
+
+def korekty_klatek(Ek, Ed, F, ruch, K, D, w, h, R_bc, t_bc, dt, rs, Bl, pomin=(), zakres=2.0, skala=2, prog=0.03):
+    """17.12.2026: drgania masztu (Livox wysoko na wygietym maszcie, kamera w puszce na plecach) - stale polozenie kamery
+    wzgledem Livoxa nie jest prawda w kazdej chwili. Dla kazdej klatki maly obrot (+-zakres st.) z krawedzi tej jednej
+    klatki; przyjmowany tylko, gdy koszt krawedzi spada o > prog (wzglednie). Zwraca {klatka: R_bc klatki}."""
+    pomin = set(int(x) for x in pomin)
+    wyn = {}; zysk = []
+    for j, (t, e, d) in enumerate(F):
+        if j in pomin:
+            continue
+        kr = KB.Krawedzie(Ek, Ed, [wczytaj_obraz(d, False)], np.array([t]), ruch, K, D, w, h, Bl)
+        par = {"R0": R_bc, "t0": t_bc, "x": np.r_[np.zeros(6), dt, rs]}
+        if kr.widocznosc(par) < 150:
+            continue
+        kr.przygotuj(skala)
+        c0 = best = kr.koszt(par, skala)
+        krok = np.radians(0.4)
+        while krok > np.radians(0.05):
+            zm = False
+            for i in range(3):
+                for zn in (1, -1):
+                    p = {"R0": R_bc, "t0": t_bc, "x": par["x"].copy()}; p["x"][i] += zn * krok
+                    if np.degrees(np.abs(p["x"][:3])).max() > zakres:
+                        continue
+                    c = kr.koszt(p, skala)
+                    if c < best - 1e-4:
+                        best, par, zm = c, p, True
+                        break
+            if not zm:
+                krok /= 2
+        if best < c0 * (1 - prog):
+            wyn[j] = KB.rozpakuj(par)[0]; zysk.append((c0 - best) / c0)
+        if j % 100 == 0:
+            log(f"korekty klatek: {j}/{len(F)}")
+    if zysk:
+        log(f"korekty klatek: przyjete {len(wyn)} z {len(F)}, sredni spadek kosztu krawedzi {np.mean(zysk) * 100:.1f} %")
+    return wyn
+
+
+def koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_bc, t_bc, dt, rs, a, pomin=(), korekty=None, wolne=None):
+    """Jedno przejscie po klatkach. Dla kazdego punktu: kolor z klatki zwycieskiej kostki (--kostka), zapas z wlasnej najlepszej
+    klatki punktu; wariant --mieszaj: srednia wazona 2 najlepszych klatek punktu. Na koniec wyrownanie ekspozycji / balansu bieli
+    klatek (wzmocnienia z kostek 30 cm widzianych na wielu klatkach)."""
+    N = len(Bl.P)
+    Pd = Bl.P
+    nrm = Nv[inv][Bl.o] if Nv is not None else None
+    kk = np.floor((Pd - Pd.min(0)) / a.kostka).astype(np.int64)
+    _, kost = np.unique((kk[:, 0] * 73856093) ^ (kk[:, 1] * 19349663) ^ (kk[:, 2] * 83492791), return_inverse=True)
+    NK = int(kost.max()) + 1
+    kg = np.floor((Pd - Pd.min(0)) / 0.3).astype(np.int64)
+    _, kostg = np.unique((kg[:, 0] * 73856093) ^ (kg[:, 1] * 19349663) ^ (kg[:, 2] * 83492791), return_inverse=True)
+    NG = int(kostg.max()) + 1
+    best_k = np.zeros(NK, np.float32)
+    # per punkt: 2 najlepsze (waga, klatka, kolor surowy)
+    w1 = np.zeros(N, np.float32); f1 = np.full(N, -1, np.int32); c1 = np.zeros((N, 3), np.uint8)
+    w2 = np.zeros(N, np.float32); f2 = np.full(N, -1, np.int32); c2 = np.zeros((N, 3), np.uint8)
+    fk = np.full(N, -1, np.int32); ck = np.zeros((N, 3), np.uint8)            # z klatki kostki
+    fr_kost = np.full(NK, -1, np.int32)
+    G_k, G_f, G_l, G_n = [], [], [], []                                      # statystyki do wzmocnien
+    pomin = set(int(x) for x in pomin)
+    odrz_wolne = [0, 0]
+    for j, (t, e, d) in enumerate(F):
+        if j in pomin:
+            continue
+        km = KB.kamera_w_mapie(ruch, t + dt, korekty.get(j, R_bc) if korekty else R_bc, t_bc)
+        if km is None:
+            continue
+        Rwc, pwc, om, vc = km
+        ib = Bl.w_zasiegu(pwc, Rwc, a.max_odl)
+        if not len(ib):
+            continue
+        sel, Xc, uv, r2 = KB.do_kamery_wyb(Pd[ib], Rwc, pwc, om, vc, K, D, rs, w, h, zmax=a.max_odl, r2max=getattr(a, 'r2max', 1.2))
+        ib = ib[sel]
+        v = KB.zbufor(Xc, uv, w, h, skala=a.zbufor, zapas=0.03, wzgl=0.02)
+        ib, Xc, uv, r2 = ib[v], Xc[v], uv[v], r2[v]
+        if wolne is not None and len(ib):
+            v = wolne.przejrzyste(pwc, Pd[ib])
+            odrz_wolne[0] += int((~v).sum()); odrz_wolne[1] += len(v)
+            ib, Xc, uv, r2 = ib[v], Xc[v], uv[v], r2[v]
+        if not len(ib):
+            continue
+        img = wczytaj_obraz(d)
+        g = cv2.cvtColor(cv2.resize(img, (w // 4, h // 4), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        ost = float(cv2.Laplacian(g, cv2.CV_32F).var())
+        # kolor dwuliniowo
+        x0 = uv[:, 0].astype(np.int32); y0 = uv[:, 1].astype(np.int32); fx = (uv[:, 0] - x0)[:, None]; fy = (uv[:, 1] - y0)[:, None]
+        im = img.astype(np.float32)
+        kol = (im[y0, x0] * (1 - fx) * (1 - fy) + im[y0, x0 + 1] * fx * (1 - fy) + im[y0 + 1, x0] * (1 - fx) * fy +
+               im[y0 + 1, x0 + 1] * fx * fy)
+        kol = np.clip(kol + 0.5, 0, 255).astype(np.uint8)
+        z = Xc[:, 2]
+        wg = (1.0 / (a.z0 ** 2 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * (min(1.0, ost / 150.0) + 0.1)
+        if nrm is not None and a.kat:
+            ray = Xc / np.linalg.norm(Xc, axis=1)[:, None]
+            nc = nrm[ib] @ Rwc                                            # normalna w ukladzie kamery
+            cs = np.abs(np.einsum("ij,ij->i", ray, nc))
+            wg = wg * (0.15 + cs) ** 2
+        wg = wg.astype(np.float32)
+        # 2 najlepsze per punkt
+        lep1 = wg > w1[ib]
+        i1 = ib[lep1]
+        w2[i1] = w1[i1]; f2[i1] = f1[i1]; c2[i1] = c1[i1]
+        w1[i1] = wg[lep1]; f1[i1] = j; c1[i1] = kol[lep1]
+        lep2 = (~lep1) & (wg > w2[ib])
+        i2 = ib[lep2]; w2[i2] = wg[lep2]; f2[i2] = j; c2[i2] = kol[lep2]
+        # kostka
+        sk = np.bincount(kost[ib], wg, NK).astype(np.float32)
+        lep = sk > best_k
+        best_k[lep] = sk[lep]; fr_kost[lep] = j
+        tk = lep[kost[ib]]
+        fk[ib[tk]] = j; ck[ib[tk]] = kol[tk]
+        # statystyki ekspozycji: srednia log koloru w kostkach 30 cm (>= 8 pkt)
+        lg = np.log(kol.astype(np.float32) + 4.0)
+        cg = kostg[ib]
+        n_ = np.bincount(cg, None, NG); s = np.stack([np.bincount(cg, lg[:, c], NG) for c in range(3)], 1)
+        mm = np.flatnonzero(n_ >= 8)
+        G_k.append(mm); G_f.append(np.full(len(mm), j, np.int32)); G_l.append((s[mm] / n_[mm, None]).astype(np.float32)); G_n.append(n_[mm])
+        if j % 100 == 0:
+            log(f"kolorowanie: {j}/{len(F)}")
+    if wolne is not None:
+        log(f"linia wzroku przez nieznana przestrzen (brak geometrii tuz za plecami): odrzucone {odrz_wolne[0] / max(1, odrz_wolne[1]) * 100:.1f} % obserwacji")
+    # wzmocnienia klatek (log, na kanal): l = m_kostki - g_klatki
+    gain = np.zeros((len(F), 3), np.float32)
+    if G_k and a.wyrownaj:
+        Kk = np.concatenate(G_k); Ff = np.concatenate(G_f); L = np.concatenate(G_l); Wn = np.sqrt(np.concatenate(G_n)).astype(np.float32)
+        ile = np.bincount(Kk, None, NG)
+        m = ile[Kk] >= 2
+        Kk, Ff, L, Wn = Kk[m], Ff[m], L[m], Wn[m]
+        g = np.zeros((len(F), 3), np.float32)
+        for it in range(25):
+            r = L - g[Ff]
+            M = np.stack([np.bincount(Kk, r[:, c] * Wn, NG) for c in range(3)], 1) / np.maximum(1e-6, np.bincount(Kk, Wn, NG))[:, None]
+            res = L - M[Kk] - g[Ff]
+            hub = np.minimum(1.0, 0.25 / np.maximum(1e-6, np.abs(res).max(1)))       # odpornosc (odblaski, okna)
+            ww = Wn * hub
+            g_new = np.stack([np.bincount(Ff, (L[:, c] - M[Kk, c]) * ww, len(F)) for c in range(3)], 1) / \
+                np.maximum(1e-6, np.bincount(Ff, ww, len(F)))[:, None]
+            g_new -= np.median(g_new[np.bincount(Ff, None, len(F)) > 0], 0)
+            g = 0.5 * g + 0.5 * g_new.astype(np.float32) if it < 3 else g_new.astype(np.float32)
+        gain = np.clip(g, -1.2, 1.2)
+        log(f"wyrownanie ekspozycji: rozrzut wzmocnien klatek (log) p10..p90 "
+            f"{np.round(np.percentile(gain.mean(1), 10), 2)}..{np.round(np.percentile(gain.mean(1), 90), 2)}")
+    mn = np.exp(-gain)                                                    # mnoznik koloru klatki
+
+    def popraw(c, f):
+        out = c.astype(np.float32)
+        m = f >= 0
+        out[m] = (out[m] + 4.0) * mn[f[m]][:, ::1] - 4.0
+        return out
+
+    # kolor koncowy
+    kol = np.full((N, 3), 128.0, np.float32)
+    if a.mieszaj:
+        a1 = popraw(c1, f1); a2 = popraw(c2, f2)
+        ww2 = np.where(f2 >= 0, w2, 0) * a.mieszaj
+        kol = np.where((f1 >= 0)[:, None], (a1 * w1[:, None] + a2 * ww2[:, None]) / np.maximum(1e-9, w1 + ww2)[:, None], kol)
+    else:
+        a1 = popraw(c1, f1); ak = popraw(ck, fk)
+        tak = (fk >= 0) & (fk == fr_kost[kost])
+        kol = np.where(tak[:, None], ak, np.where((f1 >= 0)[:, None], a1, kol))
+    zrodlo = np.where(f1 >= 0, 1, 0)
+    log(f"pokolorowane {np.mean(f1 >= 0) * 100:.1f} % punktow")
+    kol = np.clip(kol, 0, 255).astype(np.uint8)[:, ::-1]                 # BGR -> RGB
+    # z powrotem w kolejnosci wejscia
+    wy = np.empty_like(kol); wy[Bl.o] = kol
+    m = np.empty(N, bool); m[Bl.o] = zrodlo > 0
+    return wy, m, gain
+
+
+def walidacja_widoku(P, C, m, F, idx, ruch, K, D, w, h, R_bc, t_bc, dt, rs, gain=None, skala=2, max_odl=6.0):
+    """Klatki odlozone (nieuzyte do kolorowania): chmura w kolorach rzutowana w widok klatki vs prawdziwe zdjecie.
+    Zwraca srednie: NCC jasnosci, NCC gradientow (szczegoly na swoim miejscu), pokrycie. Wyzsze = lepiej."""
+    Bl = KB.Bloki(P[m])
+    Cm = C[m]
+    ww, hh = w // skala, h // skala
+    wy = []
+    for j in idx:
+        t, e, d = F[j]
+        km = KB.kamera_w_mapie(ruch, t + dt, R_bc, t_bc)
+        if km is None:
+            continue
+        Rwc, pwc, om, vc = km
+        ib = Bl.w_zasiegu(pwc, Rwc, max_odl)
+        sel, Xc, uv, r2 = KB.do_kamery_wyb(Bl.P[ib], Rwc, pwc, om, vc, K, D, rs, w, h, zmin=0.3, zmax=max_odl)
+        u = (uv[:, 0] / skala).astype(np.int32); v = (uv[:, 1] / skala).astype(np.int32); z = Xc[:, 2]
+        c = Cm[Bl.o[ib[sel]]]
+        o = np.argsort(-z)
+        ren = np.zeros((hh, ww, 3), np.uint8); zb = np.zeros((hh, ww), np.float32)
+        for du in (0, 1):
+            for dv in (0, 1):
+                uu = np.clip(u + du, 0, ww - 1); vv = np.clip(v + dv, 0, hh - 1)
+                ren[vv[o], uu[o]] = c[o][:, ::-1]; zb[vv[o], uu[o]] = 1
+        img = cv2.resize(wczytaj_obraz(d), (ww, hh), interpolation=cv2.INTER_AREA)
+        a1 = cv2.cvtColor(ren, cv2.COLOR_BGR2GRAY).astype(np.float32); b1 = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        mk = cv2.erode((zb > 0).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        if mk.mean() < 0.05:
+            continue
+
+        def ncc(x, y):
+            x = x[mk]; y = y[mk]; x = x - x.mean(); y = y - y.mean()
+            return float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-9))
+        ga = cv2.magnitude(cv2.Sobel(a1, cv2.CV_32F, 1, 0), cv2.Sobel(a1, cv2.CV_32F, 0, 1))
+        gb = cv2.magnitude(cv2.Sobel(b1, cv2.CV_32F, 1, 0), cv2.Sobel(b1, cv2.CV_32F, 0, 1))
+        # lokalne NCC w oknach 31 px (niezalezne od ekspozycji calej klatki)
+        def lncc(x, y, r=15):
+            k = (2 * r + 1, 2 * r + 1)
+            mx = cv2.blur(x, k); my = cv2.blur(y, k)
+            sxy = cv2.blur(x * y, k) - mx * my; sx = cv2.blur(x * x, k) - mx * mx; sy = cv2.blur(y * y, k) - my * my
+            q = sxy / np.sqrt(np.maximum(sx, 1e-3) * np.maximum(sy, 1e-3))
+            dob = mk & (sx > 4) & (sy > 4)
+            return float(np.mean(q[dob])) if dob.sum() > 100 else np.nan
+        wy.append((j, ncc(a1, b1), ncc(ga, gb), lncc(a1, b1), float(mk.mean())))
+    A = np.array([x[1:] for x in wy]) if wy else np.zeros((0, 4))
+    return {"klatek": len(wy), "ncc": float(np.nanmean(A[:, 0])) if len(A) else None,
+            "ncc_grad": float(np.nanmean(A[:, 1])) if len(A) else None,
+            "ncc_lok": float(np.nanmean(A[:, 2])) if len(A) else None,
+            "pokrycie": float(np.nanmean(A[:, 3])) if len(A) else None}, wy
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("sesja")
@@ -109,284 +368,101 @@ def main():
     ap.add_argument("--kal", help="kalibracja wewnetrzna kamery (JSON); domyslnie wg trybu kamery z info.txt: pole=pelne -> "
                     "_kalibracja/kamera_wewn_20261217.json (102 st.), dawny wycinek -> kamera_wewn_20261208.json (76 st.)")
     ap.add_argument("--model", default="radialny5")
-    ap.add_argument("--bez-dopasowania", action="store_true")
-    ap.add_argument("--srednia", action="store_true", help="(nieuzywane od 17.12 14:40)")
+    ap.add_argument("--chmura", default="pelna", help="pelna (wszystkie punkty, jak podglad 3D) | gesta | <plik.pcd>")
+    ap.add_argument("--bez-dopasowania", action="store_true",
+                    help="bez dopasowania krawedzi: polozenie kamery z _kalibracja/kamera_livox.json, a gdy go nie ma - z ruchu")
+    ap.add_argument("--z-ruchu", action="store_true", help="dawne przyblizenie z ruchu (do porownan)")
     ap.add_argument("--kostka", type=float, default=0.15, help="kawalek powierzchni kolorowany z jednej klatki [m]")
-    ap.add_argument("--par", help="poczatkowe: obrot rx,ry,rz [st.], przesuniecie tx,ty,tz [m], czas [s] wzgledem przyblizenia")
-    ap.add_argument("--tylko-koszt", action="store_true")
-    ap.add_argument("--zakres-obr", type=float, default=20.0, help="siatka obrotow +- [st.]")
-    ap.add_argument("--krok-obr", type=float, default=5.0)
-    ap.add_argument("--klatek-dop", type=int, default=70)
-    ap.add_argument("--pkt-dop", type=int, default=120000)
+    ap.add_argument("--mieszaj", type=float, default=0.0, help=">0: srednia wazona 2 najlepszych klatek punktu (zamiast kostek)")
+    ap.add_argument("--bez-wyrownania", dest="wyrownaj", action="store_false", help="bez wyrownania ekspozycji klatek")
+    ap.add_argument("--kat", action="store_true", help="preferencja widoku na wprost powierzchni (walidacja 17.12: +0,001 - wylaczone)")
+    ap.add_argument("--z0", type=float, default=1.0, help="waga odleglosci 1/(z0^2+z^2) (walidacja 17.12: 1,0 lepsze niz dawne 0,55)")
+    ap.add_argument("--zbufor", type=int, default=4, help="rozdzielczosc bufora zasloniec 1/n")
+    ap.add_argument("--migawka", type=float, default=0.018, help="czas odczytu migawki szczelinowej [s], startowy (IMX708 2304x1296 ok. 18 ms; dopasowanie 0-35 ms)")
+    ap.add_argument("--zakres-obr", type=float, default=12.0, help="siatka obrotow +- [st.] (dopasowanie krawedzi)")
+    ap.add_argument("--klatek-dop", type=int, default=60)
+    ap.add_argument("--klatek-wal", type=int, default=16, help="klatki odlozone do walidacji (nieuzyte do dopasowania)")
+    ap.add_argument("--walidacja", action="store_true", help="kolorowanie bez klatek walidacyjnych + ocena widoku na nich")
     ap.add_argument("--max-odl", type=float, default=6.0, help="punkty dalej od kamery nie sa kolorowane [m]")
+    ap.add_argument("--bez-podgladow", action="store_true")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
+    kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
     if not a.kal:
         info = open(os.path.join(S, "info.txt"), errors="replace").read() if os.path.isfile(os.path.join(S, "info.txt")) else ""
-        kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
         a.kal = os.path.join(kd, "kamera_wewn_20261217.json" if "pole=pelne" in info else "kamera_wewn_20261208.json")
     log("kalibracja kamery:", a.kal)
     kal = json.load(open(a.kal)); K = np.array(kal[a.model]["K"]); D = np.array(kal[a.model]["D"])
     w, h = kal["rozmiar"]
     pozy = Pozy(os.path.join(W, "pozy.npz"))
-    pcd = os.path.join(W, "chmura_gesta.pcd")
-    if not os.path.isfile(pcd):
-        pcd = os.path.join(W, "chmura.pcd")
+    ruch = KB.Ruch(pozy)
+    if a.chmura in ("pelna", "gesta"):
+        kol = [f"chmura_{a.chmura}.pcd", "chmura_gesta.pcd", "chmura.pcd"]
+        pcd = next(os.path.join(W, x) for x in kol if os.path.isfile(os.path.join(W, x)))
+    else:
+        pcd = a.chmura
     P = czytaj_pcd(pcd).astype(np.float32); P = P[np.isfinite(P).all(1)]
     log(f"chmura {os.path.basename(pcd)}: {len(P)} pkt")
     kb = os.path.join(S, "kamera_anon.bin")
     if not os.path.isfile(kb):
         sys.exit("brak kamera_anon.bin (python3 l2/twarze.py <sesja>)")
-    F = []                                           # (t, ekspozycja, jpeg)
-    for t, e, d in klatki(kb):
-        if pozy.t[0] + 0.3 <= t <= pozy.t[-1] - 0.3:
-            F.append((t, e, d))
+    F = [(t, e, d) for t, e, d in klatki(kb) if pozy.t[0] + 0.3 <= t <= pozy.t[-1] - 0.3]
     log(f"klatek na trasie: {len(F)}")
+    Bl = KB.Bloki(P)
     Rbc, tbc, chod, dol = zew_poczatkowe(pozy)
     log("chod w ukl. IMU", np.round(chod, 3), "pion", np.round(dol, 3))
+    plik_glob = os.path.join(kd, "kamera_livox.json")
+    R0, t0, rs0, zrodlo = Rbc, tbc, a.migawka, "ruch"
+    if not a.z_ruchu and os.path.isfile(plik_glob):
+        g = json.load(open(plik_glob))
+        R0, t0, rs0, zrodlo = np.array(g["R_imu_kamera"]), np.array(g["t_imu_kamera_m"]), float(np.clip(g.get("migawka_s", a.migawka), 0.0, 0.035)), "kamera_livox.json"
+        log(f"start z {plik_glob} ({g.get('sesja', '?')})")
+    rap = {"start": zrodlo}
+    Nv = inv = None
+    wal = []
+    dt = 0.0; rs = rs0; R_, t_ = R0, t0
+    if a.z_ruchu:
+        R_, t_, rs = Rbc, tbc, 0.0
+    elif not a.bez_dopasowania:
+        if zrodlo != "ruch":
+            a.zakres_obr = min(a.zakres_obr, 3.0)                       # znane polozenie: tylko doprecyzowanie
+        R_, t_, dt, rs, r_, Nv, inv, wal = kalibracja_krawedzie(P, Bl, F, pozy, ruch, K, D, w, h, R0, t0, a, rs0)
+        rap.update(r_)
+        if r_["dopasowanie"]["krawedzie_wal_px"] < r_["przyblizenie"]["krawedzie_wal_px"] - 0.02 or zrodlo == "ruch":
+            os.makedirs(kd, exist_ok=True)
+            json.dump({"R_imu_kamera": R_.tolist(), "t_imu_kamera_m": t_.tolist(), "dt_s": dt, "migawka_s": rs,
+                       "sesja": os.path.basename(os.path.abspath(S)), "krawedzie_wal_px": r_["dopasowanie"]["krawedzie_wal_px"],
+                       "data": time.strftime("%Y-%m-%d %H:%M")}, open(plik_glob, "w"), indent=1)
+        else:
+            R_, t_, dt, rs = R0, t0, 0.0, rs0                            # dopasowanie nic nie dalo - zostaje start
+    if Nv is None and a.kat:
+        V, Nv, E, sv, inv = KB.normalne(P)
+    json.dump({"R_imu_kamera": R_.tolist(), "t_imu_kamera_m": t_.tolist(), "dt_s": dt, "migawka_s": rs, "kal": a.kal,
+               "model": a.model, "metoda": "z_ruchu" if a.z_ruchu else ("krawedzie" if not a.bez_dopasowania else zrodlo),
+               "raport": rap}, open(os.path.join(W, "kamera_zew.json"), "w"), indent=1)
 
-    # ---------- obrazy w skali szarosci do dopasowania ----------
-    rng = np.random.default_rng(1)
-    wyb = np.linspace(0, len(F) - 1, min(a.klatek_dop, len(F))).astype(int)
-    def szare(d, skala, sig=1.0):
-        """Logarytm jasnosci (w skali szarosci) minus mediana klatki: rozne naswietlenie klatek = przesuniecie,
-        ktore mediana usuwa. Bez filtrow pasmowych - ich odpowiedz zalezy od odleglosci (skali), a punkt jest
-        widziany z roznych odleglosci."""
-        g = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_GRAYSCALE)
-        g = cv2.resize(g, (w // skala, h // skala), interpolation=cv2.INTER_AREA).astype(np.float32)
-        g = cv2.GaussianBlur(np.log(g + 8.0), (0, 0), sig)
-        md = np.median(g)
-        return (g - md) / (1.4826 * np.median(np.abs(g - md)) + 0.02)   # odporna skala - realne klatki maja duzy kontrast
-    Q = P[rng.choice(len(P), min(a.pkt_dop, len(P)), replace=False)].astype(np.float64)
-
-    stale = {"zb": None}
-
-    def koszt(par, skala, G, wid=None):
-        """Srednia wariancja jasnosci punktu miedzy klatkami (mniej = lepiej). Liczona na STALYM zbiorze punktow
-        (widocznych >= 3 razy na poczatku etapu); punkt, ktory przestal byc widoczny >= 2 razy, liczy sie jak
-        wariancja przypadkowa (1,0) - inaczej najlepsze byloby odwrocenie kamery w gladka sciane."""
-        dR = Rot.from_rotvec(par[:3]).as_matrix(); R_ = Rbc @ dR; t_ = tbc + par[3:6]; dt = par[6]
-        s1 = np.zeros(len(Q)); s2 = np.zeros(len(Q)); n = np.zeros(len(Q)); widy = []
-        for j, i in enumerate(wyb):
-            po = pozy.w(F[i][0] + dt)
-            if po is None:
-                widy.append(None); continue
-            Rw, pw = po
-            Rwc = Rw @ R_; pwc = Rw @ t_ + pw
-            Xc = (Q - pwc) @ Rwc
-            m = (Xc[:, 2] > 0.3) & (Xc[:, 2] < a.max_odl)
-            uv, r2 = rzutuj(Xc[m], K, D)
-            uv /= skala
-            g = G[j]; hh, ww = g.shape
-            ok = (uv[:, 0] >= 1) & (uv[:, 0] < ww - 2) & (uv[:, 1] >= 1) & (uv[:, 1] < hh - 2) & (r2 < 1.2)
-            idx = np.flatnonzero(m)[ok]
-            if wid is not None and wid[j] is not None:
-                keep = wid[j][idx]; idx = idx[keep]; uvv = uv[ok][keep]
-            else:
-                uvv = uv[ok]
-            widy.append(idx)
-            x0 = uvv[:, 0].astype(int); y0 = uvv[:, 1].astype(int); fx = uvv[:, 0] - x0; fy = uvv[:, 1] - y0
-            v = (g[y0, x0] * (1 - fx) * (1 - fy) + g[y0, x0 + 1] * fx * (1 - fy) + g[y0 + 1, x0] * (1 - fx) * fy + g[y0 + 1, x0 + 1] * fx * fy)
-            s1 += np.bincount(idx, v, len(Q)); s2 += np.bincount(idx, v * v, len(Q)); n += np.bincount(idx, None, len(Q))
-        zb = stale["zb"]
-        if zb is None:
-            zb = n >= 3
-            if zb.sum() < 300:
-                return 9.0, int(zb.sum())
-            v = s2[zb] / n[zb] - (s1[zb] / n[zb]) ** 2
-            # mniej punktow wspolnych = gorzej: inaczej wygrywa kamera "uciekajaca" w gladki fragment
-            nref = stale.get("nref") or zb.sum()
-            return float(np.mean(np.minimum(2.0, v)) + 0.3 * max(0.0, 1.0 - zb.sum() / nref)), int(zb.sum())
-        if zb.sum() < 300:
-            return 9.0, int(zb.sum())
-        nn = n[zb]; ok = nn >= 2
-        var = np.ones(len(nn))
-        var[ok] = np.minimum(1.0, s2[zb][ok] / nn[ok] - (s1[zb][ok] / nn[ok]) ** 2)
-        return float(np.mean(var)), int(ok.sum())
-
-    def maska_wid(par):
-        """Widocznosc punktow Q na klatkach dopasowania (z pelnej chmury, przerzedzonej)."""
-        dR = Rot.from_rotvec(par[:3]).as_matrix(); R_ = Rbc @ dR; t_ = tbc + par[3:6]; dt = par[6]
-        Pz = P[rng.choice(len(P), min(1500000, len(P)), replace=False)].astype(np.float64)
-        wid = []
-        for i in wyb:
-            po = pozy.w(F[i][0] + dt)
-            if po is None:
-                wid.append(None); continue
-            Rw, pw = po; Rwc = Rw @ R_; pwc = Rw @ t_ + pw
-            A = np.vstack([Q, Pz]); Xc = (A - pwc) @ Rwc
-            m = Xc[:, 2] > 0.3
-            uv = np.full((len(A), 2), -1.0); uv[m] = rzutuj(Xc[m], K, D)[0]
-            # bufor z gestej chmury, test dla Q
-            W8, H8 = w // 8, h // 8
-            iu = (uv[:, 0] / 8).astype(np.int32); iv = (uv[:, 1] / 8).astype(np.int32)
-            ok = m & (iu >= 0) & (iu < W8) & (iv >= 0) & (iv < H8)
-            zb = np.full(W8 * H8, np.inf); np.minimum.at(zb, iv[ok] * W8 + iu[ok], Xc[ok, 2])
-            zb = cv2.erode(zb.reshape(H8, W8).astype(np.float32), np.ones((3, 3), np.uint8)).ravel()
-            q = np.zeros(len(Q), bool); okq = ok[:len(Q)]
-            k = iv[:len(Q)][okq] * W8 + iu[:len(Q)][okq]
-            q[np.flatnonzero(okq)] = Xc[:len(Q)][okq, 2] <= zb[k] * 1.04 + 0.04
-            wid.append(q)
-        return wid
-
-    def zbior(par, skala, G, wid):
-        """Punkty widoczne >= 3 razy przy obecnych parametrach - staly zbior dla etapu."""
-        n = np.zeros(len(Q))
-        dR = Rot.from_rotvec(par[:3]).as_matrix(); R_ = Rbc @ dR; t_ = tbc + par[3:6]
-        for j, i in enumerate(wyb):
-            po = pozy.w(F[i][0] + par[6])
-            if po is None or wid[j] is None:
-                continue
-            Rw, pw = po; Rwc = Rw @ R_; pwc = Rw @ t_ + pw
-            Xc = (Q - pwc) @ Rwc; m = (Xc[:, 2] > 0.3) & (Xc[:, 2] < a.max_odl)
-            uv, r2 = rzutuj(Xc[m], K, D)
-            ok = (uv[:, 0] >= 0) & (uv[:, 0] < w) & (uv[:, 1] >= 0) & (uv[:, 1] < h) & (r2 < 1.2)
-            idx = np.flatnonzero(m)[ok]; idx = idx[wid[j][idx]]
-            n += np.bincount(idx, None, len(Q))
-        return n >= 3
-
-    par = np.zeros(7)
-    if a.par:
-        v = [float(x) for x in a.par.split(",")]; par = np.array([np.radians(v[0]), np.radians(v[1]), np.radians(v[2])] + v[3:7])
-    if a.tylko_koszt:
-        for skala, sig in ((8, 2.0), (4, 1.2), (2, 0.8)):
-            G = [szare(F[i][2], skala, sig) for i in wyb]
-            wid = maska_wid(par); stale["zb"] = None; stale["zb"] = zbior(par, skala, G, wid)
-            print(skala, koszt(par, skala, G, wid))
+    # ---------- kolorowanie ----------
+    if a.walidacja:
+        if not len(wal):                                                 # bez dopasowania: co 25. klatka
+            wal = np.arange(12, len(F), 25)
+        kol, m, gain = koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_, t_, dt, rs, a, pomin=wal)
+        ocena, szcz = walidacja_widoku(P, kol, m, F, wal, ruch, K, D, w, h, R_, t_, dt, rs)
+        rap["walidacja_widoku"] = ocena
+        log("walidacja widoku (klatki odlozone): " + ", ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}" for k, v in ocena.items()))
+        json.dump(rap, open(os.path.join(W, "kolor_walidacja.json"), "w"), indent=1)
         return
-    wynik_dop = {}
-    if not a.bez_dopasowania:
-        # etap 0: przeszukanie siatki obrotow (przyblizenie z ruchu moze sie mylic o kilkanascie stopni:
-        # kamera w wieczku nie musi patrzec dokladnie poziomo ani dokladnie przeciw chodowi)
-        skala, sig = 8, 2.0
-        G = [szare(F[i][2], skala, sig) for i in wyb]
-        stale["zb"] = None                      # zbior punktow wlasny dla kazdego kandydata (staly zbior faworyzuje start)
-        siatka = np.radians(np.arange(-a.zakres_obr, a.zakres_obr + 0.1, a.krok_obr))
-        wyn = []
-        for rx in siatka:
-            for ry in siatka:
-                for rz in siatka:
-                    p2 = par.copy(); p2[:3] = [rx, ry, rz]
-                    stale["nref"] = 1e12
-                    c, n_ = koszt(p2, skala, G, None)
-                    wyn.append([c - 0.3, n_, p2])            # c - 0,3 = sama wariancja (kara przy nref=inf)
-        nref = max(x[1] for x in wyn)
-        wyn = [(c + 0.3 * max(0.0, 1.0 - n_ / nref), q) for c, n_, q in wyn]
-        stale["nref"] = None
-        wyn.sort(key=lambda x: x[0])
-        log(f"siatka obrotow ({len(wyn)}): najlepsze " + "; ".join(f"{c:.3f} @ {np.round(np.degrees(q[:3]), 0)}" for c, q in wyn[:5]) +
-            f"; przyblizenie {koszt(np.zeros(7), skala, G, None)[0]:.3f}")
-        par = wyn[0][1].copy()
-        for skala, kroki, sig in ((8, (np.radians(4), 0.05, 0.08), 2.0), (4, (np.radians(1.5), 0.02, 0.03), 1.2), (2, (np.radians(0.5), 0.008, 0.01), 0.8)):
-            G = []
-            for i in wyb:
-                G.append(szare(F[i][2], skala, sig))
-            wid = None                       # zasloniecia pomijane w dopasowaniu (maska z punktu startu faworyzuje start)
-            stale["zb"] = None; stale["nref"] = None
-            best, nb = koszt(par, skala, G, wid); stale["nref"] = nb
-            log(f"skala 1/{skala}: start koszt {best:.4f} ({nb} pkt)")
-            dk = [kroki[0]] * 3 + [kroki[1]] * 3 + [kroki[2]]
-            zakres = 4 if skala == 8 else 3
-            for runda in range(zakres):
-                zm = False
-                for k in range(7):
-                    for zn in (-1, 1):
-                        for mn in (1, 2, 3):
-                            p2 = par.copy(); p2[k] += zn * mn * dk[k]
-                            if np.abs(p2[3:6]).max() > 0.15 or abs(p2[6]) > 0.2 or np.degrees(np.abs(p2[:3])).max() > a.zakres_obr + 5:
-                                break                                    # poza rozsadnym zakresem (nosidlo jest znane)
-                            c, n_ = koszt(p2, skala, G, wid)
-                            if c < best - 1e-5:
-                                best, par, zm = c, p2, True
-                            else:
-                                break
-                log(f"  runda {runda}: koszt {best:.4f} obrot {np.round(np.degrees(par[:3]), 2)} st., przes. {np.round(par[3:6] * 100, 1)} cm, czas {par[6] * 1000:.0f} ms")
-                if not zm:
-                    dk = [x / 2 for x in dk]
-            wynik_dop[f"skala_{skala}"] = best
-        stale["zb"] = None; stale["nref"] = None
-        c0, n0 = koszt(np.zeros(7), 2, G, None); best, n1 = koszt(par, 2, G, None)
-        log(f"wspolnych punktow: przyblizenie {n0}, dopasowanie {n1}")
-        wynik_dop["koszt_poczatkowy"] = c0; wynik_dop["koszt_koncowy"] = best
-        log(f"koszt: przyblizenie {c0:.4f} -> dopasowanie {best:.4f}")
-
-    R_ = Rbc @ Rot.from_rotvec(par[:3]).as_matrix(); t_ = tbc + par[3:6]; dt = float(par[6])
-    json.dump({"R_imu_kamera": R_.tolist(), "t_imu_kamera_m": t_.tolist(), "dt_s": dt, "kal": a.kal, "model": a.model,
-               "dopasowanie": wynik_dop, "par": par.tolist()},
-              open(os.path.join(W, "kamera_zew.json"), "w"), indent=1)
-
-    # ---------- kolorowanie calej chmury ----------
-    # 17.12.2026 14:40: kolor z jednej klatki na CALY kawalek powierzchni (kostka --kostka, domyslnie 15 cm): sasiednie punkty
-    # tej samej sciany nie biora juz koloru z roznych zdjec (inna ekspozycja, lekkie przesuniecie = "sol z pieprzem").
-    # Przebieg 1: ocena kazdej klatki dla kazdej kostki (suma wag widocznych punktow), przebieg 2: kolor z klatki zwycieskiej
-    # kostki; punkt niewidoczny na tej klatce - kolor z jego wlasnej najlepszej klatki.
-    N = len(P); Pd = P.astype(np.float64)
-    kk = np.floor((Pd - Pd.min(0)) / a.kostka).astype(np.int64)
-    _, kost = np.unique((kk[:, 0] * 73856093) ^ (kk[:, 1] * 19349663) ^ (kk[:, 2] * 83492791), return_inverse=True)
-    NK = kost.max() + 1
-    best_k = np.zeros(NK, np.float32); fr_k = np.full(NK, -1, np.int32)        # najlepsza klatka kostki
-    best_p = np.zeros(N, np.float32); fr_p = np.full(N, -1, np.int32)          # najlepsza klatka punktu (zapas)
-
-    def widok(j):
-        t, e, d = F[j]
-        po = pozy.w(t + dt)
-        if po is None:
-            return None
-        Rw, pw = po; Rwc = Rw @ R_; pwc = Rw @ t_ + pw
-        bl = np.flatnonzero(np.abs(Pd - pwc).max(1) < a.max_odl)
-        Xb = (Pd[bl] - pwc) @ Rwc
-        mb = (Xb[:, 2] > 0.25) & (Xb[:, 2] < a.max_odl)
-        Xb, idx = Xb[mb], bl[mb]
-        uv, r2 = rzutuj(Xb, K, D)
-        ok = (uv[:, 0] >= 0) & (uv[:, 0] < w - 1) & (uv[:, 1] >= 0) & (uv[:, 1] < h - 1) & (r2 < 1.2)
-        Xb, idx, uv, r2 = Xb[ok], idx[ok], uv[ok], r2[ok]
-        wid = widoczne(Xb, uv, w, h)
-        return Xb[wid], idx[wid], uv[wid], r2[wid]
-
-    ostr = {}
-    for j, (t, e, d) in enumerate(F):
-        v = widok(j)
-        if v is None:
-            continue
-        Xb, idx, uv, r2 = v
-        g = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_GRAYSCALE)
-        ostr[j] = ost = float(cv2.Laplacian(cv2.resize(g, (w // 4, h // 4)), cv2.CV_32F).var())
-        z = Xb[:, 2]
-        wg = ((1.0 / (0.3 + z * z)) * (1.0 / (1.0 + 4.0 * r2)) * (min(1.0, ost / 150.0) + 0.1)).astype(np.float32)
-        sk = np.bincount(kost[idx], wg, NK).astype(np.float32)
-        lep = sk > best_k; best_k[lep] = sk[lep]; fr_k[lep] = j
-        lp = wg > best_p[idx]; best_p[idx[lp]] = wg[lp]; fr_p[idx[lp]] = j
-        if j % 100 == 0:
-            log(f"kolorowanie (wybor klatek): {j}/{len(F)}")
-    fr_pkt = fr_k[kost]                                                      # klatka kostki dla kazdego punktu
-    acc = np.zeros((N, 3), np.float32); wsum = np.zeros(N, np.float32)
-    for j in np.unique(np.concatenate([fr_k[fr_k >= 0], fr_p[fr_p >= 0]])):
-        v = widok(int(j))
-        if v is None:
-            continue
-        Xb, idx, uv, r2 = v
-        img = cv2.imdecode(np.frombuffer(F[j][2], np.uint8), cv2.IMREAD_COLOR)
-        kol = img[uv[:, 1].astype(int), uv[:, 0].astype(int)].astype(np.float32)
-        tak = (fr_pkt[idx] == j)                                            # punkt widoczny na klatce swojej kostki
-        acc[idx[tak]] = kol[tak]; wsum[idx[tak]] = 2.0
-        zap = (fr_p[idx] == j) & (wsum[idx] < 2.0)                          # zapas: wlasna najlepsza klatka
-        acc[idx[zap]] = kol[zap]; wsum[idx[zap]] = 1.0
-    a.srednia = False
-    log(f"kolor z klatki kostki: {np.mean(wsum == 2) * 100:.0f} %, z wlasnej klatki: {np.mean(wsum == 1) * 100:.0f} %")
-    kol = np.zeros((N, 3), np.uint8); m = wsum > 0
-    kol[m] = (np.clip(acc[m] / wsum[m, None], 0, 255) if a.srednia else np.clip(acc[m], 0, 255)).astype(np.uint8)[:, ::-1]   # BGR -> RGB
+    kol, m, gain = koloruj(P, Bl, Nv, inv, F, ruch, K, D, w, h, R_, t_, dt, rs, a)
     kol[~m] = 128
-    log(f"pokolorowane {m.mean() * 100:.1f} % punktow")
+    N = len(P)
     dtp = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("r", "u1"), ("g", "u1"), ("b", "u1")])
     A = np.empty(N, dtp); A["x"], A["y"], A["z"] = P[:, 0], P[:, 1], P[:, 2]; A["r"], A["g"], A["b"] = kol[:, 0], kol[:, 1], kol[:, 2]
     with open(os.path.join(W, "chmura_kolor.ply"), "wb") as f:
         f.write(("ply\nformat binary_little_endian 1.0\nelement vertex %d\nproperty float x\nproperty float y\nproperty float z\n"
                  "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n" % N).encode())
         f.write(A.tobytes())
-    # do podgladu 3D w przegladarce (l2_podglad3d.py --kolory): tylko pokolorowane punkty
     np.savez(os.path.join(W, "chmura_kolor.npz"), xyz=P[m], rgb=kol[m])
-    # ---------- widoki kontrolne ----------
-    podglady(P[m], kol[m], pozy, W)
+    if not a.bez_podgladow:
+        podglady(P[m], kol[m], pozy, W)
     log("gotowe")
 
 
