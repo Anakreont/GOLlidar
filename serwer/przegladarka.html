@@ -1154,13 +1154,13 @@ function p2TempUst(i,v,reczne){const k=p2K(),p=p2PomLista(reczne)[i];if(!k||!p||
  if(P2.d)P2.d.ustawienia=U;p2UstZapisz(v!==''?'Pomieszczenie '+p.nr+': '+liczba(v,1)+' °C – zapisane':'Pomieszczenie '+p.nr+': temperatura domyślna ('+liczba(p2TempDom(),0)+' °C)')}
 function p2TempDomUst(v){v=parseFloat(String(v).replace(',','.'));if(!(v>=0&&v<=35)){dymek('Temperatura: liczba od 0 do 35 °C',1);return}const U=p2Ust();U.temp_dom=v;if(P2.d)P2.d.ustawienia=U;p2UstZapisz('Temperatura domyślna '+liczba(v,1)+' °C – zapisana').then(()=>p2Panel())}
 // 17.12.2026: czujnik temperatury / wilgotnosci na nosidle (SHT40) - mediana odczytow, gdy trasa byla w pomieszczeniu;
-// pierwsze 15 s kazdego wejscia pomijane (czujnik w osobnej komorze puszki, powietrze z zewnatrz - krotkie opoznienie)
+// pierwsze 3 s kazdego wejscia pomijane (Piotr: w pokoju bywa tylko 10 s) (czujnik w osobnej komorze puszki, powietrze z zewnatrz - krotkie opoznienie)
 function p2Klimat(p){const K=(P2.d&&P2.d.klimat)||[];if(!K.length||!p.obrys||p.obrys.length<3)return null;const o=p.obrys,w=[];let wej=null,pop=null;
  const wew=(x,y)=>{let c=false;for(let i=0,j=o.length-1;i<o.length;j=i++){const a=o[i],b=o[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
- K.forEach(z=>{if((z.k||0)!=P2.k||!wew(z.x,z.y)){pop=null;return}if(pop==null||z.t-pop>15)wej=z.t;pop=z.t;if(z.t-wej>=15)w.push(z)});
+ K.forEach(z=>{if((z.k||0)!=P2.k||!wew(z.x,z.y)){pop=null;return}if(pop==null||z.t-pop>15)wej=z.t;pop=z.t;if(z.t-wej>=3)w.push(z)});
  if(!w.length)return null;const med=a=>{a=a.slice().sort((x,y)=>x-y);return a[a.length>>1]};return{T:med(w.map(z=>z.T)),RH:med(w.map(z=>z.RH)),n:w.length}}
-function p2KlimatPole(p,i,reczne){const c=p2Klimat(p);if(!c)return'<span class="mala" title="za krótko w pomieszczeniu (min. 15 s) albo brak czujnika">–</span>';
- return '<a href="#" class="mala" title="czujnik na nosidle: mediana '+c.n+' odczytów (po 15 s w pomieszczeniu). Kliknij, by wpisać jako temperaturę pomieszczenia" onclick="p2TempUst('+i+','+liczba(c.T,1).replace(',','.')+','+(reczne?1:0)+');return false">'+liczba(c.T,1)+' °C · '+liczba(c.RH,0)+' %</a>'}
+function p2KlimatPole(p,i,reczne){const c=p2Klimat(p);if(!c)return'<span class="mala" title="za krótko w pomieszczeniu (min. ok. 5 s) albo brak czujnika">–</span>';
+ return '<a href="#" class="mala" title="czujnik na nosidle: mediana '+c.n+' odczytów (bez pierwszych 3 s w pomieszczeniu). Kliknij, by wpisać jako temperaturę pomieszczenia" onclick="p2TempUst('+i+','+liczba(c.T,1).replace(',','.')+','+(reczne?1:0)+');return false">'+liczba(c.T,1)+' °C · '+liczba(c.RH,0)+' %</a>'}
 function p2TempNagl(){return '<div class="p2it"><span class="sp mala">temperatura domyślna pomieszczeń (TERMOCAD)</span><input class="tp" type="number" step="0.5" min="0" max="35" value="'+p2TempDom()+'" onchange="p2TempDomUst(this.value)"> °C</div>'}
 function p2ObPlan(){const d=P2.d||{};return +(d.obrot!=null?d.obrot:((d.kond_reczne||{}).obrot||0))}      // obrot, z ktorym policzono wczytany plan
 function p2ObZapisany(){const d=P2.d||{},z=(d.kond_reczne||{}).obrot;return z!=null?+z:p2ObPlan()}      // obrot zapisany na serwerze (moze wyprzedzac plan)

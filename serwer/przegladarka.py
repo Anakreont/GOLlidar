@@ -995,7 +995,7 @@ def znaczniki_na_trasie(k, trasa):
     return out
 
 
-def klimat_na_trasie(k, trasa, co_s=3.0):
+def klimat_na_trasie(k, trasa, co_s=1.0):
     """17.12.2026: odczyty czujnika SHT40 z nosidla (klimat.bin, rekordy [czas_ns u64][dl u16][b"SHT t rh"]) -> punkt trasy.
     BME (wnetrze puszki) pomijany. Zwraca [{t (s od startu), T, RH, x, y, k}] co ok. co_s sekund."""
     p = os.path.join(k, 'klimat.bin')
