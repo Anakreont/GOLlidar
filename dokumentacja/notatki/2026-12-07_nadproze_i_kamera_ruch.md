@@ -122,3 +122,9 @@ temperaturę do TERMOCAD. Pomijane tylko pierwsze 3 s każdego wejścia (Piotr: 
 
 **Dell**: zadania z SQ9GOL działają (wcześniej źle pobierałem gałąź `wyniki` – trzeba `git fetch origin +wyniki:...`).
 Przeglądarka serwuje stronę z `Cache-Control: no-cache`.
+
+## 17.12.2026, 17:24–17:40 – odtworzenie mapy z zewnątrz (livox test 5)
+- Piotr usunął w przeglądarce nagranie z mapą na zewnątrz. Stan na Dellu 17:26: w `~/skany-lidar` tylko 3 sesje „Szachownica_2_1_pietro” z 17.12, **kosza `_kosz` brak** (opróżniony) – zniknęły też pozostałe nagrania Dom (testy 1–7, „Lidar Ready 1”). Brak `/mnt/backup/lidar`; malina `rpilidar` nie rozwiązuje się po nazwie z Della.
+- Jedyna kopia testu 5: `~/repos/lidar-film/test5` (z filmu 5.12; też gałąź `lidar-film` SQ9GOL) – gęsta chmura 12,44 mln pkt, plan.json, trasa.csv (wersja „petle”).
+- Odtworzone (zadanie SQ9GOL `lidar_odtworz_test5_1712.sh`) jako `20261204_154955_livox_test_5_zewnatrz`, budynek Dom, kondygnacja „zewnatrz”, stan L2 „gotowe”. `chmura.pcd` = twardy link do gęstej (zwykłej rzadszej nie było w kopii). Bez surowych danych – „Policz mapę od nowa” nie zadziała; podgląd 3D zrobi się przy pierwszym otwarciu; DXF rzutu ewentualnie przez „Przelicz rzut”.
+- Pozostałe usunięte nagrania (testy 1–4, 6, 7, Lidar Ready 1): kopii na Dellu brak poza `~/repos/lidar-pom` (testy 1 i 3 – do sprawdzenia, co zawiera); surowe dane mogą być jeszcze na karcie maliny (`~/skany`) albo na pendrivie z sync.sh.
