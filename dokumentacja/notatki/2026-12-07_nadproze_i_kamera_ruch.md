@@ -168,3 +168,17 @@ szczegółów 0,106 – do wyboru ręcznie). Synchronizacja czasu sprawdzona ren
 - Drgania wysokiego masztu – obniżenie Livoxa (zrobione 17.12) pomaga; per-klatkowa korekta z obrazu nie działa.
 - Szczegół jest ograniczony gęstością chmury (~1 cm), nie zdjęciem – do „fotograficznej” jakości potrzebna siatka
   teksturowana (mesh), a nie punkty – kierunek na później.
+
+Wdrożenie na Dellu 17.12 18:20–18:40: kod 922c523; start z kalibracji sprawdzonej lokalnie (`_kalibracja/kamera_livox.json`);
+15:16 – doprecyzowanie przyjęte (krawędzie na klatkach odłożonych 8,27 → 8,18 px), 13:44 przeliczone (46 % punktów z kolorem).
+Pierwsza próba na `chmura_pelna` dała złą siatkę (+12°) – niewygładzone punkty = fałszywe krawędzie → kalibracja zawsze na
+`chmura_gesta`, zapis kalibracji tylko przy poprawie.
+
+### Kolejne zadania od Piotra (17.12 wieczorem)
+1. **Rolka promocyjna na Facebooka** (pion 9:16, 1080×1920): nagranie z zewnątrz 17:40 (20261217_174053) + nagrania z wnętrza;
+   model 3D rosnący wzdłuż trasy, coś przyciągającego wzrok. Livox obniżony o ~7 cm (od nagrania 17:40).
+2. **Tryb zewnętrzny mapy 2D/3D**: roślinność/drzewa jako symbole (obrys korony) zamiast plątaniny linii na rzucie.
+3. Zewnątrz (17:40): **dziury w dachu** – Livox pochylony ~45° w dół do tyłu widzi dach z bliska pod ostrym kątem; zalecenie:
+   przejść dalej od budynku (drugi koniec ogrodu, ulica) i postać chwilę przodem do dachu. **Krótkie łuki na ścieżce co kilka
+   metrów** – prawdopodobnie stopy/nogi operatora przy postojach (ok. 1,8–2 m od czujnika, poza filtrem operatora 1,3 m);
+   osłona kopułki odpada (jest w strefie `blind` 0,5 m). Do sprawdzenia: filtr operatora w dół do ~2,3 m.
