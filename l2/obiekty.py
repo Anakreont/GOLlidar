@@ -90,6 +90,7 @@ def main():
     ap.add_argument("--co", type=int, default=1, help="co ktora klatka")
     ap.add_argument("--watki", type=int, default=4)
     ap.add_argument("--min-obs", type=int, default=3)
+    ap.add_argument("--z-obs", action="store_true", help="bez segmentacji: obserwacje z obiekty_obs.pkl (samo laczenie)")
     ap.add_argument("--podglad", type=int, default=0, help="zapisz N klatek z naniesionymi maskami (obiekty_podglad_*.jpg)")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
@@ -104,10 +105,16 @@ def main():
     pg = os.path.join(W, "chmura_gesta.pcd")
     P = czytaj_pcd(pg if os.path.isfile(pg) else os.path.join(W, "chmura.pcd")).astype(np.float32); P = P[np.isfinite(P).all(1)]
     Bl = KB.Bloki(P)
-    seg = Seg(a.model, a.watki)
+    import pickle
+    po_ = os.path.join(W, "obiekty_obs.pkl")
     obs = []; nkl = 0; pods = 0
+    gotowe = a.z_obs and os.path.isfile(po_)
+    if gotowe:
+        obs, nkl = pickle.load(open(po_, "rb")); log(f"obserwacje z {po_}: {len(obs)}")
+    else:
+        seg = Seg(a.model, a.watki)
     with open(os.path.join(S, "kamera_anon.bin"), "rb") as f:
-        while True:
+        while not gotowe:
             poz = f.tell(); hd = f.read(KK.NAGL.size)
             if len(hd) < KK.NAGL.size:
                 break
@@ -186,6 +193,8 @@ def main():
                     obs.append(ob)
             if nkl % 50 == 0:
                 log(f"klatka {nkl}: obserwacji {len(obs)}")
+    if not gotowe:
+        pickle.dump((obs, nkl), open(po_, "wb"))
     log(f"klatek {nkl}, obserwacji {len(obs)}")
     # okna: szyba (za >= 0,15 albo brak punktow w masce - szklo bez odbic) i nie pelna powierzchnia tuz za plaszczyzna;
     # firana = okno tylko, gdy za nia LiDAR widzi na zewnatrz
@@ -233,6 +242,42 @@ def main():
             naj = max(pe, key=lambda o: o["px"])
             ob["klatka"] = {"poz": naj["poz"], "ramka": naj["ramka"]}
             obiekty.append(ob)
+    # 17.12 23:00 (Piotr: "glownie chodzi mi o oprawy oswietleniowe sufitowe"):
+    # a) skupiska tej samej klasy, ktorych srodki wyszly blisko siebie, scalane (chciwe laczenie od najwiekszej maski zostawialo
+    #    duplikaty: dwa "ziarna" dalej niz prog, a srednie obok siebie); oprawy - odleglosc w rzucie, dluga oprawa (swietlowka) do 0,8 m
+    zm = True
+    while zm:
+        zm = False
+        for i in range(len(obiekty)):
+            for j in range(i + 1, len(obiekty)):
+                A_, B_ = obiekty[i], obiekty[j]
+                if A_["klasa"] != B_["klasa"] or A_["klasa"] in ("okno", "drzwi"):
+                    continue
+                d = np.array(A_["xyz"]) - np.array(B_["xyz"])
+                pr = max(LACZ[A_["klasa"]], 0.5 * max(A_["szer_m"], B_["szer_m"]) + 0.15) if A_["klasa"] == "oprawa" else LACZ[A_["klasa"]]
+                if np.linalg.norm(d[:2] if A_["klasa"] == "oprawa" else d) < pr:
+                    wa, wb = A_["obs"], B_["obs"]
+                    if wb > wa:
+                        A_, B_ = B_, A_; wa, wb = wb, wa
+                    A_["xyz"] = np.round((np.array(A_["xyz"]) * wa + np.array(B_["xyz"]) * wb) / (wa + wb), 3).tolist()
+                    A_["obs"] = wa + wb; A_["pelne_ujecia"] += B_["pelne_ujecia"]
+                    obiekty[i] = A_; del obiekty[j]; zm = True; break
+            if zm:
+                break
+    # b) sufitowa = przy suficie nad nia (95. percentyl wysokosci chmury w promieniu 0,6 m, do 1,5 m nad oprawa); pozostale
+    #    (kinkiety, lampki, odbicia swiatla na scianie) -> klasa "lampa"; ksztalt: liniowa (swietlowka) / plafon
+    Pxy = P[::3]
+    for o in obiekty:
+        if o["klasa"] != "oprawa":
+            continue
+        x = np.array(o["xyz"])
+        m = (np.abs(Pxy[:, 0] - x[0]) < 0.6) & (np.abs(Pxy[:, 1] - x[1]) < 0.6) & (Pxy[:, 2] > x[2] - 0.3) & (Pxy[:, 2] < x[2] + 1.5)
+        suf = float(np.percentile(Pxy[m, 2], 95)) if m.sum() > 50 else x[2]
+        o["do_sufitu_m"] = round(suf - x[2], 2)
+        if suf - x[2] > 0.35 or o["obs"] < max(a.min_obs, 4):
+            o["klasa"] = "lampa"; continue
+        dl, kr = max(o["szer_m"], o["wys_m"]), max(0.03, min(o["szer_m"], o["wys_m"]))
+        o["ksztalt"] = "liniowa" if dl / kr > 3 and dl > 0.5 else "plafon"
     # ---------- rzut i pomieszczenia ----------
     pp = os.path.join(W, "plan.json")
     if os.path.isfile(pp):

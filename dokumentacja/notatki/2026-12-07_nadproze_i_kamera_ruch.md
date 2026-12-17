@@ -275,3 +275,12 @@ niepokolorowane plamy, poprawione pull-push po teście). W `l2_mapa.sh` na końc
 - Obiekty 15:16 po poprawce łączenia: oprawy 17 (było 18) – duplikaty nadal są, do poprawy (łączenie po wspólnych klatkach).
 - Uwaga Piotra: przy najmniejszym punkcie obraz słaby – tak, małe punkty = prześwity; do rozważenia rozmiar punktu zależny od
   odległości kamery / gęstości.
+
+### 17.12.2026 ~23:50 – oprawy sufitowe (Piotr: „głównie chodzi mi o oprawy oświetleniowe sufitowe”)
+`l2/obiekty.py`: (a) skupiska tej samej klasy o bliskich środkach scalane (oprawy w rzucie, próg zależny od długości oprawy) –
+koniec duplikatów; (b) „oprawa” = tylko **sufitowa**: do sufitu nad nią (95. percentyl chmury w promieniu 0,6 m) ≤ 0,35 m i ≥ 4
+obserwacje; reszta (kinkiety, lampy stojące, odbicia) → „lampa”; `ksztalt`: liniowa (świetlówka) / plafon; obserwacje zapisywane
+w `obiekty_obs.pkl`, `--z-obs` = samo łączenie bez segmentacji. Test 15:16 (co 2. klatka): 6 kandydatów sufitowych – wszystkie
+prawdziwe (garaż: świetlówki/panele, salon: plafon), 0 fałszywych. **Ograniczenie:** kamera patrzy do tyłu i ~10° w dół, sufit widzi
+dopiero z ok. 2 m – w małych pomieszczeniach (kuchnia, korytarz, łazienki) opraw nie złapała. Zalecenie: kamera pochylona lekko w
+górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie wykrywanie opraw z intensywności/geometrii chmury.
