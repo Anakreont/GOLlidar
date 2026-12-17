@@ -216,9 +216,9 @@ for D in "$WY" "$WY/petle"; do
 done
 czas "kontrola + podglad 3D"
 if [ -n "$TW" ]; then wait $TW || true; czas "czekanie na twarze (w tle)"; fi
-# 17.12.2026: kolory z kamery plecaka (chmura_kolor.npz -> w przegladarce 3D od razu kolory zdjec); L2_KOLOR=0 wylacza
+# 17.12.2026: kolory z kamery plecaka - systemowy python bez PYTHONPATH srodowiska ROS (numpy 3.11 psul import) (chmura_kolor.npz -> w przegladarce 3D od razu kolory zdjec); L2_KOLOR=0 wylacza
 if [ "${L2_KOLOR:-1}" = 1 ] && [ -s "$WE/kamera_anon.bin" ] && [ -s "$WY/petle/pozy.npz" ]; then
-  /usr/bin/python3 "$TU/kamera_kolor.py" "$WE" --bez-dopasowania > "$WY/petle/kolor.log" 2>&1 || echo "kolorowanie z kamery nieudane - $WY/petle/kolor.log"
+  env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/kamera_kolor.py" "$WE" --bez-dopasowania > "$WY/petle/kolor.log" 2>&1 || echo "kolorowanie z kamery nieudane - $WY/petle/kolor.log"
   czas "kolory z kamery"
 fi
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"
