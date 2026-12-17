@@ -209,7 +209,8 @@ body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!import
   </section>
   <section class="widok" id="wl3"><div class="plotno" id="pl3">
    <div class="l3pas"><select class="btn" id="l3wer" onchange="l3Wczytaj()"><option value="bez">mapa bez pętli</option><option value="petle">mapa z pętlami i poziomem</option></select>
-    <select class="btn" id="l3kol" onchange="l3Kolory()"><option value="z">kolor: wysokość</option><option value="pas">kolor: pas pod sufitem</option><option value="szary">kolor: szary</option><option value="foto">kolor: zdjęcia z kamery</option></select>
+    <select class="btn" id="l3kol" onchange="l3Kolory();l3FotoB()"><option value="z">kolor: wysokość</option><option value="pas">kolor: pas pod sufitem</option><option value="szary">kolor: szary</option><option value="foto">kolor: zdjęcia z kamery</option></select>
+    <button class="btn" id="l3fotob" style="display:none" onclick="$('l3kol').value=$('l3kol').value=='foto'?'z':'foto';l3Kolory();l3FotoB()">🎨 zdjęcia</button>
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
     <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
@@ -1532,7 +1533,9 @@ async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{Orbi
  (function petla(){requestAnimationFrame(petla);if($('wl3').classList.contains('akt')&&L3.pkt){if(L3.film){l3FilmKlatka();return}L3.ctl.update();L3.ren.render(L3.sc,L3.cam)}})()}
 async function l3Wczytaj(){await l3Init();L3.sc.rotation.z=(P2.pob||0)*Math.PI/180;L3.sc.updateMatrixWorld(true);const T=L3.T,inf=$('l3info');
  if(!S||!(S.czujniki||{}).l2){inf.textContent='W tym nagraniu nie ma danych z L2.';l3Czysc();return}
- const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value=p2W();L3.nSes=S.n;   // domyslnie wersja z petlami (przechyl i poziom poprawione)
+ const C=(S.l2||{}).chmura3d||{},sel=$('l3wer');sel.options[1].disabled=!C.petle;if(!C.petle)sel.value='bez';else if(L3.nSes!=S.n)sel.value=p2W();
+ if(L3.nSes!=S.n){const kk=$('l3kol');if(C.kolor&&sel.value=='petle')kk.value='foto';else if(kk.value=='foto')kk.value='z'}   // 17.12.2026: pokolorowana chmura - od razu zdjecia
+ L3.nSes=S.n;l3FotoB();   // domyslnie wersja z petlami (przechyl i poziom poprawione)
  if(!C.bez&&!C.petle){inf.textContent='Chmury jeszcze nie ma – menu ⚙ Przelicz → Policz mapę.';l3Czysc();return}
  const w=sel.value,klucz=S.n+'|'+w;if(L3.klucz==klucz&&L3.pkt){L3.rozm();l3Pom();return}
  if(L3.klucz!=klucz){l3Czysc();L3.ren&&L3.ren.render(L3.sc,L3.cam)}   // inne nagranie: stara chmura znika od razu
@@ -1626,12 +1629,13 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
 function l3Czysc(){l3SekWyl();if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
+function l3FotoB(){const b=$('l3fotob');if(!b)return;const C=((S&&S.l2)||{}).chmura3d||{};b.style.display=C.kolor?'':'none';b.classList.toggle('gl',$('l3kol').value=='foto')}
 async function l3Foto(){   // 17.12.2026: kolory z kamery plecaka (api/l2_kolory), w kolejnosci punktow podgladu
  const kl=L3.klucz,g=matchMedia('(min-width:900px)').matches;$('l3info').textContent='Wczytuję kolory z kamery…';
  try{const r=await fetch('api/l2_kolory?n='+encodeURIComponent(S.n)+'&w='+$('l3wer').value+(g?'&g=1':''));
   if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.blad||r.status)}
   const b=new Uint8Array(await r.arrayBuffer());if(L3.klucz!=kl)return;L3.rgb=b;L3.rgbK=kl;$('l3info').textContent='Kolory z kamery: '+Math.round(b.length/3).toLocaleString('pl')+' pkt (szare = poza kadrem kamery)';l3Kolory()}
- catch(e){$('l3info').textContent='Kolory z kamery niedostępne: '+e.message;$('l3kol').value='z';l3Kolory()}}
+ catch(e){$('l3info').textContent='Kolory z kamery niedostępne: '+e.message;if(typeof dymek=='function')dymek('Kolory z kamery niedostępne: '+e.message,1);$('l3kol').value='z';l3Kolory();l3FotoB()}}
 function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const tr=$('l3kol').value,P=L3.pkt.geometry.attributes.position.array,C=L3.pkt.geometry.attributes.color,K=C.array,lo=L3.zlo,hi=L3.zhi;
  for(let i=a;i<b;i++){const z=P[3*i+2];let k;
   if(tr=='foto'){if(L3.rgbK!=L3.klucz){if(!L3.rgbW){L3.rgbW=1;l3Foto().finally(()=>{L3.rgbW=0})}k=[.6,.6,.6]}

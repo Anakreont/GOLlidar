@@ -1219,7 +1219,8 @@ def stan_l2(n, k):
             'postep': postep_l2(n, k),
             'zrodlo': zrodlo_l2(k), 'surowe_usuniete': sorted(usuniete_surowe(k)), 'wzorcowe': wzorcowe(k), 'ostrzezenia': ostrzezenia_l2(wy),
             'czujnik': 'Livox Mid-360S' if rozmiar(os.path.join(k, 'livox.bin')) > rozmiar(os.path.join(k, 'l2.bin')) else 'Livox Mid-360 (cudzy rosbag)' if czujnik_bag(k) == 'livox' else 'Unitree L2',
-            'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd'))},
+            'chmura3d': {'bez': jest('chmura.pcd'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'chmura.pcd')),
+                         'kolor': os.path.exists(os.path.join(wy, 'petle', 'chmura_kolor.npz'))},     # 17.12.2026: kolory z kamery
             'plan': {'bez': jest('plan.json'), 'petle': os.path.exists(os.path.join(wy, 'petle', 'plan.json'))},
             'narzedzia': {w_: W_L2N.get((n, w_)) for w_ in ('bez', 'petle') if W_L2N.get((n, w_))}}
 
@@ -1455,8 +1456,8 @@ class H(BaseHTTPRequestHandler):
                                     wazne_do_txt=time.strftime('%Y-%m-%d', time.localtime(v.get('wazne_do', 0))))
                                for t, v in sorted(d.items(), key=lambda x: -x[1].get('utworzono', 0))])
         if u.path == '/':
-            with open(os.path.join(TU, 'przegladarka.html'), 'rb') as f:
-                return self._wyslij(200, 'text/html; charset=utf-8', f.read())
+            with open(os.path.join(TU, 'przegladarka.html'), 'rb') as f:   # no-cache: po aktualizacji zawsze nowa strona (tez przez Cloudflare)
+                return self._wyslij(200, 'text/html; charset=utf-8', f.read(), [('Cache-Control', 'no-cache, no-store, must-revalidate')])
         if u.path in ('/static/three.module.js', '/static/OrbitControls.js'):
             with open(os.path.join(TU, 'static', os.path.basename(u.path)), 'rb') as f:
                 return self._wyslij(200, 'text/javascript; charset=utf-8', f.read(), [('Cache-Control', 'max-age=86400')])
