@@ -49,7 +49,7 @@ STAN = {
     "sht": None, "sht_t": 0.0,  # (temp, RH) z SHT40 w rurze
     "bme_h": None,              # RH wnetrza skrzyni (BME280; BMP280 nie ma wilgotnosci)
     "baro_chip": 0,
-    "kam_n": 0, "kam_hz": 0.0, "kam_ost": 0.0, "kam_blad": "",  # kamera (Camera Module 3 Wide pod L2)
+    "kam_n": 0, "kam_hz": 0.0, "kam_ost": 0.0, "kam_blad": "", "kam_tryb": "",  # kamera (Camera Module 3 Wide pod L2)
     "l2_pkt": 0, "l2_hz": 0.0, "l2_imu_hz": 0.0,  # Unitree L2: pakiety chmury i IMU na sekunde        # czas ostatnich danych
     "podglad": "lidar",        # ktory LiDAR jest poziomy (podglad na stronie, przekroje); drugi jest pionowy
     "foto": 0,                 # liczba zdjec w biezacej sesji
@@ -710,7 +710,7 @@ def start(budynek, kondygnacja):
                     f"gps={'' if ARGS.bez_gps else ARGS.gps + '@' + str(ARGS.gps_baud)}\nsht40={'' if ARGS.bez_sht else 'i2c-' + str(ARGS.sht_bus) + '@0x44'}\n"
                     f"imu_pitch0={STAN['pion0'][0]:.2f}\nimu_roll0={STAN['pion0'][1]:.2f}\n"
                     f"imu_tryb={STAN.get('imu_tryb', '')}\n"
-                    + (f"kamera={ARGS.kamera_rozm}@{ARGS.kamera_fps}fps,ostrosc={ARGS.kamera_ostrosc}dpt\n" if ARGS.kamera != "nie" and STAN["kam_ost"] > 0 else "")
+                    + (f"kamera={ARGS.kamera_rozm}@{ARGS.kamera_fps}fps,ostrosc={ARGS.kamera_ostrosc}dpt,{STAN.get('kam_tryb', '')}\n" if ARGS.kamera != "nie" and STAN["kam_ost"] > 0 else "")
                     + (livox_opis() if livox_aktywny() or ARGS.livox == "tak" else ""))
         lvx = livox_aktywny() or ARGS.livox == "tak"
         kam = ARGS.kamera != "nie" and time.time() - STAN["kam_ost"] < 5
@@ -1647,6 +1647,37 @@ def ruch_imu(t_ns, gyr, acc):
     r["t"] = time.monotonic()
 
 
+def kamera_strojenie(Picamera2):
+    """17.12.2026 (Lidar Ready 1: klatki rozmyte, czas naswietlania 5-23 ms, zwykle 10 ms; przy kolysaniu plecaka 30-60 st./s
+    to 4-12 px smugi): automatyka ekspozycji zostaje, ale z plikiem strojenia, w ktorym czas naswietlania konczy sie na
+    --kamera-max-eksp (domyslnie 3 ms), a dalej rosnie tylko wzmocnienie (do 16x). Szum jest mniejszym zlem niz smuga."""
+    cap = int(ARGS.kamera_max_eksp)
+    if cap <= 0:
+        return None
+    for nazwa in ("imx708_wide.json", "imx708.json"):
+        try:
+            t = Picamera2.load_tuning_file(nazwa)
+        except Exception:
+            continue
+        try:
+            agc = Picamera2.find_tuning_algo(t, "rpi.agc")
+        except Exception:
+            agc = None
+        if not agc:
+            continue
+        kanaly = agc.get("channels") or [agc]
+        zm = 0
+        for k in kanaly:
+            for tryb in (k.get("exposure_modes") or {}).values():
+                klucz = "exposure" if "exposure" in tryb else "shutter"
+                tryb[klucz] = [100, max(200, cap // 3), max(300, 2 * cap // 3), cap, cap]
+                tryb["gain"] = [1.0, 2.0, 4.0, 8.0, 16.0]
+                zm += 1
+        if zm:
+            return t
+    return None
+
+
 def watek_kamera():
     """Camera Module 3 Wide (CSI) sztywno pod L2, obiektyw do tylu: klatki JPEG do <sesja>/kamera.bin (jeden plik,
     synchronizowany z Dellem jak inne .bin; rekordy opisane nizej) - tylko w trakcie nagrywania. Sluzy do kolorowania chmury L2,
@@ -1665,7 +1696,12 @@ def watek_kamera():
     while not KONIEC.is_set():
         cam = None
         try:
-            cam = Picamera2()
+            stroj = None
+            try:
+                stroj = kamera_strojenie(Picamera2)
+            except Exception as e:
+                print("kamera: strojenie ekspozycji nieudane:", e, flush=True)
+            cam = Picamera2(tuning=stroj) if stroj else Picamera2()
             # main = klatki do nagrania (pelne pole widzenia); lores = maly podglad na stronie (YUV420, tani)
             lores = (ARGS.kamera_podglad_szer, ARGS.kamera_podglad_szer * h // w // 2 * 2)
             # 8.12.2026 (Piotr: obraz do gory nogami): obrot o 180 st. robi sam czujnik (odbicie w pionie i poziomie),
@@ -1680,9 +1716,10 @@ def watek_kamera():
             # 8.12.2026: kalibracja pokazala pole 76 x 48 st. zamiast 102 x 67 - przy 1536x864 czujnik IMX708 pracowal w trybie
             # wycinka srodka. Wymuszamy tryb calej matrycy (2304x1296, laczenie 2x2) i dopiero z niego skalujemy do
             # --kamera-rozm: pelne pole widzenia przy tej samej wielkosci plikow. --kamera-pole srodek = jak dawniej.
-            pelne = {"raw": {"size": (2304, 1296)}} if ARGS.kamera_pole == "pelne" else {}
+            proby = ([{"sensor": {"output_size": (2304, 1296), "bit_depth": 10}}, {"raw": {"size": (2304, 1296)}}, {}]
+                     if ARGS.kamera_pole == "pelne" else [{}])
             ma_lores = None
-            for dodp in ([pelne, {}] if pelne else [{}]):
+            for dodp in proby:
                 try:
                     konf = cam.create_still_configuration(main={"size": (w, h)}, lores={"size": lores}, buffer_count=3, **dod, **dodp)
                     cam.configure(konf)
@@ -1690,18 +1727,21 @@ def watek_kamera():
                     break
                 except Exception as e:
                     if dodp:
-                        print("kamera: tryb pelnego pola niedostepny:", e, flush=True)
+                        print("kamera: proba trybu", dodp, "nieudana:", e, flush=True)
             if ma_lores is None:
                 konf = cam.create_still_configuration(main={"size": (w, h)}, buffer_count=2, **dod)
                 cam.configure(konf)
                 ma_lores = False
             try:
-                print("kamera: tryb czujnika", cam.camera_configuration().get("raw", {}).get("size"), "obraz", (w, h), flush=True)
+                raw = tuple(cam.camera_configuration().get("raw", {}).get("size") or ())
+                pole = "pelne" if raw and raw[0] >= 2304 else ("WYCINEK" if raw else "?")
+                STAN["kam_tryb"] = f"czujnik={'x'.join(map(str, raw)) or '?'},pole={pole},eksp_max={'auto' if not stroj else str(int(ARGS.kamera_max_eksp)) + 'us'}"
+                print("kamera:", STAN["kam_tryb"], "obraz", (w, h), flush=True)
             except Exception:
                 pass
             # czujnik ok. 10-20 kl./s (plynny podglad); do nagrania co `okres` (--kamera-fps)
             ust = {"AfMode": controls.AfModeEnum.Manual, "LensPosition": ARGS.kamera_ostrosc,
-                   "AeExposureMode": controls.AeExposureModeEnum.Short,
+                   "AeExposureMode": controls.AeExposureModeEnum.Normal if stroj else controls.AeExposureModeEnum.Short,
                    "FrameDurationLimits": (50000, 100000) if ma_lores else (int(okres * 1e6 / 4), int(okres * 1e6))}
             try:
                 cam.set_controls(ust)
@@ -1732,8 +1772,8 @@ def watek_kamera():
                     nowa = False
                     ruch_ok = teraz - RUCH["t"] < 0.5              # IMU Livoxa zyje
                     if kat and teraz - ost >= okres and ruch_ok and (RUCH["kat"] >= ARGS.kamera_kat or RUCH["droga"] >= ARGS.kamera_droga):
-                        # szybki obrot rozmywa obraz (rolling shutter) - czekamy, az zwolni, ale nie dluzej niz 1 s
-                        nowa = RUCH["om"] <= ARGS.kamera_max_obrot or teraz - ost >= 1.0
+                        # szybki obrot rozmywa obraz (rolling shutter) - czekamy, az zwolni (17.12: prog 60 -> 25 st./s), najwyzej 1,5 s
+                        nowa = RUCH["om"] <= ARGS.kamera_max_obrot or teraz - ost >= 1.5
                         if nowa and ma_lores:
                             kam_ost_maly = req.make_array("lores")[:lores[1]:8, :lores[0]:8].astype("int16")
                     elif kat and teraz - ost >= okres:
@@ -2204,7 +2244,7 @@ function odswiez(){fetch('/stan').then(r=>r.json()).then(s=>{rys(s);przekroj(s);
  {const g=s.gps||{};kl($('c_gps'),!s.gps_wl?'wył.':!s.gps_ok?'BRAK':g.fix?g.sats+' sat.'+(s.pps_ok?' · PPS':''):'szuka '+(g.sats||0),!s.gps_wl?'':!s.gps_ok?'zle':g.fix?'ok':'uw')}
  kl($('c_sht'),!s.sht_wl?'wył.':s.sht?s.sht[0].toFixed(1)+'° · '+s.sht[1].toFixed(0)+'%':'BRAK',!s.sht_wl?'':s.sht?'ok':'zle');
  kl($('c_skr'),!s.baro_ok?'BRAK':s.temp.toFixed(0)+'°'+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+'%':''),!s.baro_ok?'zle':s.temp>55||(s.bme_h!=null&&s.bme_h>85)?'zle':s.temp>45?'uw':'ok');$('lid2').textContent=s.pkt_obrot+' pkt/obrót';$('fn').textContent=s.foto||'';
- $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa'):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
+ $('kam').style.display=s.kam_wl?'':'none';if(s.kam_wl)kl($('kams'),s.kam_ok?(s.sesja_n?s.kam_hz+' kl./s · '+s.kam_n+' klatek':'gotowa')+(s.kam_tryb?' · '+s.kam_tryb:''):('BRAK'+(s.kam_blad?' – '+s.kam_blad:'')),s.kam_ok?'ok':'zle');
  $('gpsk').style.display=s.gps_wl?'':'none';if(s.gps_wl){const g=s.gps||{};kl($('gpss'),!s.gps_ok?'BRAK':g.fix?(g.sats+' sat.'+(g.hdop?' · HDOP '+g.hdop.toFixed(1):'')):'szuka ('+(g.sats||0)+' sat.)',!s.gps_ok?'zle':g.fix?'ok':'uw');$('gps2').textContent=(g.fix&&g.lat!=null?g.lat.toFixed(5)+', '+g.lon.toFixed(5)+' · ':'')+(s.pps_ok?'PPS ok':'PPS –')}
  $('shtk').style.display=s.sht_wl?'':'none';if(s.sht_wl){kl($('shts'),s.sht?s.sht[0].toFixed(1)+' °C · '+s.sht[1].toFixed(0)+' %':'BRAK',s.sht?'ok':'zle');$('sht2').textContent='LiDAR: '+(s.temp!=null&&s.wys!==null?s.temp.toFixed(0)+' °C':'–')+(s.bme_h!=null?' · '+s.bme_h.toFixed(0)+' %':'')}
  $('u2').style.display=s.u2_wl?'':'none';if(s.u2_wl){$('u2n').textContent=(s.u2_nazwa||'LiDAR')+' (3D)';var ui=[s.u2_info,s.u2_uwaga?'⚠ '+s.u2_uwaga:''].filter(Boolean).join(' · ');$('u2i').style.display=ui?'':'none';$('u2i').textContent=ui;if(s.u2_spi)kl($('u2s'),'uśpiony (cicho) – ruszy po START','ok');else kl($('u2s'),s.u2_ok&&s.u2_hz>0?s.u2_hz+' pak./s · IMU '+s.u2_imu+'/s'+(s.u2_budz&&!s.nagrywa?' · podgląd '+s.u2_budz+' s':'')+(s.nagrywa&&(s.u2_zgub||s.u2_przerwy.length)?' · ⚠ zgubione '+(s.u2_zgub||0)+', przerwy '+s.u2_przerwy.length:''):(s.u2_ok?'rozkręca się…':'BRAK DANYCH'),s.u2_ok&&s.u2_hz>100&&!(s.nagrywa&&s.u2_zgub)?'ok':'zle');var b=$('u2b');b.style.display=s.nagrywa?'none':'';b.dataset.c=s.u2_budz?'l2budz?spij=1':'l2budz';b.textContent=s.u2_budz?'🔇 Uśpij '+s.u2_kr+' teraz':'🔊 Obudź '+s.u2_kr+' – podgląd na 3 min'}
@@ -2293,7 +2333,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["u2_budz"] = max(0, round(STAN["l2_budz_do"] - time.time()))
                 s["kam_wl"] = ARGS.kamera == "tak" or (ARGS.kamera == "auto" and (STAN["kam_ost"] > 0 or STAN["kam_blad"] not in ("", "brak python3-picamera2")))
                 s["kam_ok"] = time.time() - STAN["kam_ost"] < 3
-                s["kam_hz"], s["kam_n"], s["kam_blad"] = round(STAN["kam_hz"], 1), STAN["kam_n"], STAN["kam_blad"]
+                s["kam_hz"], s["kam_n"], s["kam_blad"], s["kam_tryb"] = round(STAN["kam_hz"], 1), STAN["kam_n"], STAN["kam_blad"], STAN.get("kam_tryb", "")
                 s["foto"] = STAN["foto"]
                 s["imu_ok"] = teraz - STAN["ost"]["imu"] < 1.5
                 g = dict(STAN["gps"])
@@ -2496,7 +2536,8 @@ def main():
     ap.add_argument("--kamera-droga", type=float, default=0.5, help="klatka po przejsciu ok. tylu metrow (chod z akcelerometru Livoxa)")
     ap.add_argument("--kamera-chod", type=float, default=0.45, help="prog drgan akcelerometru [m/s2], powyzej ktorego uznajemy, ze idziesz")
     ap.add_argument("--kamera-predkosc", type=float, default=0.8, help="przyjmowana predkosc chodu [m/s] do liczenia drogi")
-    ap.add_argument("--kamera-max-obrot", type=float, default=60.0, help="przy szybszym obrocie [st./s] klatka czeka (rozmycie), najwyzej 1 s")
+    ap.add_argument("--kamera-max-eksp", type=float, default=3000, help="najdluzszy czas naswietlania [us] (dalej wzmocnienie); 0 = jak w libcamera")
+    ap.add_argument("--kamera-max-obrot", type=float, default=25.0, help="przy szybszym obrocie [st./s] klatka czeka (rozmycie), najwyzej 1,5 s")
     ap.add_argument("--kamera-max-przerwa", type=float, default=5.0, help="na postoju klatka do kolorowania najwyzej co tyle sekund")
     ap.add_argument("--kamera-fps", type=float, default=2.0, help="klatek na sekunde (Pi 3B+: do ok. 2)")
     ap.add_argument("--kamera-rozm", default="1536x864", help="rozdzielczosc klatek; 8.12.2026: zostaje 1536x864 (4 mm na piksel z 3 m - gesciej niz chmura); 2304x1296 daje 2x wieksze pliki")

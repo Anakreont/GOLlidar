@@ -33,3 +33,24 @@ Nie: droga z całkowania akcelerometru. Start po montażu kamery na płytach nos
 
 ## Stan
 Dell `~/GOLlidar` bez zmian; próby: Dell `~/l2_test/kod_pom`, `~/l2_test/pom` (do usunięcia przy okazji).
+
+## 17.12.2026 – pierwsze nagranie na docelowym nosidle („Dom › Lidar Ready 1”, 20261217_103748)
+
+Analiza klatek kamery (524 klatki w 376 s, ok. 1,4 kl./s, odstęp zwykle 0,5–0,6 s, max 2,3 s – pokrycie trasy dobre):
+- **Rozmycie:** czas naświetlania z EXIF 5–23 ms, zwykle **10 ms** (ISO 120–600). Tryb AE „Short” z libcamera i tak schodzi do 10–20 ms.
+  Przy kołysaniu plecaka 30–60 °/s to smuga 4–12 px. Ostrość klatek (wariancja Laplasjanu 768 px): min 20, mediana 129, max 536 –
+  ok. 1/4 klatek wyraźnie rozmyta.
+- **Kąt:** obraz bez widocznej dystorsji beczkowej, wygląda jak dawny wycinek 76 × 48° zamiast 102 × 67° – tryb pełnej matrycy
+  (2304×1296) prawdopodobnie nie wszedł (albo Pi miało starszy kod). Brzegi kadru nie są zasłonięte przez okienko w wieczku (jasność
+  rogów ≈ środek).
+
+Zmiany w `skan_web.py` (gałąź mapowanie):
+1. Własne strojenie AE (`kamera_strojenie`): czas naświetlania ograniczony do `--kamera-max-eksp` = **3000 µs**, dalej rośnie
+   tylko wzmocnienie (do 16×). Szum zamiast smugi. `--kamera-max-eksp 0` = jak dawniej.
+2. Pełne pole: najpierw `sensor={"output_size": (2304,1296)}`, potem `raw`, na końcu bez wymuszenia. **Faktyczny tryb czujnika
+   zapisywany** w info.txt (linia `kamera=…,czujnik=2304x1296,pole=pelne,eksp_max=3000us`) i pokazywany na stronie skanera
+   (wiersz Kamera) – `pole=WYCINEK` = tryb nie wszedł.
+3. Klatka przy ruchu czeka na obrót < **25 °/s** (było 60), najwyżej 1,5 s.
+
+Do zrobienia po aktualizacji Pi (`~/skaner/start.sh`): sprawdzić na stronie „pole=pelne”; jeżeli pole się zmieni – **nowa kalibracja
+szachownicą** (stara z 8.12 jest dla wycinka 76°).
