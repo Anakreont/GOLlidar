@@ -106,7 +106,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("sesja")
     ap.add_argument("--wynik", default="_wynik/l2/petle")
-    ap.add_argument("--kal", default=os.path.expanduser("~/skany-lidar/_kalibracja/kamera_wewn_20261208.json"))
+    ap.add_argument("--kal", help="kalibracja wewnetrzna kamery (JSON); domyslnie wg trybu kamery z info.txt: pole=pelne -> "
+                    "_kalibracja/kamera_wewn_20261217.json (102 st.), dawny wycinek -> kamera_wewn_20261208.json (76 st.)")
     ap.add_argument("--model", default="radialny5")
     ap.add_argument("--bez-dopasowania", action="store_true")
     ap.add_argument("--srednia", action="store_true", help="kolor = srednia wazona wszystkich klatek (domyslnie: najlepsza klatka)")
@@ -119,6 +120,11 @@ def main():
     ap.add_argument("--max-odl", type=float, default=6.0, help="punkty dalej od kamery nie sa kolorowane [m]")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
+    if not a.kal:
+        info = open(os.path.join(S, "info.txt"), errors="replace").read() if os.path.isfile(os.path.join(S, "info.txt")) else ""
+        kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
+        a.kal = os.path.join(kd, "kamera_wewn_20261217.json" if "pole=pelne" in info else "kamera_wewn_20261208.json")
+    log("kalibracja kamery:", a.kal)
     kal = json.load(open(a.kal)); K = np.array(kal[a.model]["K"]); D = np.array(kal[a.model]["D"])
     w, h = kal["rozmiar"]
     pozy = Pozy(os.path.join(W, "pozy.npz"))

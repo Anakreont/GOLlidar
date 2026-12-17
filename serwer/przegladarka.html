@@ -1629,7 +1629,8 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
 function l3Czysc(){l3SekWyl();if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
  return [0,1,2].map(j=>s[i][j]+(s[i+1][j]-s[i][j])*f)}
-function l3FotoB(){const b=$('l3fotob');if(!b)return;const C=((S&&S.l2)||{}).chmura3d||{};b.style.display=C.kolor?'':'none';b.classList.toggle('gl',$('l3kol').value=='foto')}
+function l3FotoB(){const b=$('l3fotob');if(!b)return;const C=((S&&S.l2)||{}).chmura3d||{};b.style.display=C.kolor?'':'none';
+ const o=$('l3kol').querySelector('option[value=foto]');if(o){o.disabled=!C.kolor;o.textContent=C.kolor?'kolor: zdjęcia z kamery':'kolor: zdjęcia z kamery (to nagranie niepokolorowane)'}b.classList.toggle('gl',$('l3kol').value=='foto')}
 async function l3Foto(){   // 17.12.2026: kolory z kamery plecaka (api/l2_kolory), w kolejnosci punktow podgladu
  const kl=L3.klucz,g=matchMedia('(min-width:900px)').matches;$('l3info').textContent='Wczytuję kolory z kamery…';
  try{const r=await fetch('api/l2_kolory?n='+encodeURIComponent(S.n)+'&w='+$('l3wer').value+(g?'&g=1':''));
