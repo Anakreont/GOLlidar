@@ -216,3 +216,23 @@ rozdzielczości (~3 mm/px), meble chmurą; to docelowy model dla klientów.
   przerzedzone 2/2,5 cm do 3 mln pkt + pozy), potem `python3 l2/rolka.py --wew wew.npz --zew zew.npz --wyj rolka.mp4`
   (renderer C `l2/rolka_render.c` kompilowany sam; `--test a:100,b:200` = klatki kontrolne, `--montaz` = same teksty).
   Render ok. 6 min na 2 rdzeniach.
+
+### 17.12.2026 ~20:00 – powierzchnie z teksturą, winietowanie, gamma (Piotr: „ok, działaj”)
+- **`l2/kolor_plaszczyzny.py`** (w `l2_mapa.sh` po kolorach; `L2_POW=0` wyłącza): płaskie powierzchnie z chmury (wzrost obszaru po
+  normalnych, siatka 3 cm, ≥ 0,25 m²; na 15:16: 83 powierzchnie, 259 m²), tekstura 5 mm/px: dla klatki i płaszczyzny jedna
+  homografia (zdjęcie po usunięciu dystorsji) → `cv2.warpPerspective`, zasłonięcia z bufora głębokości chmury (otwarcie 5×5
+  przeciw migotaniu), wagi jak w kolorowaniu na siatce 4 cm, miękkie mieszanie (waga⁶), wyrównanie ekspozycji, korekta
+  winietowania; płaszczyzna odsunięta 2,5 cm w stronę kamery (szum punktów ściany chowa się za nią). Wynik: `plaszczyzny.json`,
+  atlasy `plaszczyzny_*.jpg` + `plaszczyzny_maska_*.png` (2×4096²), ok. 3,5–7 min. Przeglądarka 3D: „🧱 powierzchnie”
+  (**domyślnie wyłączone**), `api/l2_plaszczyzny`.
+  Ocena (klatki odłożone 232/412): obrazy na ścianach w jakości zdjęcia, ściana czysta; miara szczegółów w miejscach z teksturą
+  ≈ jak chmura (0,135 vs 0,147), lokalne NCC niższe (0,29 vs 0,34 – delikatne łuki jasności na gładkiej ścianie). Do oceny Piotra.
+- **Winietowanie obiektywu** zmierzone z danych (te same kafle ścian w środku i na brzegu kadru): log jasności = −0,526 r² +
+  0,186 r⁴ → na brzegu kadru 69 % jasności środka. Zapis `_kalibracja/kamera_winietowanie.json`, używa go też `kamera_kolor.py`
+  (chmura: NCC gradientów 0,116 → 0,126, lok. 0,213 → 0,212).
+- **Gamma**: przeglądarka traktowała kolory zdjęć punktów jak liniowe (podwójna gamma – sprane, za jasne: ściana 183 zamiast 162);
+  teraz sRGB→liniowe przy wczytaniu, a w „gładkich” ostatni przebieg z konwersją do sRGB.
+- **Wyrównanie ekspozycji**: poziom odniesienia = klatki, które dały kolor (było: mediana wszystkich klatek – całość ciemniejsza).
+- Pytanie Piotra 17.12 19:12 – czy zdjęcia pomogą w samym mapowaniu: przy 2 kl./s, kamerze do tyłu, migawce szczelinowej i Pi 3B+
+  nie (LiDAR-kamera SLAM typu FAST-LIVO2 chce 10–30 kl./s, migawki globalnej, synchronizacji). Sensowny kierunek: rozpoznawanie
+  ze zdjęć elementów audytu (okna, drzwi, grzejniki, oprawy) i wizualna kontrola rzutu.
