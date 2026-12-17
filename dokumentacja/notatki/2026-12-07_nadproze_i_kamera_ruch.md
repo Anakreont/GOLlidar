@@ -91,3 +91,9 @@ Kalibracja wewnętrzna 17.12 (pełne pole, szachownica A4 10×7 pól po 25 mm, n
   wewnętrzna wybierana z info.txt (`pole=pelne` → 20261217). W 3D tryb zdjęć włącza się sam dla pokolorowanych nagrań, przycisk
   „🎨 zdjęcia”, punkt domyślnie 4 (Piotr: przy małym punkcie „nic nie widać”, przy większym widać pokój). Szachownica 2 (13:44,
   pełne pole, 3 ms) wygląda dużo lepiej niż poranne nagranie (wąski wycinek, 10–67 ms).
+- 17.12 16:00: nagranie 15:16 (Szachownica 2, cały dom piętra) nie pokolorowało się po mapie – w `l2_mapa.sh` systemowy python
+  dostał PYTHONPATH środowiska ROS (numpy 3.11) → błąd importu; poprawione (`env -u PYTHONPATH …`), nagranie pokolorowane ręcznie
+  (68 % punktów, 9,5 min – dwa przebiegi po 467 klatkach, do przyspieszenia).
+- Plan: tabela pomieszczeń ma kolumnę „czujnik” – temperatura i wilgotność z SHT40 na nosidle (`klimat.bin`), mediana odczytów po
+  30 s w pomieszczeniu; kliknięcie wpisuje wartość jako temperaturę pomieszczenia (TERMOCAD). Czujnik w puszce – dochodzi do
+  temperatury pokoju z opóźnieniem, a malina go podgrzewa; traktować jako orientacyjne.
