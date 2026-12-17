@@ -1577,6 +1577,25 @@ class H(BaseHTTPRequestHandler):
             pl['kond_reczne'] = json.load(open(pk_, encoding='utf-8')) if os.path.isfile(pk_) else {}
             pl['ustawienia'] = ustawienia(wy)
             return self._json(pl)
+        if u.path == '/api/l2_kolory':
+            # 17.12.2026: kolory z kamery plecaka dla punktow podgladu 3D (l2/kamera_kolor.py -> chmura_kolor.npz)
+            wy = os.path.join(k, '_wynik', 'l2', 'petle' if q.get('w') == 'petle' else '')
+            pod = os.path.join(wy, 'podglad3d_gesty.bin' if q.get('g') == '1' else 'podglad3d.bin')
+            npz = os.path.join(wy, 'chmura_kolor.npz')
+            if not os.path.isfile(npz):
+                return self._json({'blad': 'chmura nie jest pokolorowana (l2/kamera_kolor.py)'}, 404)
+            if not os.path.isfile(pod):
+                return self._json({'blad': 'najpierw wczytaj chmure 3D'}, 404)
+            rgb = pod + '.rgb'
+            with PODGLAD3D:
+                if not os.path.isfile(rgb) or os.path.getmtime(rgb) < max(os.path.getmtime(npz), os.path.getmtime(pod)):
+                    r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), '--kolory', pod, npz],
+                                       capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
+                    if r.returncode != 0 or not os.path.isfile(rgb):
+                        return self._json({'blad': 'kolory nieudane: ' + (r.stderr or r.stdout)[-400:]}, 500)
+            with open(rgb, 'rb') as fh:
+                dane = fh.read()
+            return self._wyslij(200, 'application/octet-stream', dane, [('Cache-Control', 'no-cache')])
         if u.path == '/api/l2_chmura':
             # lekka chmura do podgladu 3D w przegladarce (l2/l2_podglad3d.py), robiona przy pierwszym otwarciu i po przeliczeniu
             wy = os.path.join(k, '_wynik', 'l2', 'petle' if q.get('w') == 'petle' else '')

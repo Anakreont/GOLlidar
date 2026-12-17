@@ -72,7 +72,31 @@ def zapisz(P, o, plik):
     os.replace(tmp, plik)
 
 
+def czytaj_podglad(plik):
+    with open(plik, 'rb') as f:
+        d = f.read()
+    n = struct.unpack_from('<I', d, 4)[0]; o = np.array(struct.unpack_from('<3f', d, 8))
+    Q = np.frombuffer(d, '<u2', n * 3, 20).reshape(-1, 3)
+    return Q.astype(np.float64) / 100 + o
+
+
+def kolory_podgladu(pod, npz, wy=None, maks_odl=0.06):
+    """17.12.2026: kolory z kamery (chmura_kolor.npz z l2/kamera_kolor.py) dla punktow podgladu -> <pod>.rgb
+    (N x 3 bajty w kolejnosci punktow podgladu; punkt bez koloru w poblizu = 0,0,0 - strona pokazuje go na szaro)."""
+    from scipy.spatial import cKDTree
+    P = czytaj_podglad(pod)
+    Z = np.load(npz)
+    d, i = cKDTree(Z['xyz']).query(P, k=1, distance_upper_bound=maks_odl, workers=-1)
+    C = np.zeros((len(P), 3), np.uint8); ok = np.isfinite(d)
+    C[ok] = Z['rgb'][i[ok]]
+    wy = wy or pod + '.rgb'
+    tmp = wy + '.tmp'; open(tmp, 'wb').write(C.tobytes()); os.replace(tmp, wy)
+    print(f'kolory podgladu: {ok.mean() * 100:.0f} % punktow z kolorem -> {wy}')
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--kolory':          # python l2_podglad3d.py --kolory podglad3d.bin chmura_kolor.npz
+        return kolory_podgladu(sys.argv[2], sys.argv[3])
     ap = argparse.ArgumentParser()
     ap.add_argument('pcd'); ap.add_argument('wyjscie', nargs='?')
     ap.add_argument('--voxel', type=float, default=0.03); ap.add_argument('--max', type=int, default=700000)

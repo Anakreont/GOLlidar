@@ -347,7 +347,8 @@ def main():
         f.write(("ply\nformat binary_little_endian 1.0\nelement vertex %d\nproperty float x\nproperty float y\nproperty float z\n"
                  "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n" % N).encode())
         f.write(A.tobytes())
-    np.save(os.path.join(W, "chmura_kolor_maska.npy"), m)
+    # do podgladu 3D w przegladarce (l2_podglad3d.py --kolory): tylko pokolorowane punkty
+    np.savez(os.path.join(W, "chmura_kolor.npz"), xyz=P[m], rgb=kol[m])
     # ---------- widoki kontrolne ----------
     podglady(P[m], kol[m], pozy, W)
     log("gotowe")
