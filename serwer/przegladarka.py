@@ -1581,6 +1581,11 @@ class H(BaseHTTPRequestHandler):
             pl['przekroje'] = json.load(open(pj, encoding='utf-8')) if os.path.isfile(pj) else []
             pl['znaczniki'] = znaczniki_na_trasie(k, pl.get('trasa') or [])
             pl['klatki'] = klatki_na_trasie(k, pl.get('trasa') or [])
+            try:                                               # 17.12.2026: okna, drzwi, grzejniki, oprawy ze zdjec (l2/obiekty.py)
+                po_ = os.path.join(k, '_wynik', 'l2', 'petle', 'obiekty.json')
+                pl['obiekty'] = json.load(open(po_, encoding='utf-8'))['obiekty'] if q.get('w') == 'petle' and os.path.isfile(po_) else []
+            except (OSError, ValueError, KeyError):
+                pl['obiekty'] = []
             try:
                 pl['klimat'] = klimat_na_trasie(k, pl.get('trasa') or [])
             except Exception as e:                             # zly plik czujnika nie psuje planu

@@ -213,7 +213,7 @@ body.klient #l3sek .mala,body.klient .zakl button[data-zaaw]{display:none!import
     <button class="btn" id="l3fotob" style="display:none" onclick="$('l3kol').value=$('l3kol').value=='foto'?'z':'foto';l3Kolory();l3FotoB()">🎨 zdjęcia</button>
     <label title="Ukryj sufit i wszystko powyżej – widać wnętrze pomieszczeń">obetnij powyżej <input type="range" id="l3gora" min="0" max="1000" value="1000" oninput="l3Ciecie()"><span id="l3gv"></span></label>
     <label title="Ukryj podłogę i niższe kondygnacje">poniżej <input type="range" id="l3dol" min="0" max="1000" value="0" oninput="l3Ciecie()"><span id="l3dv"></span></label>
-    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label id="l3pwl" style="display:none" title="ściany, podłogi i sufity jako powierzchnie z teksturą ze zdjęć (5 mm) - meble i reszta zostają chmurą"><input type="checkbox" id="l3pwc" onchange="l3Pow()"> 🧱 powierzchnie</label><label id="l3apl" style="display:none" title="aparaty na trasie - kliknij aparat, żeby zobaczyć oryginalne zdjęcie w tym miejscu modelu"><input type="checkbox" id="l3apc" checked onchange="l3Aparaty()"> 📷 aparaty</label><label title="okrągłe płatki z mieszaniem kolorów zamiast kwadratowych punktów - ciągła powierzchnia (wyłącz na słabym komputerze)"><input type="checkbox" id="l3hq" checked onchange="try{localStorage.l3hq=this.checked?1:0}catch(e){}"> gładkie</label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
+    <label>punkt <input type="range" id="l3pkt" min="1" max="8" value="2" oninput="l3Pkt()"></label><label id="l3pwl" style="display:none" title="ściany, podłogi i sufity jako powierzchnie z teksturą ze zdjęć (5 mm) - meble i reszta zostają chmurą"><input type="checkbox" id="l3pwc" onchange="l3Pow()"> 🧱 powierzchnie</label><label id="l3apl" style="display:none" title="aparaty na trasie - kliknij aparat, żeby zobaczyć oryginalne zdjęcie w tym miejscu modelu"><input type="checkbox" id="l3apc" checked onchange="l3Aparaty()"> 📷 aparaty</label><label title="okrągłe płatki z mieszaniem kolorów zamiast kwadratowych punktów - ciągła powierzchnia (wyłącz na słabym komputerze)"><input type="checkbox" id="l3hq" checked onchange="try{localStorage.l3hq=this.checked?1:0}catch(e){}"> gładkie</label><label title="cień na krawędziach głębi (jak Potree/CloudCompare) - kształty mebli i ścian wyraźniejsze; działa z 'gładkie'"><input type="checkbox" id="l3edl" onchange="try{localStorage.l3edl=this.checked?1:0}catch(e){}"> cień krawędzi</label><label title="ile punktów chmury pokazać (mniej = płynniej na słabszym komputerze)">punkty <input type="range" id="l3gest" min="5" max="100" value="50" oninput="l3Gest()"> <span id="l3gestw">50 %</span></label>
     <label><input type="checkbox" id="l3tr" checked onchange="l3Trasa()">trasa</label><label><input type="checkbox" id="l3pomc" checked onchange="l3Pom()">pomieszczenia</label><label title="Pełna, płaska podłoga każdej kondygnacji na jej poziomie – czujnik patrzy w górę i podłogę widzi tylko miejscami"><input type="checkbox" id="l3podl" checked onchange="l3Podloga()">podłoga</label>
     <button class="btn" id="l3mb" onclick="l3Tryb('miara')" title="Kliknij 2 punkty chmury – odległość w cm">📏 Zmierz</button><button class="btn" id="l3pb" onclick="l3Tryb('pom')" title="Kliknij w podłogę pomieszczenia – program wyznaczy je do ścian">⌖ Pomieszczenie</button><button class="btn" id="l3fb" onclick="l3Film()" title="Filmik pod YouTube Shorts / Reels: budynek rośnie, przelot trasą, przekrój, obrót">🎬 Film</button><button class="btn" id="l3sb" onclick="l3Sek()" title="Pionowy plaster chmury ogladany na wprost - jak przekroj ze skanera stacjonarnego">▮ Przekrój</button>
     <button class="btn" onclick="l3Kamera('gora')">z góry</button><button class="btn" onclick="l3Kamera('skos')">ukośnie</button><span id="l3kd"></span></div>
@@ -909,10 +909,10 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
  if(zaj){const n=S.n;l2T=setTimeout(()=>{if(S&&S.n==n)fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(S&&S.n==n){const by=S.l2.stan;S.l2=d.l2;l2();if(by!=d.l2.stan)naglowek()}})},15000)}}
 // ---------------------------------------------------------------- Plan L2 (interaktywny): api/l2_plan -> plan.json z l2_rzut.py + przekroje + znaczniki na trasie
 const P2={d:null,n:null,klucz:null,k:0,w:{x:0,y:0,s:40},nar:'reka',A:null,kur:null,grub:10,poly:[],pomiary:[],shift:false,
- war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,kam:1,przek:1,siatka:1}};
+ war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,kam:1,przek:1,siatka:1,ob:1}};
 try{if(localStorage.getItem('p2lupa')==='0')P2.lupa=false}catch(e){}
-const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',kam:'Klatki kamery',przek:'Przekroje',siatka:'Siatka 100 cm'};
-const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',kam:'#f97316',przek:'#9333ea',siatka:'#cbd5e1'};
+const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',kam:'Klatki kamery',przek:'Przekroje',siatka:'Siatka 100 cm',ob:'Ze zdjęć: okna, oprawy…'};
+const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',kam:'#f97316',przek:'#9333ea',siatka:'#cbd5e1',ob:'#0284c7'};
 function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!(S.czujniki||{}).l2){P2.d=null;pan.innerHTML='<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';p2Rys();return}
@@ -1019,6 +1019,22 @@ function p2Lupa(g){if(P2.lupa===false||P2.nar=='reka'||!P2.kur)return;const k=p2
  g.restore();g.strokeStyle='#2563eb';g.lineWidth=2;g.beginPath();g.arc(cx,cy,R,0,7);g.stroke();
  const sk=0.1*Z*P2.w.s;if(sk>8&&sk<R*1.6){g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(cx-sk/2,cy+R-9);g.lineTo(cx+sk/2,cy+R-9);g.stroke();g.fillStyle='#111827';g.font='10px system-ui';g.textAlign='center';g.fillText('10 cm',cx,cy+R-13)}}
 function p2KolPom(i){return 'hsla('+((i*67)%360)+',70%,50%,'}
+
+// 17.12.2026 wieczorem: obiekty ze zdjec kamery (l2/obiekty.py, SegFormer ADE20K -> 3D z chmury -> rzut): okna i drzwi jako odcinek na
+// scianie (szerokosc), oprawy, lampy, grzejniki jako znaki; klik -> zdjecie, na ktorym obiekt widac najlepiej
+const P2OB={okno:{k:'#0284c7',t:'O'},drzwi:{k:'#059669',t:'D'},oprawa:{k:'#ca8a04',t:'✦'},lampa:{k:'#c026d3',t:'L'},grzejnik:{k:'#dc2626',t:'G'}};
+function p2ObLista(){return((P2.d&&P2.d.obiekty)||[]).filter(o=>o.xy&&(o.k||0)==P2.k)}
+function p2Obiekty(g,E){p2ObLista().forEach(o=>{const st=P2OB[o.klasa]||{k:'#334155',t:'?'},[x,y]=E(o.xy[0],o.xy[1]);g.save();
+ if((o.klasa=='okno'||o.klasa=='drzwi')&&o.kier){const n=o.kier,L=Math.hypot(n[0],n[1])||1,t=[-n[1]/L,n[0]/L],h=o.szer_m/2,[a,b]=E(o.xy[0]-t[0]*h,o.xy[1]-t[1]*h),[c,d]=E(o.xy[0]+t[0]*h,o.xy[1]+t[1]*h);
+  g.strokeStyle=st.k;g.lineWidth=o.klasa=='okno'?7:5;g.globalAlpha=.85;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.globalAlpha=1;
+  g.font='700 11px system-ui';g.fillStyle=st.k;g.textAlign='center';g.fillText(st.t+' '+Math.round(o.szer_m*100)+'×'+Math.round(o.wys_m*100),x,y-9)}
+ else{g.fillStyle=st.k;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.arc(x,y,8,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='700 10px system-ui';g.textAlign='center';g.fillText(st.t,x,y+3.5)}
+ g.restore()})}
+function p2ObPom(p){const L=p2ObLista();if(!L.length||!p.obrys||p.obrys.length<3)return '';const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+ const n={};L.forEach(o=>{if(o.klasa!='drzwi'&&w(p.obrys,o.xy[0],o.xy[1]))n[o.klasa]=(n[o.klasa]||0)+1});
+ return [['oprawa','✦ oprawy'],['lampa','lampy'],['okno','okna'],['grzejnik','grzejniki']].filter(([k])=>n[k]).map(([k,t])=>n[k]+' '+t).join(' · ')}
+function p2ObKlik(o){const K=(P2.d&&P2.d.klatki)||[],i=K.findIndex(z=>z.poz==o.klatka.poz);
+ dymek((P2OB[o.klasa]?o.klasa:'obiekt')+(o.klasa=='okno'||o.klasa=='drzwi'?' '+Math.round(o.szer_m*100)+'×'+Math.round(o.wys_m*100)+' cm':'')+' · na '+o.obs+' zdjęciach (rozpoznanie automatyczne – sprawdź)');if(i>=0)p2Klatka(i)}
 function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;const zle=p.ocena&&p.ocena!='ok',sel=P2.selA&&P2.selA.id==p.id;
   g.fillStyle=p2KolPom(i)+(sel?'.35)':'.16)');g.strokeStyle=zle?'#dc2626':p2KolPom(i)+'.9)';g.lineWidth=sel?3:1.5;g.setLineDash(zle?[6,4]:[]);
   g.beginPath();p.obrys.forEach((q,j)=>{const[x,y]=E(q[0],q[1]);j?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();g.stroke();g.setLineDash([])});
@@ -1026,7 +1042,8 @@ function p2RysPom(g,E,PR){PR.pomieszczenia.forEach((p,i)=>{if(!p.obrys)return;co
  PR.pomieszczenia.forEach(p=>{const s_=pomSr(p);if(!s_)return;const[x,y]=E(s_[0],s_[1]);g.textAlign='center';g.fillStyle=p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827';
   g.font='700 13px system-ui';g.fillText(p.nr+(p.nazwa?' '+p.nazwa:''),x,y-3);g.font='12px system-ui';if(p.pow_m2!=null)g.fillText(liczba(p.pow_m2)+' m²'+(p.wys_m?' · h '+cm(p.wys_m):''),x,y+12);
   const kl_=p2Klimat(p);if(kl_){g.font='600 12px system-ui';g.fillStyle='#1d4ed8';g.fillText('🌡 '+liczba(kl_.T,1)+' °C · 💧 '+liczba(kl_.RH,0)+' %',x,y+27)};
-  if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillStyle='#b91c1c';g.fillText('⚠ '+p.ocena,x,y+41)}})}
+  if(P2.war.ob){const ob_=p2ObPom(p);if(ob_){g.font='600 11px system-ui';g.fillStyle='#a16207';g.fillText(ob_,x,y+(kl_?41:27))}}
+  if(p.ocena&&p.ocena!='ok'){g.font='600 11px system-ui';g.fillStyle='#b91c1c';g.fillText('⚠ '+p.ocena,x,y+55)}})}
 function p2PomTraf(x,y){const PR=p2PomK();if(!PR)return null;const w=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
  return PR.pomieszczenia.filter(p=>p.obrys&&w(p.obrys,x,y)).sort((a,b)=>a.pow_m2-b.pow_m2)[0]||null}
 function p2PomPanel(){const PR=p2PomK(),pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/',d=P2.d;if(!PR)return'';const P=PR.pomieszczenia.filter(p=>p.pow_m2!=null);
@@ -1101,6 +1118,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  (P2.doWyc||[]).filter(o=>o.k==(p2K()||{}).nr).forEach(o=>{g.beginPath();o.pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle='rgba(220,38,38,.12)';g.fill();g.setLineDash([6,4]);g.strokeStyle='#dc2626';g.lineWidth=2;g.stroke();g.setLineDash([])});
  (P2.d.wyciete||[]).filter(o=>o.k==(p2K()||{}).nr).forEach(o=>{g.beginPath();o.pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle='rgba(100,116,139,.12)';g.fill();g.setLineDash([5,4]);g.strokeStyle='#64748b';g.lineWidth=1.5;g.stroke();g.setLineDash([])});
  if(V.kam)(P2.d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[x,y]=E(z.x,z.y),sel=P2.kamSel===i;g.fillStyle=sel?'#c2410c':'rgba(249,115,22,.85)';g.strokeStyle='#fff';g.lineWidth=sel?2:1;g.beginPath();g.arc(x,y,sel?8:4.5,0,7);g.fill();g.stroke()});
+ if(V.ob)p2Obiekty(g,E);
  if(V.zn)(P2.d.znaczniki||[]).filter(z=>(z.k||0)==P2.k).forEach(z=>{const[x,y]=E(z.x,z.y);
   if(z.rodzaj=='sala'){g.fillStyle='#1e3a8a';g.font='600 12px system-ui';g.textAlign='center';g.fillText('⌖ '+z.opis,x,y-6);return}
   g.fillStyle=z.rodzaj=='foto'?'#2563eb':'#16a34a';g.beginPath();g.arc(x,y,9,0,7);g.fill();g.fillStyle='#fff';g.font='11px system-ui';g.textAlign='center';g.fillText(z.rodzaj=='foto'?'📷':'✎',x,y+4)});
@@ -1300,6 +1318,7 @@ async function p2Klik(px,py){let[x,y]=p2S(px,py);const d=P2.d;if(!d)return;
   if(j){await p2Wczytaj(1);const m=(j.wynik||'').match(/NAZWA (\S+)/);if(m)p2Pokaz(m[1])}return}
  // klik w znacznik albo litere przekroju
  const E=p2E;let naj=null,dm=14;(P2.war.zn?d.znaczniki||[]:[]).filter(z=>(z.k||0)==P2.k&&z.rodzaj!='sala').forEach(z=>{const[a,b]=E(z.x,z.y),q=Math.hypot(a-px,b-py);if(q<dm){dm=q;naj=()=>p2Foto(z)}});
+ if(!naj&&P2.war.ob){let dk=12;p2ObLista().forEach(o=>{const[a,b]=E(o.xy[0],o.xy[1]),q=Math.hypot(a-px,b-py);if(q<dk){dk=q;naj=()=>p2ObKlik(o)}})}
  if(!naj&&P2.war.kam){let dk=10;(d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[a,b]=E(z.x,z.y),q=Math.hypot(a-px,b-py);if(q<dk){dk=q;naj=()=>p2Klatka(i)}})}
  (P2.war.przek?d.przekroje||[]:[]).filter(p=>p.kond==p2K().nr).forEach(p=>{const a=p.a,b=p.b,dx=b[0]-a[0],dy=b[1]-a[1],L_=Math.hypot(dx,dy)||1,t=[dx/L_,dy/L_],n=[-t[1],t[0]];
   [[a[0]-t[0]*.5,a[1]-t[1]*.5],[b[0]+t[0]*.5,b[1]+t[1]*.5]].forEach(q=>{const[u,v]=E(q[0]+n[0]*.95,q[1]+n[1]*.95),qq=Math.hypot(u-px,v-py);if(qq<dm){dm=qq;naj=()=>p2Pokaz(p.nazwa)}})});
@@ -1534,7 +1553,7 @@ const L3={};
 async function l3Init(){if(L3.ren)return;const THREE=await import('three'),{OrbitControls}=await import('./static/OrbitControls.js');L3.T=THREE;
  const box=$('pl3');L3.ren=new THREE.WebGLRenderer({antialias:false});L3.ren.setPixelRatio(Math.min(devicePixelRatio,2));L3.ren.localClippingEnabled=true;box.appendChild(L3.ren.domElement);
  L3.cam=new THREE.PerspectiveCamera(55,1,0.05,2000);L3.cam.up.set(0,0,1);L3.ctl=new OrbitControls(L3.cam,L3.ren.domElement);L3.ctl.enableDamping=true;L3.ctl.screenSpacePanning=true;
- try{if(localStorage.l3hq==='0')$('l3hq').checked=false}catch(e){}
+ try{if(localStorage.l3hq==='0')$('l3hq').checked=false;if(localStorage.l3edl==='1')$('l3edl').checked=true}catch(e){}
  L3.sc=new THREE.Scene();L3.gora=new THREE.Plane(new THREE.Vector3(0,0,-1),1e9);L3.dol=new THREE.Plane(new THREE.Vector3(0,0,1),1e9);
  L3.mat=new THREE.PointsMaterial({size:0.02,vertexColors:true,sizeAttenuation:true,clippingPlanes:[L3.gora,L3.dol]});
  L3.rozm=()=>{const r=box.getBoundingClientRect();if(!r.width)return;L3.ren.setSize(r.width,r.height);L3.cam.aspect=r.width/r.height;L3.cam.updateProjectionMatrix()};
@@ -1797,14 +1816,18 @@ function l3HQinit(){const T=L3.T;if(L3.hqm)return;
   else{m.blending=T.CustomBlending;m.blendSrc=T.OneFactor;m.blendDst=T.OneFactor;m.blendSrcAlpha=T.OneFactor;m.blendDstAlpha=T.OneFactor;m.depthWrite=false;m.transparent=true}
   return m};
  L3.hqm={g:mk('g'),k:mk('k')};
- L3.hqQ=new T.ShaderMaterial({uniforms:{tA:{value:null},tD:{value:null},px:{value:new T.Vector2()}},depthTest:true,depthFunc:T.AlwaysDepth,depthWrite:true,
+ L3.hqQ=new T.ShaderMaterial({uniforms:{tA:{value:null},tD:{value:null},px:{value:new T.Vector2()},nf:{value:new T.Vector2(0.05,2000)},edl:{value:1.0}},depthTest:true,depthFunc:T.AlwaysDepth,depthWrite:true,
   vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
-  fragmentShader:`uniform sampler2D tA;uniform sampler2D tD;uniform vec2 px;varying vec2 vU;
+  fragmentShader:`uniform sampler2D tA;uniform sampler2D tD;uniform vec2 px;uniform vec2 nf;uniform float edl;varying vec2 vU;
+   float lz(float d){if(d>=1.0)return 0.0;return log2(nf.x*nf.y/(nf.y-d*(nf.y-nf.x)));}   // log2 odleglosci (tlo = 0 -> obrys ciemny)
    void main(){vec4 a=texture2D(tA,vU);float d=texture2D(tD,vU).x;
     if(a.a<1e-4){vec4 s=vec4(0.0);float n=0.0;d=1.0;   // dziura w srodku powierzchni (>= 5 z 8 sasiadow) - domkniecie
      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){if(i==0&&j==0)continue;vec2 o=vec2(float(i),float(j))*px*2.5;vec4 b=texture2D(tA,vU+o);
       if(b.a>1e-4){s+=vec4(b.rgb/b.a,1.0);n+=1.0;d=min(d,texture2D(tD,vU+o).x);}}
      if(n<4.0)discard;a=vec4(s.rgb/n,1.0);}else a=vec4(a.rgb/a.a,1.0);
+    if(edl>0.0){float c=lz(d),r=0.0;   // 17.12: cieniowanie krawedzi glebi (Eye-Dome Lighting, jak Potree) - ksztalty odcinaja sie od tla
+     for(int i=0;i<8;i++){float an=float(i)*0.785398;vec2 o=vec2(cos(an),sin(an))*px*2.5;r+=max(0.0,c-lz(texture2D(tD,vU+o).x)-0.04);}
+     a.rgb*=max(0.35,exp(-r*0.9*edl));}   // prog 0,04 (ok. 3 % glebi) - bez kropek na skosie podlogi miedzy platkami
     gl_FragColor=linearToOutputTexel(a);gl_FragDepth=d;}`});
  L3.hqS=new T.Scene();L3.hqS.add(new T.Mesh(new T.PlaneGeometry(2,2),L3.hqQ));L3.hqC=new T.OrthographicCamera(-1,1,1,-1,0,1)}
 function l3Rys(cam){const R=L3.ren;
@@ -1820,7 +1843,7 @@ function l3Rys(cam){const R=L3.ren;
  L3.pkt.material=L3.hqm.k;R.render(L3.sc,cam);                 // 2) suma kolorow i wag
  L3.pkt.material=M;wid.forEach(o=>{o.visible=true});
  R.setRenderTarget(null);R.setClearColor(cc,ca);R.clear(true,true,false);
- L3.hqQ.uniforms.tA.value=L3.hqT.texture;L3.hqQ.uniforms.tD.value=L3.hqT.depthTexture;L3.hqQ.uniforms.px.value.set(1/w,1/h);
+ L3.hqQ.uniforms.nf.value.set(cam.near,cam.far);L3.hqQ.uniforms.edl.value=$('l3edl')&&$('l3edl').checked?1.0:0.0;L3.hqQ.uniforms.tA.value=L3.hqT.texture;L3.hqQ.uniforms.tD.value=L3.hqT.depthTexture;L3.hqQ.uniforms.px.value.set(1/w,1/h);
  R.render(L3.hqS,L3.hqC);                                       // 3) normalizacja + glebia na ekran
  const pv=L3.pkt.visible;L3.pkt.visible=false;R.render(L3.sc,cam);L3.pkt.visible=pv;R.autoClear=ac}
 function l3Kamera(j){if(!L3.pkt)return;const e=L3.ext,R=Math.max(e[0],e[1],4),t=new L3.T.Vector3(0,0,Math.min(e[2],3)/2);L3.ctl.target.copy(t);

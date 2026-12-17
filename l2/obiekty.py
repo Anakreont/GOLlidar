@@ -284,9 +284,8 @@ def przypisz(obiekty, plan, pozy):
         o["xy"] = np.round(xy, 3).tolist(); o["k"] = k
         if o["klasa"] == "okno" and "n" in o:
             o["kier"] = np.round(np.array(o["n"][:2]) @ R.T, 3).tolist()
-        for kd in plan.get("kondygnacje") or []:
-            if kd.get("nr") != k and len(przek) > 1:
-                continue
+        KD = plan.get("kondygnacje") or []
+        for kd in ([KD[k]] if 0 <= k < len(KD) else KD):                  # k = indeks kondygnacji (jak w trasie planu)
             for p in kd.get("pomieszczenia") or []:
                 if p.get("obrys") and len(p["obrys"]) > 2 and w_wielokacie(xy[0], xy[1], p["obrys"]):
                     o["pom"] = str(p.get("nr")) + ((" " + p["nazwa"]) if p.get("nazwa") else ""); break
