@@ -111,7 +111,7 @@ def main():
     ap.add_argument("--bez-dopasowania", action="store_true")
     ap.add_argument("--par", help="poczatkowe: obrot rx,ry,rz [st.], przesuniecie tx,ty,tz [m], czas [s] wzgledem przyblizenia")
     ap.add_argument("--tylko-koszt", action="store_true")
-    ap.add_argument("--zakres-obr", type=float, default=15.0, help="siatka obrotow +- [st.]")
+    ap.add_argument("--zakres-obr", type=float, default=20.0, help="siatka obrotow +- [st.]")
     ap.add_argument("--krok-obr", type=float, default=5.0)
     ap.add_argument("--klatek-dop", type=int, default=70)
     ap.add_argument("--pkt-dop", type=int, default=120000)
@@ -147,7 +147,8 @@ def main():
         g = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_GRAYSCALE)
         g = cv2.resize(g, (w // skala, h // skala), interpolation=cv2.INTER_AREA).astype(np.float32)
         g = cv2.GaussianBlur(np.log(g + 8.0), (0, 0), sig)
-        return (g - np.median(g)) * 4.0
+        md = np.median(g)
+        return (g - md) / (1.4826 * np.median(np.abs(g - md)) + 0.02)   # odporna skala - realne klatki maja duzy kontrast
     Q = P[rng.choice(len(P), min(a.pkt_dop, len(P)), replace=False)].astype(np.float64)
 
     stale = {"zb": None}
@@ -187,7 +188,7 @@ def main():
             v = s2[zb] / n[zb] - (s1[zb] / n[zb]) ** 2
             # mniej punktow wspolnych = gorzej: inaczej wygrywa kamera "uciekajaca" w gladki fragment
             nref = stale.get("nref") or zb.sum()
-            return float(np.mean(np.minimum(1.0, v)) + 0.5 * max(0.0, 1.0 - zb.sum() / nref)), int(zb.sum())
+            return float(np.mean(np.minimum(2.0, v)) + 0.3 * max(0.0, 1.0 - zb.sum() / nref)), int(zb.sum())
         if zb.sum() < 300:
             return 9.0, int(zb.sum())
         nn = n[zb]; ok = nn >= 2
@@ -260,9 +261,9 @@ def main():
                     p2 = par.copy(); p2[:3] = [rx, ry, rz]
                     stale["nref"] = 1e12
                     c, n_ = koszt(p2, skala, G, None)
-                    wyn.append([c - 0.5, n_, p2])            # c - 0,5 = sama wariancja (kara przy nref=inf = 0,5)
+                    wyn.append([c - 0.3, n_, p2])            # c - 0,3 = sama wariancja (kara przy nref=inf)
         nref = max(x[1] for x in wyn)
-        wyn = [(c + 0.5 * max(0.0, 1.0 - n_ / nref), q) for c, n_, q in wyn]
+        wyn = [(c + 0.3 * max(0.0, 1.0 - n_ / nref), q) for c, n_, q in wyn]
         stale["nref"] = None
         wyn.sort(key=lambda x: x[0])
         log(f"siatka obrotow ({len(wyn)}): najlepsze " + "; ".join(f"{c:.3f} @ {np.round(np.degrees(q[:3]), 0)}" for c, q in wyn[:5]) +
