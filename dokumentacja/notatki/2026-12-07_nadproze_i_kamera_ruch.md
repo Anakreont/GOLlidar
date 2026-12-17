@@ -260,3 +260,18 @@ texele przez `cv2.fillConvexPoly`, kolor `koloruj` atlas po atlasie (pamięć), 
 Ocena (klatki odłożone): garaż lepiej niż punkty (0,26 vs 0,25 – bryły zamiast kropek), salon niżej (0,25 vs 0,34 – szare
 niepokolorowane plamy, poprawione pull-push po teście). W `l2_mapa.sh` na końcu (gdy jest `~/venv-det`): model, potem obiekty.
 **Cień krawędzi (EDL)** w „gładkich”: w trybie zdjęć prawie bez zysku, na podłodze ziarno – opcja „cień krawędzi”, domyślnie wył.
+
+### 17.12.2026 ~23:10 – poprawki po zrzutach Piotra (model, kolory po wycięciu)
+- **Model – szare/ciemne „odłamki”**: (1) zasłonięcia liczone tylko z texeli jednego atlasu (ściana za sofą brała kolor sofy) → do
+  bufora dochodzi co 5. texel pozostałych atlasów; (2) wypełnianie dziur w przestrzeni atlasu (sąsiadują kawałki z innych miejsc)
+  → kolor najbliższych pokolorowanych texeli w 3D (średnia z 4, do 0,6 m). Klatki odłożone: salon 0,246 → 0,336, garaż 0,260 →
+  0,277 (lok. NCC); bezpośrednio pokolorowane 65 % texeli (było 89 % z błędnymi), reszta z sąsiedztwa. Czas ~16 min (laptop).
+- **Model bez cięć**: model liczony z `chmura_gesta.pcd`, więc po „Wytnij” był stary → `model_po_wycieciu` w przeglądarce: po
+  wycięciu kasuje `siatka.bin` i liczy model w tle (`~/venv-det`); przełącznik „model” wraca, gdy gotowy. Powierzchnie i obiekty
+  po wycięciu nie są przeliczane (do zrobienia, gdyby przeszkadzało).
+- **3D ciemne/pstrokate po wycięciu**: przeglądarka trzymała stare kolory zdjęć (inna liczba i kolejność punktów podglądu) →
+  `l3Czysc` zeruje `L3.rgb`. Tymczasowo pomaga odświeżenie strony.
+- Model był tylko dla 15:16 (stąd brak przełącznika przy 13:44) – 13:44 w kolejce (model + obiekty).
+- Obiekty 15:16 po poprawce łączenia: oprawy 17 (było 18) – duplikaty nadal są, do poprawy (łączenie po wspólnych klatkach).
+- Uwaga Piotra: przy najmniejszym punkcie obraz słaby – tak, małe punkty = prześwity; do rozważenia rozmiar punktu zależny od
+  odległości kamery / gęstości.
