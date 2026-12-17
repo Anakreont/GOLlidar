@@ -204,3 +204,15 @@ DOKŁADNIE w pozycji kamery z klatki 232 (salon) i 412 (garaż), render porówna
    ◀ ▶ (strzałki klawiatury) kolejne zdjęcia, suwak przenikania zdjęcie↔chmura, Esc zamyka.
 **Dalej (zalecane):** siatka z teksturą – ściany/podłogi/sufity jako płaszczyzny z planu, zdjęcia rzutowane na nie w pełnej
 rozdzielczości (~3 mm/px), meble chmurą; to docelowy model dla klientów.
+
+### 17.12.2026 18:55 – rolka promocyjna na Facebooka
+- Plik: `rolka_goltech_lidar.mp4` (1080×1920, 30 kl./s, 28 s, H.264 CRF 23, ~50 MB, bez dźwięku) – wysłany Piotrowi w rozmowie.
+- Scena 1 (13 s): wnętrze 15:16 (`chmura_kolor.npz`, nowe kolorowanie), bez sufitu (do podłoga+2,15 m), punkty pojawiają się,
+  gdy operator podejdzie na 3,2 m, świecąca trasa; kamera od bliska (garaż) odjeżdża do całości. Scena 2 (15 s): zewnątrz
+  17:40 (`chmura_pelna.pcd`, noc – kolor wg wysokości), punkty w promieniu 14 m od trasy, orbita i nalot nisko; plansza końcowa.
+- Teksty: „Skan budynku LiDARem 3D”, „Model rośnie z każdym krokiem / kolory ze zdjęć kamery”, „Dom i ogród w kilka minut”,
+  „Rzut 2D · Model 3D / Audyt energetyczny”, „GOLTECH / www.goltech.pl” (strefa 12–78 % wysokości).
+- Odtworzenie: dane z zadania SQ9GOL `zadania/lidar_film3_eksport.sh` (gałąź `lidar-film3`: wew.npz, zew.npz – chmury
+  przerzedzone 2/2,5 cm do 3 mln pkt + pozy), potem `python3 l2/rolka.py --wew wew.npz --zew zew.npz --wyj rolka.mp4`
+  (renderer C `l2/rolka_render.c` kompilowany sam; `--test a:100,b:200` = klatki kontrolne, `--montaz` = same teksty).
+  Render ok. 6 min na 2 rdzeniach.

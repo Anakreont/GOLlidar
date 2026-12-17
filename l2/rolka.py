@@ -104,6 +104,11 @@ def tekst_png(plik, linie, y_proc, kolor=(255, 255, 255), cien=True):
     from PIL import Image, ImageDraw, ImageFont
     im = Image.new("RGBA", (W_, H_), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     y = int(H_ * y_proc)
+    # panel pod tekstem (czytelnosc na kolorowej chmurze)
+    hs = 0; ws = 0
+    for txt, r, fnt in linie:
+        bb = d.textbbox((0, 0), txt, font=ImageFont.truetype(fnt, int(r))); hs += int((bb[3] - bb[1]) * 1.35); ws = max(ws, bb[2] - bb[0])
+    d.rounded_rectangle(((W_ - ws) // 2 - 40, y - 30, (W_ + ws) // 2 + 40, y + hs + 10), radius=28, fill=(5, 10, 20, 150))
     for txt, r, fnt in linie:
         f = ImageFont.truetype(fnt, int(r))
         bb = d.textbbox((0, 0), txt, font=f); w = bb[2] - bb[0]; h = bb[3] - bb[1]
@@ -203,7 +208,7 @@ def main():
                f"[v{k}][o{k}]overlay=0:0:enable='between(t,{t0},{t1})'[v{k + 1}];")
     fg = fg.rstrip(";")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + wej + ["-filter_complex", fg, "-map", f"[v{len(pl)}]", "-t", f"{T:.2f}",
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", "14M", "-bufsize", "28M", "-pix_fmt", "yuv420p", "-r", str(FPS),
                     "-movflags", "+faststart", a.wyj], check=True)
     print("gotowe:", a.wyj, f"{T:.1f} s")
 
