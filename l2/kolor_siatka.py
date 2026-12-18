@@ -169,7 +169,8 @@ def main():
     pozy = KK.Pozy(os.path.join(W, "pozy.npz")); ruch = KB.Ruch(pozy)
     pg = os.path.join(W, "chmura_gesta.pcd")
     P = czytaj_pcd(pg if os.path.isfile(pg) else os.path.join(W, "chmura.pcd")).astype(np.float32); P = P[np.isfinite(P).all(1)]
-    V, F = siatka(P, pozy, a.glebia, a.trojkaty)
+    gl = a.glebia + (1 if np.ptp(np.percentile(P, [1, 99], axis=0), axis=0).max() > 40 else 0)     # duza dzialka: oczko siatki 2x mniejsze
+    V, F = siatka(P, pozy, gl, a.trojkaty)
     A = a.atlas
     strona, UV, nst = uv_grupy(V, F, a.res, A)
     TX = texele(V, F, strona, UV, nst, A)
@@ -216,12 +217,11 @@ def main():
     del drz, Pk, Ck
     zost = wid >= 0.5 * np.maximum(1, wsz)
     log(f"trojkaty ze zdjeciem: {zost.sum()} z {len(F)}")
-    # kostki 10 cm przykryte modelem - punkty w nich przegladarka chowa, pozostale pokazuje razem z modelem
-    klo = V.min(0) - 0.5; kdim = np.ceil((V.max(0) + 0.5 - klo) / 0.10).astype(np.int64); kk = []
+    # kostki 6 cm przykryte modelem - punkty w nich przegladarka chowa, pozostale pokazuje razem z modelem
+    KO = 0.06; klo = V.min(0) - 0.5; kdim = np.ceil((V.max(0) + 0.5 - klo) / KO).astype(np.int64); kk = []
     for X, t_ in kryte:
-        X = X[zost[t_]][::3]
-        for d_ in ((0, 0, 0), (0.04, 0, 0), (-0.04, 0, 0), (0, 0.04, 0), (0, -0.04, 0), (0, 0, 0.04), (0, 0, -0.04)):
-            q = np.floor((X + np.array(d_, np.float32) - klo) / 0.10).astype(np.int64); kk.append(np.unique(q[:, 0] + kdim[0] * (q[:, 1] + kdim[1] * q[:, 2])))
+        X = X[zost[t_]]
+        q = np.floor((X - klo) / KO).astype(np.int64); kk.append(np.unique(q[:, 0] + kdim[0] * (q[:, 1] + kdim[1] * q[:, 2])))
     kk = np.unique(np.concatenate(kk)).astype(np.uint32)
     # zapis: dla kazdej strony atlasu osobna lista wierzcholkow (wierzcholek = trojkat x 3, scalane po polozeniu i uv)
     lo = V.min(0); sk = (V.max(0) - lo).max() / 65535.0
@@ -241,7 +241,7 @@ def main():
         dane += pos.tobytes(); dane += b"\0" * ((-len(dane)) % 4)              # kazdy blok od wielokrotnosci 4 (Uint32Array)
         czesci[-1]["uv"] = len(dane); dane += uvv.tobytes(); dane += b"\0" * ((-len(dane)) % 4)
         czesci[-1]["indeksy"] = len(dane); dane += ind.tobytes()
-    nag = json.dumps({"lo": lo.tolist(), "skala": sk, "atlas": A, "czesci": czesci, "texel_m": a.res, "kostki": {"lo": klo.tolist(), "k": 0.10, "dim": kdim.tolist(), "pozycja": len(dane), "n": int(len(kk))}}).encode()
+    nag = json.dumps({"lo": lo.tolist(), "skala": sk, "atlas": A, "czesci": czesci, "texel_m": a.res, "kostki": {"lo": klo.tolist(), "k": KO, "dim": kdim.tolist(), "pozycja": len(dane), "n": int(len(kk))}}).encode()
     with open(os.path.join(WY, "siatka.bin"), "wb") as f:
         f.write(b"GSI1" + struct.pack("<I", len(nag)) + nag + b"\0" * ((-len(nag)) % 4) + dane + kk.tobytes())
     log(f"siatka.bin: {sum(c['trojkaty'] for c in czesci)} trojkatow, {os.path.getsize(os.path.join(WY, 'siatka.bin')) / 1e6:.1f} MB, pokolorowane {np.mean(pokr) * 100:.0f} % texeli")
