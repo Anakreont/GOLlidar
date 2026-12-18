@@ -336,3 +336,18 @@ OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s 
 - Wdrożone na Dellu 18.12 ok. 20:20: 15:29 → dom 175,5 m², obwód 56,9 m; 17:40 → 176,7 m², 57,1 m. 15:29: kolory i model na pełnej chmurze
   liczone osobno (`lidar-kol1529`, log `/tmp/kol1529.log`), koniec ok. 20:40 – nieobejrzane. Obiekty ze zdjęć pomijane dla terenu.
 - Zegar maliny: poprawka działa (nagranie testowe 18:31 → samo poprawione na 19:25).
+
+## 18.12.2026 wieczór (20:53–22:00): minimapa, model, inwentaryzacja zieleni, NW-L3
+- **Minimapa przekroju 3D** była pusta dla terenu (plan terenu nie ma `sciany`) → rysuje dom i ogrodzenie. Wdrożone.
+- **Model z teksturą** (`kolor_siatka.py`): bez siatki na roślinach, trójkąt bez zdjęcia odpada, duża działka (> 40 m) = oczko 2× mniejsze,
+  zasłanianie liczone z pełnej chmury (wcześniej zdjęcia regałów z garażu trafiały na elewację), reszta pokazywana punktami (`kostki` 6 cm).
+  15:29: 649 tys. trójkątów, GLB 53 MB. Zostają drobne czarne dziury w trawie i kostce; góra elewacji i dach bez zdjęć (kamera ich nie widziała).
+  Kopia starego modelu na Dellu: `~/l2_test/model1529_stary`.
+- **Inwentaryzacja zieleni**: `l2_teren.py` + `zielen_opis.py` (`zielen_opis.json`), klik w roślinę = karta (gatunek pl/łac., wysokość, korona,
+  obwód 5/130 cm, stan, zalecenie), legenda, CSV, DXF (ZIELEN_NR, ZIELEN_TABELA). 15:29: 21 drzew, 48 krzewów, 8 gatunków jako propozycje
+  „do potwierdzenia” (6 dębów kolumnowych, katalpa, miskant). Zdjęć w karcie i widoku klienta nie sprawdzono.
+- Wymagania (ZZW Warszawa, GEOPOZ Poznań): nr, nazwa pl/łac., obwód na 5 i 130 cm, średnica korony, wysokość, powierzchnia krzewów, stan, zalecenia.
+  Progi bez zezwolenia art. 83f (obwód na 5 cm): 80 cm topola, wierzba, klon jesionolistny/srebrzysty; 65 cm kasztanowiec, robinia, platan; 50 cm reszta; krzewy do 25 m².
+- Pl@ntNet API: do 500 rozpoznań/dzień za darmo – do podłączenia, najlepiej zdjęcia telefonem latem (liść, kwiat, owoc).
+- **NW-L3** (NorthWorks, VLP-16 obracany silnikiem, skan z miejsca, łączenie stanowisk) – Piotr pytał, czy lepszy. Wniosek: czujnik nie lepszy,
+  efekt daje postój + kolor wg siły odbicia. Pomysły: kolor „odbicie” w 3D (pole intensity gubi się w gęstej chmurze), postoje 30–60 s.
