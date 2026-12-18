@@ -297,4 +297,7 @@ górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie
   nagrania z zegara monotonicznego. Nazwa katalogu zostaje (klucz wysyłki). Nie zadziała, gdy malinę wyłączono przed
   połączeniem z siecią – wtedy pozostaje zła data (pewne rozwiązanie: moduł RTC DS3231 na I2C).
 - Budynek/kondygnacja przy starcie przyciskiem = ostatnio użyte (tu „Szachownica 2 / 1 piętro”, choć skan był na zewnątrz).
-- Do sprawdzenia: BNO085 zapisał 0 bajtów, GPS przez 5 min na zewnątrz bez fixa.
+- Dell: data poprawiona (dopisany `start=`; kopia info.txt w `~/info_185442_kopia.txt`). Malina: czeka na `~/skaner/start.sh` (11ce11c).
+- GPS: fix przez całe nagranie 17.12 12:11 i 13:44 (10–14 satelitów), od 15:16 do 18.12 ani razu (antena OK, 11–13 widocznych,
+  0 użytych) – także dwa nagrania na zewnątrz. Przyczyna nieustalona.
+- BNO085: brak danych we wszystkich nagraniach od 17.12 (mapa Livoxa korzysta z IMU w Livoksie, więc bez wpływu).
