@@ -284,3 +284,5 @@ w `obiekty_obs.pkl`, `--z-obs` = samo łączenie bez segmentacji. Test 15:16 (co
 prawdziwe (garaż: świetlówki/panele, salon: plafon), 0 fałszywych. **Ograniczenie:** kamera patrzy do tyłu i ~10° w dół, sufit widzi
 dopiero z ok. 2 m – w małych pomieszczeniach (kuchnia, korytarz, łazienki) opraw nie złapała. Zalecenie: kamera pochylona lekko w
 górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie wykrywanie opraw z intensywności/geometrii chmury.
+
+**18.12.2026 rano – decyzja Piotra:** kamery na razie nie przestawia, temat rozpoznawania opraw odpuszczony (bez dalszych prac; istniejący kod i warstwa „Ze zdjęć” zostają).
