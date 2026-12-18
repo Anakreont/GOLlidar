@@ -314,6 +314,10 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
                 r['typ'] = rodz or 'obiekt'; obi.append(r)
             elif hh >= 0.5:
                 r['typ'] = 'drzewo' if hh >= 2.5 else 'krzew'; ziel.append(r)
+                if hh >= 2.5:                                                  # korona drzewa bez krzewow rosnacych pod nim: komorki powyzej 1/3 wysokosci
+                    kor = z & (nd.maximum_filter(top[sl], 3) > max(1.4, 0.35 * hh)); A = kor.sum() * kom * kom
+                    if A > 0.2:
+                        r['sred_m'] = round(2 * np.sqrt(A / np.pi), 2); r['x'], r['y'] = np.argwhere(kor).mean(0) * kom + oo + kom / 2
     log(f"teren: drzew {sum(z['typ'] == 'drzewo' for z in ziel)}, krzewow {sum(z['typ'] == 'krzew' for z in ziel)}, innych obiektow {len(obi)}")
     # pien: wysokosc podstawy korony i obwod na 1,3 m (gdzie pien jest goly i widziany) - z pelnej chmury, nie przerzedzonej
     PR = Pel @ np.array([[Ru[0, 0], Ru[1, 0], 0], [Ru[0, 1], Ru[1, 1], 0], [0, 0, 1]], np.float32); kdp = None
