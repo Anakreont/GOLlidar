@@ -286,3 +286,15 @@ dopiero z ok. 2 m – w małych pomieszczeniach (kuchnia, korytarz, łazienki) o
 górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie wykrywanie opraw z intensywności/geometrii chmury.
 
 **18.12.2026 rano – decyzja Piotra:** kamery na razie nie przestawia, temat rozpoznawania opraw odpuszczony (bez dalszych prac; istniejący kod i warstwa „Ze zdjęć” zostają).
+
+### 18.12.2026 ~15:45 – „zniknęło” nagranie z zewnątrz = zła data (zegar maliny)
+- Piotr: nagranie na zewnątrz ok. 15:30–15:40 (przyciski), na listach brak, a wysyła się „17.12 18:54”. To było to nagranie:
+  `20261217_185442_Szachownica_2_1_pietro`, start wg maliny 17.12 18:54:42, koniec 18.12 15:34:54 (stąd „20 h 40 min”), zapis
+  czujników 309 s → prawdziwy start **18.12 15:29:45**. Livox bez zgubionych pakietów i przerw.
+- Przyczyna: malina bez RTC wstaje z czasem ostatniego wyłączenia; zegar ustawił się z sieci dopiero w trakcie nagrania.
+- Poprawka (`skan_web.py`): po skoku zegara > 30 s do info.txt dopisywane są poprawne `start=`/`koniec=` (ostatni wpis wygrywa);
+  przy starcie programu poprawiane są też stare sesje z tym objawem; lista na telefonie bierze datę z info.txt; licznik czasu
+  nagrania z zegara monotonicznego. Nazwa katalogu zostaje (klucz wysyłki). Nie zadziała, gdy malinę wyłączono przed
+  połączeniem z siecią – wtedy pozostaje zła data (pewne rozwiązanie: moduł RTC DS3231 na I2C).
+- Budynek/kondygnacja przy starcie przyciskiem = ostatnio użyte (tu „Szachownica 2 / 1 piętro”, choć skan był na zewnątrz).
+- Do sprawdzenia: BNO085 zapisał 0 bajtów, GPS przez 5 min na zewnątrz bez fixa.

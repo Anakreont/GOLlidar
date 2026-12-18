@@ -101,6 +101,10 @@ sudo nmcli connection add type wifi ifname wlan0 con-name hotspot-telefon ssid "
 W terenie: włącz hotspot, podłącz powerbank, odczekaj ok. minuty. Stronę otwierasz pod `http://rpimax.local:8080`
 albo pod adresem IP z listy urządzeń podłączonych do hotspotu, z dopiskiem `:8080`.
 
+**Data nagrania.** Malina nie ma zegara podtrzymywanego baterią: bez internetu wstaje z czasem ostatniego wyłączenia.
+Nagranie zrobione przed połączeniem z siecią może więc chwilowo mieć starą datę. Po ustawieniu zegara (hotspot albo Wi-Fi
+w domu) data poprawia się sama, jeśli malina nie była w międzyczasie wyłączana.
+
 ## 6. Strona w telefonie
 
 - **Pasek na górze**: zapis z czasem, LiDAR (ok. 10 Hz), przechył, wysokość względna.

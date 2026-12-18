@@ -721,15 +721,85 @@ def start(budynek, kondygnacja):
         kal = STAN.get("_baro_kal")
         if kal:
             PLIKI["baro"].write(struct.pack("<QH", czas_ns(), len(kal)) + kal)
-        STAN.update(nagrywa=True, nazwa=nazwa, katalog=kat, t_start=time.time(), znaczniki=0, max_przechyl=0.0, pom=[], grz=[], okn=[], foto=0, prz_nr=0, prz_wynik="", prz_faza=0,
+        SESJE_ZEGAR.append({"kat": kat, "t0": time.monotonic(), "t1": None, "ofs": time.time() - time.monotonic()})
+        STAN.update(nagrywa=True, nazwa=nazwa, katalog=kat, t_start=time.monotonic(), znaczniki=0, max_przechyl=0.0, pom=[], grz=[], okn=[], foto=0, prz_nr=0, prz_wynik="", prz_faza=0,
                     budynek=budynek, kondygnacja=kondygnacja)
     return True
+
+
+# Data nagrania przy zlym zegarze (18.12.2026). Malina nie ma RTC: bez internetu wstaje z czasem ostatniego wylaczenia
+# (nagranie z 18.12 15:29 dostalo date 17.12 18:54). Gdy zegar skoczy po polaczeniu z siecia, do info.txt sesji z tego
+# uruchomienia dopisywany jest poprawny start= (wszyscy czytaja ostatni wpis). Tylko dopisywanie - wysylka na serwer dosyla
+# koncowke pliku. Nazwa katalogu i czasy w plikach .bin zostaja (sa spojne wewnatrz sesji, a nazwa jest kluczem wysylki).
+SESJE_ZEGAR = []               # {"kat", "t0": monotonic startu, "t1": monotonic konca albo None, "ofs": zegar - monotonic}
+SKOK_ZEGARA_S = 30.0
+
+
+def dopisz_czas(kat, start_s, koniec_s=None):
+    iso = lambda t: datetime.fromtimestamp(t).isoformat(timespec="seconds")
+    with open(os.path.join(kat, "info.txt"), "a") as f:
+        f.write(f"start={iso(start_s)}\n" + (f"koniec={iso(koniec_s)}\n" if koniec_s else "") + "zegar_poprawiony=1\n")
+
+
+def popraw_po_skoku():
+    """Wolac z LOCK. Poprawia sesje zaczete przed ustawieniem zegara."""
+    ofs = time.time() - time.monotonic()
+    for s in SESJE_ZEGAR:
+        if abs(ofs - s["ofs"]) > SKOK_ZEGARA_S:
+            s["ofs"] = ofs
+            if os.path.isdir(s["kat"]):
+                dopisz_czas(s["kat"], s["t0"] + ofs, s["t1"] + ofs if s["t1"] else None)
+
+
+def popraw_stare_sesje():
+    """Przy starcie programu: sesje, w ktorych koniec - start jest dluzszy od zapisu czujnikow o ponad 10 min
+    (zegar skoczyl w trakcie nagrania) dostaja start = koniec - czas zapisu."""
+    for n in os.listdir(ARGS.katalog):
+        kat = sesja_sciezka(n)
+        inf = info_sesji(kat) if kat else {}
+        if "zegar_poprawiony" in inf or "start" not in inf or "koniec" not in inf:
+            continue
+        try:
+            t0, t1 = (datetime.fromisoformat(inf[k]).timestamp() for k in ("start", "koniec"))
+            if t1 - t0 < 600:
+                continue
+            zapis = 0.0
+            for p in ("baro.bin", "gps.bin", "klimat.bin"):
+                try:
+                    with open(os.path.join(kat, p), "rb") as f:
+                        d = f.read()
+                except OSError:
+                    continue
+                o, a, b = 0, None, None
+                while o + 10 <= len(d):
+                    t, dl = struct.unpack_from("<QH", d, o)
+                    a, b, o = t if a is None else a, t, o + 10 + dl
+                if a is not None:
+                    zapis = max(zapis, (b - a) / 1e9)
+            if zapis > 5 and t1 - t0 - zapis > 600:
+                dopisz_czas(kat, t1 - zapis)
+                print(f"zegar: poprawiona data sesji {n}")
+        except (ValueError, OSError) as e:
+            print(f"zegar: {n}: {e}")
+
+
+def watek_zegar():
+    popraw_stare_sesje()
+    while not KONIEC.wait(2):
+        with LOCK:
+            try:
+                popraw_po_skoku()
+            except OSError as e:
+                print(f"zegar: {e}")
 
 
 def stop():
     with LOCK:
         if not STAN["nagrywa"]:
             return False
+        for s in SESJE_ZEGAR:
+            if s["kat"] == STAN["katalog"]:
+                s["t1"] = time.monotonic()
         for s in list(PLIKI):
             PLIKI.pop(s).close()
         STAN["nagrywa"] = False
@@ -1253,6 +1323,14 @@ def do_kolejki(nazwy):
     return len(kol)
 
 
+def data_sesji(n, inf):
+    """Data z ostatniego start= w info.txt (nazwa katalogu moze miec zla date, gdy zegar nie byl ustawiony)."""
+    try:
+        return datetime.fromisoformat(inf["start"]).strftime("%d.%m.%Y %H:%M")
+    except (KeyError, ValueError):
+        return n[6:8] + "." + n[4:6] + "." + n[:4] + " " + n[9:11] + ":" + n[11:13] if n[:8].isdigit() else ""
+
+
 def lista_sesji():
     wyn = []
     kolejka, stan_k = sync_plik(".sync_kolejka", []), sync_plik(".sync_stan.json", {})
@@ -1263,7 +1341,7 @@ def lista_sesji():
         inf, pom, grz = info_sesji(p), wiersze_pom(p), wiersze_grz(p)
         wyn.append({"n": n, "mb": round(sum(os.path.getsize(os.path.join(p, x)) for x in os.listdir(p)) / 1e6, 1),
                     "bud": inf.get("budynek", ""), "kond": inf.get("kondygnacja", ""),
-                    "data": n[6:8] + "." + n[4:6] + "." + n[:4] + " " + n[9:11] + ":" + n[11:13] if n[:8].isdigit() else "",
+                    "data": data_sesji(n, inf),
                     "zn": sum(1 for z in znaczniki_stan(p) if not z["sys"]), "pom": len(pom),
                     "grz": sum(x["sztuk"] for x in grz), "okn": sum(x["sztuk"] for x in wiersze_okn(p)),
                     "opraw": sum(x["opraw"] for x in pom), "w": round(sum(x["moc_razem"] for x in pom)),
@@ -2314,7 +2392,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["pom_opraw"] = sum(x["opraw"] for x in STAN["pom"])
                 s["pom_pkt"] = sum(x["opraw"] * x["punktow"] for x in STAN["pom"])
                 s["pom_sal"] = len({x["nr"] for x in STAN["pom"]})
-                s["czas"] = teraz - STAN["t_start"] if STAN["nagrywa"] else 0
+                s["czas"] = time.monotonic() - STAN["t_start"] if STAN["nagrywa"] else 0
                 s["rozmiar"] = sum(STAN["bajty"].values())
                 s["tryb_l2"] = tryb_l2()
                 ost3d = max(STAN["ost"]["l2"], STAN["ost"]["livox"])
@@ -2552,7 +2630,7 @@ def main():
     ARGS = ap.parse_args()
     os.makedirs(ARGS.katalog, exist_ok=True)
     wczytaj_pion0()
-    watki = [(watek_flush, ()), (adres_ip, ())]
+    watki = [(watek_flush, ()), (adres_ip, ()), (watek_zegar, ())]
     if not ARGS.bez_imu:
         watki.append((watek_imu, (ARGS.imu, ARGS.imu_baud)))
     if not ARGS.bez_baro:
