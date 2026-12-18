@@ -333,3 +333,6 @@ OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s 
 - Dom: 15:29 → 910 × 1948 cm, 17:40 → 900 × 1939 cm; projekt (DXF) 890 × 1950.
 - Do zrobienia: okna/drzwi na elewacjach, połączenie z nagraniem wnętrza (grubość ścian zewnętrznych), żywopłoty jako pasy.
 - Dach i korony: lepszy oblot drona (pomysł Piotra z LiDAR-em; taniej fotogrametria + połączenie chmur).
+- Wdrożone na Dellu 18.12 ok. 20:20: 15:29 → dom 175,5 m², obwód 56,9 m; 17:40 → 176,7 m², 57,1 m. 15:29: kolory i model na pełnej chmurze
+  liczone osobno (`lidar-kol1529`, log `/tmp/kol1529.log`), koniec ok. 20:40 – nieobejrzane. Obiekty ze zdjęć pomijane dla terenu.
+- Zegar maliny: poprawka działa (nagranie testowe 18:31 → samo poprawione na 19:25).
