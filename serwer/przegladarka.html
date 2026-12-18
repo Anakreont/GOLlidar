@@ -1703,7 +1703,8 @@ async function l3Pom(wymus){if(!L3.pkt||!L3.pg)return;const T=L3.T,w=(S.l2||{}).
    const kol=new T.Color().setHSL(((i*67)%360)/360,.7,.5),mesh=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:kol,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,clippingPlanes:[L3.gora,L3.dol]}));
    mesh.position.z=z;mesh.userData.p=p;L3.pg.add(mesh);
    const s_=pomSr(p);if(s_){const e_=l3Etykieta(p.nr+(p.nazwa?' '+p.nazwa:'')+' · '+liczba(p.pow_m2)+' m²',p.ocena&&p.ocena!='ok'?'#b91c1c':'#111827');e_.position.set(s_[0]-L3.c[0],s_[1]-L3.c[1],z+0.25);e_.material.clippingPlanes=[L3.gora,L3.dol];L3.pg.add(e_)}})})}
-function l3Czysc(){l3SekWyl();if(L3.zp)l3ZdjZamknij();if(L3.ms){L3.sc.remove(L3.ms);L3.ms=null}if(L3.pw){L3.sc.remove(L3.pw);L3.pw=null}if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}L3.kamP=null;if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null;L3.rgbK=null;L3.rgb=null}
+function l3Czysc(){l3SekWyl();if(L3.zp)l3ZdjZamknij();if(L3.ms){L3.sc.remove(L3.ms);L3.ms=null}if(L3.pw){L3.sc.remove(L3.pw);L3.pw=null}if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}L3.kamP=null;if(L3.pg)L3.pg.clear();if(L3.mg)L3.mg.clear();if(L3.pkt){L3.sc.remove(L3.pkt);L3.pkt.geometry.dispose();L3.pkt=null}if(L3.tr){L3.sc.remove(L3.tr);L3.tr.geometry.dispose();L3.tr=null}if(L3.fl){L3.sc.remove(L3.fl);L3.fl.geometry.dispose();L3.fl=null}L3.klucz=null;L3.wyrK=null;L3.zal=null;L3.rgbK=null;L3.rgb=null;
+ if(L3.sc)L3.sc.children.slice().forEach(o=>{if(o!==L3.mg&&o!==L3.pg)L3.sc.remove(o)})}   // 18.12.2026: nic z poprzedniego nagrania nie zostaje
 function l3Lin(){   // 17.12: kolory zdjec sa w sRGB, a three.js traktuje kolory punktow jako liniowe (podwojna gamma = sprane, za jasne)
  if(!L3.lin){L3.lin=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;L3.lin[i]=c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}}return L3.lin}
 function l3Paleta(t){t=Math.max(0,Math.min(1,t));const s=[[.19,.07,.46],[.11,.47,.93],[.1,.8,.75],[.55,.9,.25],[.98,.75,.15],[.9,.2,.1]],x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;
@@ -1799,11 +1800,11 @@ function l3Mw(x,y,z){   // uklad mapy -> uklad punktow L3 (to samo co l3Przekszt
  kd.forEach((k,i)=>{if(!k.poz)return;const z0=k.podl-0.15-o[2],nast=kd[i+1],z1=nast?nast.podl-0.05-o[2]:1e9;if(Z<z0||Z>=z1)return;const[a,b,x0,y0]=k.poz;Z-=a*(X+c[0]-x0)+b*(Y+c[1]-y0)});
  return new L3.T.Vector3(X,Y,Z)}
 function l3KamPoza(k){const p=k.p,P=l3Mw(p[0],p[1],p[2]),d=v=>l3Mw(p[0]+v[0],p[1]+v[1],p[2]+v[2]).sub(P).normalize();return{P,X:d(k.x),Y:d(k.y),Z:d(k.z)}}
-async function l3Aparaty(){const T=L3.T;if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}
+async function l3Aparaty(){const T=L3.T,nrW=L3.apN=(L3.apN||0)+1;if(L3.ap){L3.sc.remove(L3.ap);L3.ap.geometry.dispose();L3.ap=null}
  const C=((S&&S.l2)||{}).chmura3d||{},b=$('l3apl');if(b)b.style.display=C.kamery&&$('l3wer').value=='petle'?'':'none';
  if(!L3.pkt||!C.kamery||$('l3wer').value!='petle'||!$('l3apc').checked)return;const kl=L3.klucz;
  if(L3.kamK!=kl){try{const r=await fetch('api/l2_kamery?n='+encodeURIComponent(S.n));if(!r.ok)throw 0;L3.kam=await r.json();L3.kamK=kl}catch(e){L3.kam=null;return}}
- if(L3.klucz!=kl||!L3.kam)return;const V=[];L3.kamP=[];
+ if(L3.klucz!=kl||L3.apN!=nrW||!L3.kam)return;const V=[];L3.kamP=[];
  L3.kam.klatki.forEach(k=>{const q=l3KamPoza(k);L3.kamP.push(q.P);const a=q.P,r=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>a.clone().addScaledVector(q.Z,0.14).addScaledVector(q.X,0.11*u).addScaledVector(q.Y,0.065*v));
   r.forEach((c,i)=>{V.push(a.x,a.y,a.z,c.x,c.y,c.z);const n=r[(i+1)%4];V.push(c.x,c.y,c.z,n.x,n.y,n.z)})});
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(V),3));
@@ -1832,11 +1833,11 @@ function l3ZdjZamknij(){if(L3.zp){L3.sc.remove(L3.zp);L3.zp.geometry.dispose();L
  L3.cam.fov=55;L3.cam.up.set(0,0,1);L3.cam.updateProjectionMatrix();L3.ctl.update()}
 
 // ---- 17.12.2026 wieczorem: sciany, podlogi, sufity z tekstura ze zdjec (l2/kolor_plaszczyzny.py: atlas 5 mm/px) - "🧱 powierzchnie"
-async function l3Pow(){const T=L3.T;
+async function l3Pow(){const T=L3.T,nrW=L3.pwN=(L3.pwN||0)+1;
  if(L3.pw){L3.sc.remove(L3.pw);L3.pw.children.forEach(o=>{o.geometry.dispose();['map','alphaMap'].forEach(k=>o.material[k]&&o.material[k].dispose());o.material.dispose()});L3.pw=null}
  const C=((S&&S.l2)||{}).chmura3d||{},b=$('l3pwl');if(b)b.style.display=C.plaszczyzny&&$('l3wer').value=='petle'?'':'none';
  if(!L3.pkt||!C.plaszczyzny||$('l3wer').value!='petle'||!$('l3pwc').checked)return;const kl=L3.klucz,n=encodeURIComponent(S.n);
- let J;try{const r=await fetch('api/l2_plaszczyzny?n='+n);if(!r.ok)throw 0;J=await r.json()}catch(e){return}if(L3.klucz!=kl)return;
+ let J;try{const r=await fetch('api/l2_plaszczyzny?n='+n);if(!r.ok)throw 0;J=await r.json()}catch(e){return}if(L3.klucz!=kl||L3.pwN!=nrW)return;
  const ld=new T.TextureLoader(),G=new T.Group();
  for(let a=0;a<J.atlasy;a++){const V=[],U=[],I=[];
   J.plaszczyzny.filter(p=>p.atlas==a).forEach(p=>{const O=p.O,u=p.U,v=p.V,[du,dv]=p.dl,[u0,v0,u1,v1]=p.uv,k=V.length/3;
@@ -1850,12 +1851,12 @@ async function l3Pow(){const T=L3.T;
 
 // ---- 17.12.2026 wieczorem: model z tekstura ze zdjec (l2/kolor_siatka.py: siatka Poisson z chmury + atlasy 8 mm) - "🗿 model"
 // (Piotr: "jak narzedzie Autodesku do modelu 3D ze zdjec"). Gdy wlaczony - chmura punktow ukryta, widac siatke z tekstura.
-async function l3Siatka(){const T=L3.T;
+async function l3Siatka(){const T=L3.T,nrW=L3.msN=(L3.msN||0)+1;   // 18.12.2026: wolane 2x rownolegle - druga kopia modelu zostawala w scenie po zmianie nagrania
  if(L3.ms){L3.sc.remove(L3.ms);L3.ms.children.forEach(o=>{o.geometry.dispose();o.material.map&&o.material.map.dispose();o.material.dispose()});L3.ms=null}
  const C=((S&&S.l2)||{}).chmura3d||{},b=$('l3msl'),on=$('l3msc').checked;if(b)b.style.display=C.siatka&&$('l3wer').value=='petle'?'':'none';
  if(L3.pkt&&L3.pkt.geometry.index){L3.pkt.geometry.setIndex(null);l3Gest()}if(L3.pkt)L3.pkt.visible=!(on&&C.siatka&&$('l3wer').value=='petle');
  if(!L3.pkt||!C.siatka||$('l3wer').value!='petle'||!on)return;const kl=L3.klucz,n=encodeURIComponent(S.n);$('l3info').textContent='Wczytuję model z teksturą…';
- let B;try{const r=await fetch('api/l2_siatka?n='+n);if(!r.ok)throw 0;B=await r.arrayBuffer()}catch(e){$('l3info').textContent='Modelu z teksturą nie ma';return}if(L3.klucz!=kl)return;
+ let B;try{const r=await fetch('api/l2_siatka?n='+n);if(!r.ok)throw 0;B=await r.arrayBuffer()}catch(e){if(L3.msN==nrW)$('l3info').textContent='Modelu z teksturą nie ma';return}if(L3.klucz!=kl||L3.msN!=nrW)return;
  const dv=new DataView(B),nl=dv.getUint32(4,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(B,8,nl))),o0=8+nl+((4-nl%4)%4),G=new T.Group(),ld=new T.TextureLoader();
  J.czesci.forEach(c=>{const nv=c.wierzcholki,Pq=new Uint16Array(B,o0+c.pozycje,nv*3),Uq=new Uint16Array(B,o0+c.uv,nv*2),I=new Uint32Array(B,o0+c.indeksy,c.trojkaty*3),
    P=new Float32Array(nv*3),U=new Float32Array(nv*2);

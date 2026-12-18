@@ -351,3 +351,6 @@ OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s 
 - Pl@ntNet API: do 500 rozpoznań/dzień za darmo – do podłączenia, najlepiej zdjęcia telefonem latem (liść, kwiat, owoc).
 - **NW-L3** (NorthWorks, VLP-16 obracany silnikiem, skan z miejsca, łączenie stanowisk) – Piotr pytał, czy lepszy. Wniosek: czujnik nie lepszy,
   efekt daje postój + kolor wg siły odbicia. Pomysły: kolor „odbicie” w 3D (pole intensity gubi się w gęstej chmurze), postoje 30–60 s.
+- **18.12 22:07 – model z 15:29 widoczny w każdym nagraniu** (zgłosił Piotr): `l3Siatka` wołana 2× równolegle (koniec wczytywania + `l3Kondygnacje`)
+  dokładała do sceny dwie kopie, a pamiętana była jedna. Naprawa: numer wywołania w `l3Siatka`/`l3Pow`/`l3Aparaty`, `l3Czysc` usuwa wszystko
+  poza grupami stałymi. Dane nagrań były w porządku (19:29 = wnętrze, 2 kondygnacje, 4,1 mln pkt).
