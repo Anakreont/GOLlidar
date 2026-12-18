@@ -1702,7 +1702,7 @@ function l3Kolory(a,b){if(!L3.pkt)return;if(typeof a!='number'){a=0;b=L3.n}const
 async function l3Kondygnacje(w,klucz){   // wybor kondygnacji: ciecie gora/dol z plan.json (podloga i sufit kazdej kondygnacji)
  try{const r=await fetch('api/l2_plan?n='+encodeURIComponent(S.n)+'&w='+w);if(!r.ok)return;const j=await r.json();if(L3.klucz!=klucz)return;
   L3.obrot=+(j.obrot!=null?j.obrot:((j.kond_reczne||{}).obrot||0))||0;
-  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max,sciany:k.sciany||[],pom:(k.pomieszczenia||[]).map(p=>p.obrys).filter(o=>o&&o.length>2)}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
+  L3.kd=(j.kondygnacje||[]).map(k=>({nr:k.nr,nazwa:k.nazwa,podl:k.podl,suf:k.suf,wyr:k.wyr,poz:k.poz,min:k.min,max:k.max,sciany:(k.sciany||[]).concat(k.teren?k.teren.domy.map(d=>d.obrys).concat(k.teren.ogrodzenie.map(o=>[o.a,o.b])):[]),pom:(k.pomieszczenia||[]).map(p=>p.obrys).filter(o=>o&&o.length>2)}));L3.prz=j.przekroje||[];if(L3.sek)l3SekLista()}catch(e){return}
  l3Wyrownaj();l3Podloga();l3Aparaty();l3Pow();l3Siatka();
  if(L3.kd.length<2){$('l3kd').innerHTML='';return}l3KdPrz()}
 function l3Wyrownaj(){   // obrot calego rzutu + pietra obrocone do kierunku scian parteru + poziomowanie - jak w plan.json (2D)
@@ -1752,7 +1752,7 @@ function l3Kond(i){if(!L3.pkt)return;L3.kw=i;const zm=L3.zmax,o=L3.o[2],sl=v=>Ma
  if(i!=null){const k=L3.kd[i];L3.ctl.target.z=Math.max(0,(k.podl+Math.min(k.suf,k.podl+3))/2-o);L3.ctl.update()}}
 function l3Ciecie(){if(!L3.pkt)return;const zm=L3.zmax,g=$('l3gora').value/1000*zm,d=$('l3dol').value/1000*zm;
  L3.gora.constant=$('l3gora').value>=1000?1e9:g;L3.dol.constant=$('l3dol').value<=0?1e9:-d;$('l3gv').textContent=cm(g)+' cm';$('l3dv').textContent=cm(d)+' cm'}
-function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,Math.min(L3.zal==null?L3.n:L3.zal,Math.round(L3.n*p/100))));$('l3gestw').textContent=p+' % · '+(Math.round(L3.n*p/100)/1e6).toFixed(1).replace('.',',')+' mln pkt'}
+function l3Gest(){if(!L3.pkt)return;const p=+$('l3gest').value;L3.pkt.geometry.setDrawRange(0,Math.max(1,L3.pkt.geometry.index?Math.round(L3.pkt.geometry.index.count*p/100):Math.min(L3.zal==null?L3.n:L3.zal,Math.round(L3.n*p/100))));$('l3gestw').textContent=p+' % · '+(Math.round(L3.n*p/100)/1e6).toFixed(1).replace('.',',')+' mln pkt'}
 function l3Pkt(){L3.mat.size=0.008*$('l3pkt').value+0.004;L3.mat.needsUpdate=true}
 // 17.12.2026 wieczorem (Piotr: "nie jest to jakosc zdjecia"): gladkie punkty - okragle platki z wazonym mieszaniem kolorow
 // (jak "high quality splats" w Potree): 1) glebia platkow odsunieta o pol platka, 2) suma kolor*waga i wag platkow lezacych na
@@ -1824,7 +1824,7 @@ async function l3Pow(){const T=L3.T;
 async function l3Siatka(){const T=L3.T;
  if(L3.ms){L3.sc.remove(L3.ms);L3.ms.children.forEach(o=>{o.geometry.dispose();o.material.map&&o.material.map.dispose();o.material.dispose()});L3.ms=null}
  const C=((S&&S.l2)||{}).chmura3d||{},b=$('l3msl'),on=$('l3msc').checked;if(b)b.style.display=C.siatka&&$('l3wer').value=='petle'?'':'none';
- if(L3.pkt)L3.pkt.visible=!(on&&C.siatka&&$('l3wer').value=='petle');
+ if(L3.pkt&&L3.pkt.geometry.index){L3.pkt.geometry.setIndex(null);l3Gest()}if(L3.pkt)L3.pkt.visible=!(on&&C.siatka&&$('l3wer').value=='petle');
  if(!L3.pkt||!C.siatka||$('l3wer').value!='petle'||!on)return;const kl=L3.klucz,n=encodeURIComponent(S.n);$('l3info').textContent='Wczytuję model z teksturą…';
  let B;try{const r=await fetch('api/l2_siatka?n='+n);if(!r.ok)throw 0;B=await r.arrayBuffer()}catch(e){$('l3info').textContent='Modelu z teksturą nie ma';return}if(L3.klucz!=kl)return;
  const dv=new DataView(B),nl=dv.getUint32(4,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(B,8,nl))),o0=8+nl+((4-nl%4)%4),G=new T.Group(),ld=new T.TextureLoader();
@@ -1834,7 +1834,15 @@ async function l3Siatka(){const T=L3.T;
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('uv',new T.BufferAttribute(U,2));g.setIndex(new T.BufferAttribute(I,1));
   const t=ld.load('api/l2_siatka?n='+n+'&f=jpg&i='+c.atlas);t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
   G.add(new T.Mesh(g,new T.MeshBasicMaterial({map:t,side:T.DoubleSide,clippingPlanes:[L3.gora,L3.dol]})))});
+ if(J.kostki)l3Reszta(J.kostki,new Uint32Array(B,o0+J.kostki.pozycja,J.kostki.n));
  L3.ms=G;L3.sc.add(G);$('l3info').innerHTML='🗿 model z teksturą: '+J.czesci.reduce((a,c)=>a+c.trojkaty,0).toLocaleString('pl')+' trójkątów · <a href="api/l2_siatka?n='+n+'&f=glb" style="color:#93c5fd">pobierz GLB</a>'}
+// 18.12.2026: model jest tylko tam, gdzie jest powierzchnia i zdjecie; punkty spoza niego (drzewa, dach, miejsca bez zdjecia) zostaja widoczne
+function l3Reszta(Q,kl){const k=Q.k,[nx,ny]=Q.dim,g=L3.pkt.geometry,a=g.attributes.position.array,n=L3.n,e=L3.ext,D=[Math.ceil(e[0]/k)+12,Math.ceil(e[1]/k)+12,Math.ceil(e[2]/k)+12],o=[-e[0]/2-.5,-e[1]/2-.5,-.5];
+ const b=new Uint8Array(Math.ceil(D[0]*D[1]*D[2]/8)),nr=(x,y,z)=>{const p=Math.floor((x-o[0])/k),q=Math.floor((y-o[1])/k),r=Math.floor((z-o[2])/k);return p<0||q<0||r<0||p>=D[0]||q>=D[1]||r>=D[2]?-1:p+D[0]*(q+D[1]*r)};
+ const ob=L3.obrot||(L3.kd||[]).some(q=>q.wyr||q.poz),s_=ob?[.25,.75]:[.5];   // kostki w ukladzie mapy -> kostki w ukladzie widoku (obrot, poziomowanie)
+ kl.forEach(v=>{const p=v%nx,q=Math.floor(v/nx)%ny,r=Math.floor(v/(nx*ny));for(const x of s_)for(const y of s_)for(const z of s_){const w=l3Mw(Q.lo[0]+(p+x)*k,Q.lo[1]+(q+y)*k,Q.lo[2]+(r+z)*k),t=nr(w.x,w.y,w.z);if(t>=0)b[t>>>3]|=1<<(t&7)}});
+ const I=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){const t=nr(a[3*i],a[3*i+1],a[3*i+2]);if(t<0||!(b[t>>>3]>>(t&7)&1))I[m++]=i}
+ g.setIndex(new L3.T.BufferAttribute(I.slice(0,m),1));L3.pkt.visible=true;l3Gest()}
 function l3HQ(){const b=$('l3hq');return !!(b&&b.checked)}
 function l3HQinit(){const T=L3.T;if(L3.hqm)return;
  const mk=tryb=>{const m=new T.PointsMaterial({size:0.02,vertexColors:true,sizeAttenuation:true});

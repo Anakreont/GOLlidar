@@ -32,6 +32,19 @@ def log(*a):
     print(f"[{time.time() - T0:6.0f} s]", *a, flush=True)
 
 
+def gladkie(Q, V, r=0.18, k=48):
+    """Czy chmura wokol punktu jest plaska (najmniejsze odchylenie male wobec sredniego)."""
+    from scipy.spatial import cKDTree
+    q = Q[np.unique(np.floor(Q / 0.03).astype(np.int64) @ np.array([1, 1 << 20, 1 << 40]), return_index=True)[1]]
+    kd = cKDTree(q); ok = np.zeros(len(V), bool)
+    for i in range(0, len(V), 200000):
+        d, I = kd.query(V[i:i + 200000], k, distance_upper_bound=r, workers=-1); w = np.isfinite(d); I[~w] = 0
+        M = q[I]; n = np.maximum(1, w.sum(1)); c = (M * w[..., None]).sum(1) / n[:, None]; D = (M - c[:, None]) * w[..., None]
+        s = np.sqrt(np.maximum(np.linalg.eigvalsh(np.einsum("nki,nkj->nij", D, D) / n[:, None, None]), 0))
+        ok[i:i + 200000] = (n >= 8) & ((s[:, 0] < 0.02) | (s[:, 0] < 0.28 * s[:, 1]))
+    return ok
+
+
 def siatka(P, pozy, glebia, trojkaty):
     import open3d as o3d
     from scipy.spatial import cKDTree
@@ -44,6 +57,10 @@ def siatka(P, pozy, glebia, trojkaty):
     dens = np.asarray(dens); m.remove_vertices_by_mask(dens < np.quantile(dens, 0.12))
     dd, _ = cKDTree(Q).query(np.asarray(m.vertices), workers=-1); m.remove_vertices_by_mask(dd > 0.04)
     m.remove_unreferenced_vertices()
+    # 18.12.2026 (Piotr: model wyglada gorzej niz punkty): drzewa i krzaki nie sa powierzchnia - Poisson lepil z nich bryly.
+    # Zostaja tylko miejsca, gdzie chmura jest lokalnie plaska; reszte przegladarka pokazuje punktami.
+    m.remove_vertices_by_mask(~gladkie(Q, np.asarray(m.vertices))); m.remove_unreferenced_vertices()
+    lb, nt, pl = m.cluster_connected_triangles(); m.remove_triangles_by_mask(np.asarray(pl)[np.asarray(lb)] < 0.25); m.remove_unreferenced_vertices()
     log(f"siatka Poisson (glebia {glebia}): {len(m.triangles)} trojkatow")
     if len(m.triangles) > trojkaty:
         m = m.simplify_quadric_decimation(trojkaty)
@@ -109,7 +126,7 @@ def texele(V, F, strona, UV, nst, A):
         l1 = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; l2 = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
         l1 = np.clip(l1, 0, 1); l2 = np.clip(l2, 0, 1); s12 = l1 + l2; m = s12 > 1; l1[m] /= s12[m]; l2[m] /= s12[m]
         X = V[F[t, 0]] * (1 - l1 - l2)[:, None] + V[F[t, 1]] * l1[:, None] + V[F[t, 2]] * l2[:, None]
-        wyn.append((yy, xx, X.astype(np.float32)))
+        wyn.append((yy, xx, X.astype(np.float32), t))
         log(f"atlas {s}: {len(t) / 1e6:.1f} mln texeli")
     return wyn
 
@@ -137,8 +154,11 @@ def main():
     ap.add_argument("--res", type=float, default=0.008)
     ap.add_argument("--atlas", type=int, default=4096)
     ap.add_argument("--pomin", default="")
+    ap.add_argument("--wyjscie", default="", help="katalog na wynik (domyslnie --wynik) - do prob")
+    ap.add_argument("--dopelnij", type=float, default=0.12, help="[m] kolor brakujacych texeli z sasiedztwa; dalej - trojkat odpada")
     a = ap.parse_args()
     S = a.sesja; W = a.wynik if os.path.isabs(a.wynik) else os.path.join(S, a.wynik)
+    WY = a.wyjscie or W; os.makedirs(WY, exist_ok=True)
     kd = os.path.join(os.path.dirname(os.path.abspath(S)), "_kalibracja")
     zew = json.load(open(os.path.join(W, "kamera_zew.json")))
     kp = zew.get("kal", "")
@@ -164,7 +184,7 @@ def main():
     pomin = [int(x) for x in a.pomin.split(",") if x.strip()]
     del Xall
     obrazy = []; pokr = []; KM = []
-    for s, (yy, xx, X) in enumerate(TX):
+    for s, (yy, xx, X, _t) in enumerate(TX):
         # kazdy atlas osobno (18 mln texeli naraz nie miescilo sie w pamieci). 17.12 22:40 (Piotr: zrzuty - szare i ciemne
         # "odlamki" na scianach): zasloniecia liczyly sie tylko z texeli TEGO atlasu, wiec sciana za sofa brala kolor sofy -
         # do bufora zasloniec dochodzi co 5. texel pozostalych atlasow
@@ -178,24 +198,38 @@ def main():
     from scipy.spatial import cKDTree
     Pk = np.concatenate([t[2][m_][::6] for t, (k_, m_) in zip(TX, KM)]); Ck = np.concatenate([k_[m_][::6] for k_, m_ in KM])
     drz = cKDTree(Pk)
-    for s, ((yy, xx, X), (k_, m_)) in enumerate(zip(TX, KM)):
+    # 18.12.2026: kolor tylko z bliska (bylo do 0,6 m = pasy na szczycie domu, ktorego kamera nie widziala); trojkat bez zdjecia odpada
+    wid = np.zeros(len(F)); wsz = np.zeros(len(F)); kryte = []
+    for s, ((yy, xx, X, t_), (k_, m_)) in enumerate(zip(TX, KM)):
         br = np.flatnonzero(~m_)
         if len(br):
-            d_, i_ = drz.query(X[br], k=4, distance_upper_bound=0.6, workers=-1)
+            d_, i_ = drz.query(X[br], k=4, distance_upper_bound=a.dopelnij, workers=-1)
             ok = np.isfinite(d_[:, 0])
             ii = np.where(np.isfinite(d_), i_, i_[:, :1]).clip(0, len(Ck) - 1)
             k_[br[ok]] = Ck[ii[ok]].astype(np.float32).mean(1).astype(np.uint8)   # srednia z 4 - bez ziarna
             m_ = m_.copy(); m_[br[ok]] = True
+        wid += np.bincount(t_, m_, len(F)); wsz += np.bincount(t_, minlength=len(F)); kryte.append((X, t_))
         img = np.zeros((A, A, 3), np.uint8); img[yy, xx] = k_[:, ::-1]
         jest = np.zeros((A, A), bool); jest[yy[m_], xx[m_]] = True
         img = pull_push(img, jest)                                   # zostaja tylko odstepy miedzy kawalkami i dalekie dziury
-        cv2.imwrite(os.path.join(W, f"siatka_{s}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 85]); obrazy.append(img)
+        cv2.imwrite(os.path.join(WY, f"siatka_{s}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 85]); obrazy.append(img)
     del drz, Pk, Ck
+    zost = wid >= 0.5 * np.maximum(1, wsz)
+    log(f"trojkaty ze zdjeciem: {zost.sum()} z {len(F)}")
+    # kostki 10 cm przykryte modelem - punkty w nich przegladarka chowa, pozostale pokazuje razem z modelem
+    klo = V.min(0) - 0.5; kdim = np.ceil((V.max(0) + 0.5 - klo) / 0.10).astype(np.int64); kk = []
+    for X, t_ in kryte:
+        X = X[zost[t_]][::3]
+        for d_ in ((0, 0, 0), (0.04, 0, 0), (-0.04, 0, 0), (0, 0.04, 0), (0, -0.04, 0), (0, 0, 0.04), (0, 0, -0.04)):
+            q = np.floor((X + np.array(d_, np.float32) - klo) / 0.10).astype(np.int64); kk.append(np.unique(q[:, 0] + kdim[0] * (q[:, 1] + kdim[1] * q[:, 2])))
+    kk = np.unique(np.concatenate(kk)).astype(np.uint32)
     # zapis: dla kazdej strony atlasu osobna lista wierzcholkow (wierzcholek = trojkat x 3, scalane po polozeniu i uv)
     lo = V.min(0); sk = (V.max(0) - lo).max() / 65535.0
     czesci = []; dane = b""
     for s in range(nst):
-        fi = np.flatnonzero(strona == s)
+        fi = np.flatnonzero((strona == s) & zost)
+        if not len(fi):
+            continue
         uvq = np.clip(np.round(UV[fi] / A * 65535), 0, 65535).astype(np.uint16).reshape(-1, 2)
         vid = F[fi].reshape(-1)
         klu = vid.astype(np.int64) * 4294967296 + uvq[:, 0].astype(np.int64) * 65536 + uvq[:, 1]
@@ -207,22 +241,24 @@ def main():
         dane += pos.tobytes(); dane += b"\0" * ((-len(dane)) % 4)              # kazdy blok od wielokrotnosci 4 (Uint32Array)
         czesci[-1]["uv"] = len(dane); dane += uvv.tobytes(); dane += b"\0" * ((-len(dane)) % 4)
         czesci[-1]["indeksy"] = len(dane); dane += ind.tobytes()
-    nag = json.dumps({"lo": lo.tolist(), "skala": sk, "atlas": A, "czesci": czesci, "texel_m": a.res}).encode()
-    with open(os.path.join(W, "siatka.bin"), "wb") as f:
-        f.write(b"GSI1" + struct.pack("<I", len(nag)) + nag + b"\0" * ((-len(nag)) % 4) + dane)
-    log(f"siatka.bin: {sum(c['trojkaty'] for c in czesci)} trojkatow, {os.path.getsize(os.path.join(W, 'siatka.bin')) / 1e6:.1f} MB, pokolorowane {np.mean(pokr) * 100:.0f} % texeli")
+    nag = json.dumps({"lo": lo.tolist(), "skala": sk, "atlas": A, "czesci": czesci, "texel_m": a.res, "kostki": {"lo": klo.tolist(), "k": 0.10, "dim": kdim.tolist(), "pozycja": len(dane), "n": int(len(kk))}}).encode()
+    with open(os.path.join(WY, "siatka.bin"), "wb") as f:
+        f.write(b"GSI1" + struct.pack("<I", len(nag)) + nag + b"\0" * ((-len(nag)) % 4) + dane + kk.tobytes())
+    log(f"siatka.bin: {sum(c['trojkaty'] for c in czesci)} trojkatow, {os.path.getsize(os.path.join(WY, 'siatka.bin')) / 1e6:.1f} MB, pokolorowane {np.mean(pokr) * 100:.0f} % texeli")
     try:                                               # GLB do Blendera / innych przegladarek
         import trimesh
         from PIL import Image
         sc = trimesh.Scene()
         for s in range(nst):
-            fi = np.flatnonzero(strona == s)
+            fi = np.flatnonzero((strona == s) & zost)
+            if not len(fi):
+                continue
             vv = V[F[fi]].reshape(-1, 3); uu = UV[fi].reshape(-1, 2) / A; uu[:, 1] = 1 - uu[:, 1]
-            im_ = Image.open(os.path.join(W, f"siatka_{s}.jpg")); im_.load()                     # JPEG (PNG dawal GLB 110 MB)
+            im_ = Image.open(os.path.join(WY, f"siatka_{s}.jpg")); im_.load()                     # JPEG (PNG dawal GLB 110 MB)
             mat = trimesh.visual.material.PBRMaterial(baseColorTexture=im_, roughnessFactor=1.0, metallicFactor=0.0)
             sc.add_geometry(trimesh.Trimesh(vertices=vv, faces=np.arange(len(vv)).reshape(-1, 3), visual=trimesh.visual.TextureVisuals(uv=uu, material=mat), process=False))
-        sc.export(os.path.join(W, "siatka.glb"))
-        log(f"siatka.glb: {os.path.getsize(os.path.join(W, 'siatka.glb')) / 1e6:.1f} MB")
+        sc.export(os.path.join(WY, "siatka.glb"))
+        log(f"siatka.glb: {os.path.getsize(os.path.join(WY, 'siatka.glb')) / 1e6:.1f} MB")
     except Exception as e:
         log("GLB pominiety:", e)
     log("gotowe")
