@@ -312,3 +312,7 @@ górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie
 - Poprawka `l2/livox_bag.py` → `poczatek_slam`: przy ruchu na starcie SLAM zaczyna od najspokojniejszych 0,6 s z pierwszych 30 s;
   przy spokojnym starcie bez zmian (2 s). Zalecenie: po START stać 5 s nieruchomo.
 - BNO085 był tylko przy Unitree/D500 – brak jego danych to stan normalny (Piotr), nie zgłaszać.
+- Mapa 15:29 przeliczona (17:05–17:20, start SLAM 8,6 s): dom pojedynczy, pętli 64 (było 12), ściany 4,21 → 2,82 cm, różnica wysokości
+  koniec–start 116 → 14,5 cm, trasa bez zygzaków. Zostało: rzut 2D z nagrania na zewnątrz dalej traktuje roślinność jak ściany
+  i tworzy „pomieszczenia” (tryb zewnętrzny – zadanie Piotra z 17.12, do zrobienia).
+- `l2_mapa.sh`: model z teksturą i obiekty nie liczyły się automatycznie (PYTHONPATH z ROS → błąd importu numpy) – poprawione (czyste środowisko).
