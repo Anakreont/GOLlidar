@@ -77,9 +77,8 @@ def czy_teren(P, T, log=print):
 
 
 def _obrys(maska, kom, o):
-    import cv2
-    c, _ = cv2.findContours(maska.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    return [(q[:, 0, ::-1] + 0.5) * kom + o for q in c if len(q) >= 4]
+    from skimage.measure import find_contours
+    return [(q - 1 + 0.5) * kom + o for q in find_contours(np.pad(maska, 1).astype(float), 0.5) if len(q) >= 5]
 
 
 def _pole(p):
@@ -87,12 +86,12 @@ def _pole(p):
 
 
 def _raster_odc(S, sh, kom, o, gr=1):
-    import cv2
-    M = np.zeros(sh, np.uint8)
+    from skimage.draw import line
+    M = np.zeros(sh, bool)
     for a, b in S:
         p, q = (np.round((np.asarray(v) - o) / kom - 0.5).astype(int) for v in (a, b))
-        cv2.line(M, (int(p[1]), int(p[0])), (int(q[1]), int(q[0])), 1, gr)
-    return M > 0
+        i, j = line(*p, *q); m = (i >= 0) & (j >= 0) & (i < sh[0]) & (j < sh[1]); M[i[m], j[m]] = True
+    return nd.maximum_filter(M.astype(np.uint8), gr) > 0 if gr > 1 else M
 
 
 def obrys_domu(XY, S, szc, kat, wn=None, log=print, luka=7.0, k=0.05):
@@ -170,7 +169,8 @@ def _bez_przybudowek(g, kd, szer=6.0):
 
 def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     """P: chmura N x 3, T: trasa (t, x, y, z). -> slownik do plan.json ('teren') albo None."""
-    import cv2
+    from skimage.draw import polygon as wielokat
+    from skimage.segmentation import watershed
     from shapely.geometry import Polygon, LineString, Point
     from l2_rzut import sciany_proste, scal_odcinki, kierunek_punktow, _proste_jeden_kierunek
     P = np.asarray(P, np.float32)[:, :3]; T = np.asarray(T, float); o = P.min(0) - 0.5
@@ -270,7 +270,7 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     M = np.zeros(sh, np.uint8)
     for z in zaj:
         for g in (getattr(z, 'geoms', None) or [z]):
-            c = np.round((np.array(g.buffer(0.35).exterior.coords) - o2) / kom - 0.5).astype(np.int32); cv2.fillPoly(M, [c[:, ::-1]], 1)
+            c = (np.array(g.buffer(0.35).exterior.coords) - o2) / kom - 0.5; M[wielokat(c[:, 0], c[:, 1], sh)] = 1
     ML = _raster_odc([(a, b) for a, b, _ in plot], sh, kom, o2, 5)
     ij = np.floor((Q[:, :2] - o2) / kom).astype(int); poza = (M[ij[:, 0], ij[:, 1]] == 0) & (hq > 0.35) & (cKDTree(T[:, 1:3]).query(Q[:, :2], distance_upper_bound=14.0)[0] < 14)
     poza &= ~(ML[ij[:, 0], ij[:, 1]] & (pion | (hq < 2.2)))
@@ -289,9 +289,7 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             continue
         g = np.where(mk, gl[sl], 0); mx = (nd.maximum_filter(g, 13) == g) & (g > 0.35); zn, nn = nd.label(mx)
         if nn > 1:                                                             # wododzial od szczytow koron
-            im = (255 * g / g.max()).astype(np.uint8); mar = zn.astype(np.int32); mar[~mk] = nn + 1
-            zn = cv2.watershed(cv2.merge([255 - im] * 3), mar.copy()); zn[(zn == nn + 1) | ~mk] = 0
-            zn = np.where((zn <= 0) & mk, cv2.dilate(np.maximum(zn, 0).astype(np.uint8), np.ones((3, 3))) if nn < 250 else np.maximum(zn, 0), zn)
+            zn = watershed(-g, zn, mask=mk)
         else:
             zn = mk.astype(int); nn = 1
         for q in range(1, nn + 1):
