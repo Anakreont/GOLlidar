@@ -1605,6 +1605,14 @@ class H(BaseHTTPRequestHandler):
                 pl['klimat'] = klimat_na_trasie(k, pl.get('trasa') or [])
             except Exception as e:                             # zly plik czujnika nie psuje planu
                 pl['klimat'] = []; print('klimat:', e, flush=True)
+            try:                                               # 18.12.2026: opisy roslin (gatunek, obwod, stan) na planie terenu
+                sys.path.insert(0, os.path.join(REPO, 'l2')) if os.path.join(REPO, 'l2') not in sys.path else None
+                import zielen_opis as ZO
+                for k_ in pl.get('kondygnacje', []):
+                    if k_.get('teren'):
+                        k_['teren']['zielen'] = ZO.polacz(k_['teren']['zielen'], ZO.wczytaj(wy), float(pl.get('obrot') or 0))
+            except Exception as e:
+                print('zielen:', e, flush=True)
             pl['wyciete'] = []
             try:
                 _pc = json.load(open(os.path.join(wy, 'przyciecie.json')))
@@ -1995,6 +2003,19 @@ class H(BaseHTTPRequestHandler):
                     W_L2N.pop((q['n'], w), None)
             if r.returncode != 0:
                 return self._json({'blad': (r.stderr or r.stdout).strip()[-500:]}, 500)
+            return self._json({'ok': True})
+        if u.path == '/api/l2_zielen':
+            # 18.12.2026: karta rosliny z planu terenu -> zielen_opis.json (gatunek, obwody, stan, uwagi, 'to nie roslina')
+            wy = l2_wy(k, 'petle' if q.get('w') == 'petle' else 'bez')
+            try:
+                sys.path.insert(0, os.path.join(REPO, 'l2')) if os.path.join(REPO, 'l2') not in sys.path else None
+                import zielen_opis as ZO
+                r = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length') or 0), 20000)).decode('utf-8'))
+                r = {a: (str(b)[:300] if isinstance(b, str) else b) for a, b in r.items()}
+                with BLOK:
+                    ZO.zapisz(wy, r, float(json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8')).get('obrot') or 0))
+            except (ValueError, KeyError, TypeError, OSError) as e:
+                return self._json({'blad': f'nie zapisano: {e}'}, 400)
             return self._json({'ok': True})
         if u.path == '/api/l2_kond_reczne':
             # korekta kondygnacji z dalmierza: wysokosc glowicy L2 nad podloga i wysokosc pomieszczenia -> ponowny rzut

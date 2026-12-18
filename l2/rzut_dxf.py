@@ -37,6 +37,15 @@ def zapewnij(wy):
     if os.path.exists(p) and (not os.path.exists(d) or os.path.getmtime(d) < os.path.getmtime(p)):
         with open(p, 'rb') as f:
             dane = pickle.load(f)
+        try:                                   # 18.12.2026: opisy roslin z przegladarki (zielen_opis.json)
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import zielen_opis as ZO, json
+            ob = float(json.load(open(os.path.join(wy, 'plan.json'), encoding='utf-8')).get('obrot') or 0)
+            for r in dane['kond']:
+                if r.get('teren'):
+                    r['teren'] = dict(r['teren'], zielen=ZO.polacz(r['teren']['zielen'], ZO.wczytaj(wy), ob))
+        except Exception as e:
+            print('opisy zieleni pominiete:', e)
         rysuj(dane, d + '.tmp.dxf')
         os.replace(d + '.tmp.dxf', d)
     return d if os.path.exists(d) else None
@@ -62,7 +71,7 @@ def rysuj(D, plik):
             if r.get('pom'):
                 PM.rysuj_arch(msp, r['pom'], dx, None)
     if any(r.get('teren') for r in wyniki):                                  # 18.12.2026: plan terenu - kazdy rodzaj na swojej warstwie
-        warstwy(d, (('DOM_OBRYS', 7), ('DOM_OKAP', 8), ('DOM_WYMIARY', 5), ('OGRODZENIE', 34), ('DRZEWA', 94), ('KRZEWY', 82), ('OBIEKTY', 30), ('TEREN_OPIS', 8), ('TEREN_RZEDNE', 9)))
+        warstwy(d, (('DOM_OBRYS', 7), ('DOM_OKAP', 8), ('DOM_WYMIARY', 5), ('OGRODZENIE', 34), ('DRZEWA', 94), ('KRZEWY', 82), ('ZIELEN_NR', 7), ('ZIELEN_TABELA', 7), ('OBIEKTY', 30), ('TEREN_OPIS', 8), ('TEREN_RZEDNE', 9)))
     for r, dx in zip(wyniki, dxs):
         t_ = r.get('teren')
         if not t_:
@@ -80,7 +89,20 @@ def rysuj(D, plik):
             msp.add_line(*pp([o_['a'], o_['b']]), dxfattribs={'layer': 'OGRODZENIE'}); tx(f"{o_['dl_m'] * 100:.0f} h{o_['wys_m'] * 100:.0f}", (o_['a'][0] + o_['b'][0]) / 2, (o_['a'][1] + o_['b'][1]) / 2, 'TEREN_OPIS')
         for o_ in t_['zielen']:
             w_ = 'DRZEWA' if o_['typ'] == 'drzewo' else 'KRZEWY'
-            msp.add_circle((o_['x'] + dx, o_['y']), o_['sred_m'] / 2, dxfattribs={'layer': w_}); tx(f"h{o_['wys_m'] * 100:.0f}", o_['x'], o_['y'], w_, 0.12)
+            msp.add_circle((o_['x'] + dx, o_['y']), o_['sred_m'] / 2, dxfattribs={'layer': w_}); tx(str(o_.get('nr', '')), o_['x'], o_['y'], 'ZIELEN_NR', 0.25)
+            if o_.get('obwod130_cm'):
+                msp.add_circle((o_['x'] + dx, o_['y']), float(o_['obwod130_cm']) / 200 / np.pi, dxfattribs={'layer': w_})
+        # tabela inwentaryzacji po prawej stronie planu
+        tab = [('Nr', 'Gatunek', 'Nazwa lacinska', 'Obwod 5 cm', 'Obw 130 cm', 'Korona m', 'Wysokosc m', 'Krzewy m2', 'Stan', 'Uwagi', 'Postepowanie')]
+        for o_ in t_['zielen']:
+            dr = o_['typ'] == 'drzewo'; g_ = (o_.get('gatunek') or ('drzewo' if dr else 'krzew')) + (f" '{o_['odmiana']}'" if o_.get('odmiana') else '') + (' (?)' if o_.get('pewnosc') == 'propozycja' else '')
+            tab.append((o_.get('nr', ''), g_, o_.get('lacina', ''), o_.get('obwod5_cm', ''), o_.get('obwod130_cm', ''), f"{o_['sred_m']:.1f}" if dr else '', f"{o_['wys_m']:.1f}", '' if dr else f"{o_.get('pow_m2', 0):.1f}", o_.get('stan', ''), o_.get('uwagi', ''), o_.get('postepowanie', '')))
+        kol = (0, 1.2, 7.5, 13.5, 16, 18.8, 21.4, 23.6, 26.2, 29.5, 37); xt = float(max([q_[0] for o_ in t_['zielen'] for q_ in o_['obrys']] + [r['m0'][0]])) + 6; yt = float(r['ymax'])
+        tx('INWENTARYZACJA ZIELENI', xt, yt + 0.8, 'ZIELEN_TABELA', 0.45)
+        for i_, w_ in enumerate(tab):
+            for x_, v_ in zip(kol, w_):
+                if v_ not in ('', None):
+                    tx(str(v_), xt + x_, yt - i_ * 0.5, 'ZIELEN_TABELA', 0.25)
         for o_ in t_['obiekty']:
             msp.add_lwpolyline(pp(o_['obrys']), close=True, dxfattribs={'layer': 'OBIEKTY'})
         for x_, y_, c_ in t_['rzedne_cm']:

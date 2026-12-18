@@ -171,9 +171,10 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     """P: chmura N x 3, T: trasa (t, x, y, z). -> slownik do plan.json ('teren') albo None."""
     from skimage.draw import polygon as wielokat
     from skimage.segmentation import watershed
+    from skimage.morphology import h_maxima
     from shapely.geometry import Polygon, LineString, Point
     from l2_rzut import sciany_proste, scal_odcinki, kierunek_punktow, _proste_jeden_kierunek
-    P = np.asarray(P, np.float32)[:, :3]; T = np.asarray(T, float); o = P.min(0) - 0.5
+    P = np.asarray(P, np.float32)[:, :3]; T = np.asarray(T, float); o = P.min(0) - 0.5; Pel = P
     k = np.floor((P - o) / wok).astype(np.int64); P = P[np.unique((k[:, 0] << 40) | (k[:, 1] << 20) | k[:, 2], return_index=True)[1]]
     dt, _ = cKDTree(T[:, 1:3]).query(P[:, :2], distance_upper_bound=25.0); P = P[np.isfinite(dt)]
     G, og, wid = grunt(P); h = P[:, 2] - _na(G, og, P); m = h > 0.20; Q, hq = P[m], h[m]
@@ -282,12 +283,12 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     ilp = np.zeros(sh); qq = poza & pl; np.add.at(ilp, (ij[qq, 0], ij[qq, 1]), 1)
     gest = nd.uniform_filter(il, 5) * 25; K = nd.binary_opening(nd.binary_closing(gest > 6, np.ones((3, 3))), np.ones((3, 3)))
     gl = nd.gaussian_filter(np.where(K, nd.maximum_filter(top, 3), 0), 2.5)
-    lab, n = nd.label(K); ziel, obi = [], []
+    lab, n = nd.label(K); ziel, obi = [], []; Qz, hz, ijz = Q[poza], hq[poza], ij[poza]; kdz = cKDTree(Qz[:, :2]) if len(Qz) else None
     for j, sl in enumerate(nd.find_objects(lab), 1):
         mk = lab[sl] == j; A = mk.sum() * kom * kom
         if A < 0.12:
             continue
-        g = np.where(mk, gl[sl], 0); mx = (nd.maximum_filter(g, 13) == g) & (g > 0.35); zn, nn = nd.label(mx)
+        g = np.where(mk, gl[sl], 0); mx = h_maxima(g, 0.45).astype(bool) & (g > 0.35); zn, nn = nd.label(mx, np.ones((3, 3)))   # osobna roslina = szczyt co najmniej 45 cm nad siodlem
         if nn > 1:                                                             # wododzial od szczytow koron
             zn = watershed(-g, zn, mask=mk)
         else:
@@ -306,11 +307,22 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             sr = x.mean(0) * kom + oo + kom / 2; r = {'x': sr[0], 'y': sr[1], 'wys_m': round(hh, 2), 'sred_m': round(2 * np.sqrt(A / np.pi), 2), 'obrys': np.array(Polygon(c).simplify(0.08).exterior.coords)}
             if dom2 is not None and hh > 2.2 and dom2.contains(Point(sr)) and nis[sl][z].mean() < 0.25:
                 continue
-            if pp > 0.5 and A > 0.4:
-                obi.append(r)
+            b_ = (ij >= [sl[0].start, sl[1].start]).all(1) & (ij < [sl[0].stop, sl[1].stop]).all(1) & poza if kdz is None else kdz.query_ball_point(sr, float(np.sqrt(((x * kom + oo + kom / 2 - sr) ** 2).sum(1).max())) + 0.1)
+            b_ = np.asarray(b_, int); ik = ijz[b_] - [sl[0].start, sl[1].start]; w_ = (ik >= 0).all(1) & (ik < z.shape).all(1); w_[w_] = z[ik[w_, 0], ik[w_, 1]]
+            rodz = _nie_roslina(Qz[b_[w_]], hz[b_[w_]])
+            if rodz or (pp > 0.5 and A > 0.4):
+                r['typ'] = rodz or 'obiekt'; obi.append(r)
             elif hh >= 0.5:
                 r['typ'] = 'drzewo' if hh >= 2.5 else 'krzew'; ziel.append(r)
     log(f"teren: drzew {sum(z['typ'] == 'drzewo' for z in ziel)}, krzewow {sum(z['typ'] == 'krzew' for z in ziel)}, innych obiektow {len(obi)}")
+    # pien: wysokosc podstawy korony i obwod na 1,3 m (gdzie pien jest goly i widziany) - z pelnej chmury, nie przerzedzonej
+    PR = Pel @ np.array([[Ru[0, 0], Ru[1, 0], 0], [Ru[0, 1], Ru[1, 1], 0], [0, 0, 1]], np.float32); kdp = None
+    if any(z['typ'] == 'drzewo' for z in ziel):
+        hp = PR[:, 2] - _na(G, og, PR); w_ = (hp > 1.15) & (hp < 1.45); PR = PR[w_]; kdp = cKDTree(PR[:, :2]) if w_.sum() else None
+    for z in ziel:
+        z['pow_m2'] = round(float(_pole(z['obrys'])), 2)
+        if z['typ'] == 'drzewo' and kdp is not None:
+            z.update(_pien(PR[kdp.query_ball_point([z['x'], z['y']], max(0.5, 0.35 * z['sred_m'])), :2], z['sred_m']))
     # rzedne gruntu: co 5 m, tylko widziane; zero = grunt przy domu (albo mediana)
     if domy:
         c = np.array(Polygon(domy[0]['obrys']).buffer(0.8).exterior.coords); z0 = float(np.median(_na(G, og, c)))
@@ -332,6 +344,62 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             'zielen': [dict(z, x=round(z['x'], 2), y=round(z['y'], 2), obrys=zk(z['obrys'], 2)) for z in ziel],
             'obiekty': [dict(z, x=round(z['x'], 2), y=round(z['y'], 2), obrys=zk(z['obrys'], 2)) for z in obi], 'rzedne_cm': rz,
             '_ciecie': _ciecie(Q[(hq > 0.9) & (hq < 1.1), :2] @ Ru)}
+
+
+def _nie_roslina(X, h):
+    """Slup / latarnia (waska w calej wysokosci) albo plaska plyta (panele PV, daszek): nazwa rodzaju, inaczej ''."""
+    if len(X) < 25:
+        return ''
+    g = X[h > 1.2]
+    if len(g) >= 12 and np.ptp(h) > 1.5:
+        r = np.hypot(*(g[:, :2] - np.median(g[:, :2], 0)).T)
+        if np.percentile(r, 85) < 0.22 and h.max() > 2.2:
+            return 'slup'
+    if len(X) < 120:
+        return ''
+    rng = np.random.default_rng(3); Y = X[rng.choice(len(X), min(len(X), 3000), replace=False)]; naj = 0; pk = None
+    for _ in range(120):
+        a, b, c = Y[rng.choice(len(Y), 3, replace=False)]; n = np.cross(b - a, c - a); L = np.linalg.norm(n)
+        if L < 0.05:
+            continue
+        n = n / L; m = np.abs((Y - a) @ n) < 0.05
+        if m.sum() > naj:
+            naj = int(m.sum()); pk = (a, n, m)
+    if pk is None or naj < 0.42 * len(Y):
+        return ''
+    Z = Y[pk[2]]; e = np.linalg.eigh(np.cov(Z.T))[1]; U = Z @ e[:, 1:]; k = np.unique(np.floor(U / 0.2).astype(int), axis=0)
+    return 'plyta' if len(k) * 0.04 > 1.2 and len(k) * 0.04 > 0.5 * np.prod(np.percentile(U, 97, 0) - np.percentile(U, 3, 0)) else ''
+
+
+def _pien(X, kor):
+    """Okrag dopasowany do przekroju pnia na 1,15-1,45 m. Tylko gdy wokol pnia jest pusto (korona zaczyna sie wyzej)."""
+    if len(X) < 25:
+        return {}
+    kd = cKDTree(X); il = np.array([len(q) for q in kd.query_ball_point(X, 0.10)]); c = X[int(np.argmax(il))]
+    for _ in range(5):
+        d = np.hypot(*(X - c).T); w = d < 0.30
+        if w.sum() < 20:
+            return {}
+        c = np.median(X[w], 0)
+    d = np.hypot(*(X - c).T)
+    if (d < 0.30).sum() < 0.7 * (d < 0.65).sum():
+        return {}                                                               # galezie do ziemi, kilka pni - bez pomiaru
+    Y = X[d < 0.30]; rng = np.random.default_rng(5); naj = (0, None)
+    for _ in range(300):
+        p = Y[rng.choice(len(Y), 3, replace=False)]; A = np.c_[2 * p, np.ones(3)]
+        if abs(np.linalg.det(A)) < 1e-5:
+            continue
+        s = np.linalg.solve(A, (p ** 2).sum(1)); r = float(np.sqrt(max(0, s[2] + s[0] ** 2 + s[1] ** 2)))
+        if not 0.03 < r < 0.30:
+            continue
+        m = np.abs(np.hypot(*(Y - s[:2]).T) - r) < 0.02
+        if m.sum() > naj[0]:
+            naj = (int(m.sum()), m)
+    if naj[1] is None or naj[0] < 0.45 * len(Y):
+        return {}
+    p = Y[naj[1]]; s = np.linalg.lstsq(np.c_[2 * p, np.ones(len(p))], (p ** 2).sum(1), rcond=None)[0]; r = float(np.sqrt(max(1e-6, s[2] + s[0] ** 2 + s[1] ** 2)))
+    v = p - s[:2]; luk = len(np.unique(np.floor(np.degrees(np.arctan2(v[:, 1], v[:, 0])) / 30)))
+    return {'obwod130_cm': int(round(2 * np.pi * r * 100)), 'pien_luk_st': int(luk * 30)} if luk >= 8 and 0.03 < r < 0.30 else {}
 
 
 def _raster_dl(M):
