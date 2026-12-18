@@ -446,10 +446,56 @@ def graf6(pozK, odo, petle, pion, plas, kd, lv, H, log=print,
     return [poza(x, i) for i in range(n)], x[6 * n:], rap, odrz
 
 
+def do_pionu(poz, czasy, imu):
+    """Obrot calej mapy tak, zeby srednia sila wlasciwa byla pionowa. -> (pozycje, kat [st.])"""
+    ti, ai = imu; j = np.clip(np.searchsorted(czasy, ti), 0, len(czasy) - 1); ok = (ti >= czasy[0]) & (ti <= czasy[-1])
+    R = np.array([T[:3, :3] for T in poz]); u = np.einsum('nij,nj->ni', R[j[ok]], ai[ok]).mean(0); u /= np.linalg.norm(u)
+    v = np.cross(u, [0, 0, 1.0]); s = np.linalg.norm(v); kat = math.atan2(s, u[2])
+    if s < 1e-6:
+        return poz, 0.0
+    B = PT.T_z(_R(v / s * kat), np.zeros(3)); c = poz[0][:3, 3]
+    return [PT.T_z((B @ T)[:3, :3], B[:3, :3] @ (T[:3, 3] - c) + c) for T in poz], math.degrees(kat)
+
+
+def pod_golym_niebem(poz, skany, K):
+    """Udzial klatek kluczowych bez sufitu nad glowa (0,4-4,5 m, promien 1,2 m)."""
+    n = 0
+    for k in K:
+        Q = PT.przeksztalc(poz[k], np.vstack([skany[i] if i == k else PT.przeksztalc(PT.odwr(poz[k]) @ poz[i], skany[i]) for i in range(max(0, k - 2), min(len(poz), k + 3))])) - poz[k][:3, 3]
+        m = (np.hypot(Q[:, 0], Q[:, 1]) < 1.2) & (Q[:, 2] > 0.4) & (Q[:, 2] < 4.5)
+        n += len(np.unique(np.floor(Q[m, :2] / 0.4).astype(int), axis=0)) < 9
+    return n / max(1, len(K))
+
+
+def grubosc_powrotow(poz, skany, czasy, r=0.25, n=5000):
+    """Mediana grubosci plaszczyzn [cm] w kulach widzianych w odstepie > 25 s (powroty w to samo miejsce)."""
+    P, N = [], []
+    for i in range(0, len(poz), 2):
+        d = np.linalg.norm(skany[i], axis=1); Q = skany[i][(d > 1.0) & (d < 12)]
+        P.append(PT.przeksztalc(poz[i], Q).astype(np.float32)); N.append(np.full(len(Q), czasy[i] - czasy[0], np.float32))
+    P, N = np.concatenate(P), np.concatenate(N); kd = cKDTree(P); g = []
+    for i in np.random.default_rng(0).choice(len(P), min(len(P), 4 * n), replace=False):
+        I = kd.query_ball_point(P[i], r)
+        if len(I) < 40 or np.ptp(N[I]) < 25:
+            continue
+        s = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov(P[I].T)), 0))
+        if s[1] > 0.07 and s[0] < 0.5 * s[1]:
+            g.append(s[0])
+        if len(g) >= n:
+            break
+    return round(float(np.median(g) * 100), 2) if len(g) > 200 else None
+
+
 def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, ext=None):
     """poz: pozycje skanow (4x4) z odometrii SLAM, skany: punkty w ukladzie czujnika, czasy [s]; imu = (t, acc) albo None.
     Zwraca (nowe pozycje skanow, raport)."""
     czasy = np.asarray(czasy, float)
+    # 18.12.2026: cala mapa najpierw sztywno do pionu. SLAM oddaje mape przechylona o staly kat (5-21 st.), a pierwsza klatka jest
+    # w grafie nieruchoma - poprawka rozkladala sie na pierwsze klatki i wyginala poczatek trasy. L2_PION_SZTYWNO=0 = jak dawniej.
+    if imu is not None and os.environ.get('L2_PION_SZTYWNO', '1') != '0':
+        poz, kat_ = do_pionu(poz, czasy, imu)
+        log(f'wyrownanie: mapa obrocona sztywno do pionu o {kat_:.2f} st.')
+    poz_slam = poz
     K = PT.klatki(poz)
     trasa = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.array([T[:3, 3] for T in poz]), axis=0), axis=1))]
     log(f'wyrownanie: skanow {len(poz)}, klatek kluczowych {len(K)}, trasa {trasa[-1]:.0f} m')
@@ -466,6 +512,12 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
     pion = pion_z_akcelerometru(poz, czasy, K, imu, okno=_env('L2_PION_OKNO', 1.5))
     kw_graf = {'s_pion': math.radians(_env('L2_PION_SIGMA', 1.2)), 'norm': os.environ.get('L2_WYR_NORM', '1') != '0', 'wys_wl': os.environ.get('L2_WYR_WYS', '1') != '0',
                's_wys': _env('L2_WYS_SIGMA', 0.025)}
+    # 18.12.2026: teren - grunt nie jest jedna pozioma podloga, wiec bez wspolnego poziomu (spadek ogrodu 0,5-0,8 m byl splaszczany
+    # i przejscia rozjezdzaly sie w dwie warstwy), a pion z akcelerometru (szum od krokow) tylko lekko
+    od = pod_golym_niebem(poz, skany, K); teren = os.environ.get('L2_TEREN', '') == '1' or (od > 0.5 and os.environ.get('L2_TEREN', '') != '0')
+    log(f'wyrownanie: {od * 100:.0f} % klatek bez sufitu -> ' + ('TEREN' if teren else 'wnetrze'))
+    if teren:
+        kw_graf.update(wys_wl=False, norm=False, s_pion=math.radians(_env('L2_TEREN_PION', 2.0)))
     bez_plas = os.environ.get('L2_WYR_PLAS', '1') == '0'
     t_ = time.time(); czas_etapow = {}
     # podmapy klatek - w ich ukladzie, z ORYGINALNYCH pozycji (lokalnie dokladne)
@@ -522,6 +574,13 @@ def wyrownaj(poz, skany, czasy, imu=None, log=print, przebiegi=2, surowe=None, e
                max_przesuniecie_trasy_cm=round(float(max(zm)) * 100, 1), srednie_przesuniecie_trasy_cm=round(float(np.mean(zm)) * 100, 1))
     rap['czasy_s'] = czas_etapow
     rap['_petle_ij'] = [(K[a], K[b]) for a, b, _, _ in petle]
+    # 18.12.2026: bezpiecznik - wyrownanie nie moze pogorszyc mapy (grubosc powierzchni tam, gdzie trasa wraca)
+    if os.environ.get('L2_WYR_BEZPIECZNIK', '1') != '0':
+        g0, g1 = grubosc_powrotow(poz_slam, skany, czasy), grubosc_powrotow(akt, skany, czasy)
+        rap['grubosc_powrotow_cm'] = {'slam': g0, 'po_wyrownaniu': g1}; rap['teren'] = bool(teren)
+        log(f'wyrownanie: grubosc powierzchni w miejscach powrotow [cm]: SLAM {g0}, po wyrownaniu {g1}')
+        if g0 and g1 and g1 > 1.08 * g0 and (teren or g1 > 1.25 * g0):
+            log('wyrownanie: POGORSZYLO mape - zostaje trasa SLAM (wypoziomowana)'); rap['odrzucone'] = True; akt = list(poz_slam)
     log(f"wyrownanie: trasa poprawiona srednio {rap['srednie_przesuniecie_trasy_cm']} cm, max {rap['max_przesuniecie_trasy_cm']} cm")
     return akt, rap
 
