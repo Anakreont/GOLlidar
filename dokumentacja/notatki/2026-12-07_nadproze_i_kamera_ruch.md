@@ -301,3 +301,14 @@ górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie
 - GPS: fix przez całe nagranie 17.12 12:11 i 13:44 (10–14 satelitów), od 15:16 do 18.12 ani razu (antena OK, 11–13 widocznych,
   0 użytych) – także dwa nagrania na zewnątrz. Przyczyna nieustalona.
 - BNO085: brak danych we wszystkich nagraniach od 17.12 (mapa Livoxa korzysta z IMU w Livoksie, więc bez wpływu).
+
+### 18.12.2026 ~17:05 – podwójna mapa z 15:29 (ruch skanera na starcie)
+- Objaw (Piotr): dwie mapy nałożone z przesunięciem, z pętlami i bez, brak szczegółów. Dane z Livoxa dobre (bez zgubionych pakietów).
+- Przyczyna: Point-LIO ustala pion i zero żyroskopu w pierwszych ok. 0,5 s i zakłada postój. Start SLAM był w 2. s nagrania, gdy
+  czujnik obracał się ok. 70°/s → mapa przechylona o 21°, dryf ok. 8 m, dom narysowany dwa razy; wyrównanie pętli dołożyło zygzak
+  trasy (507 m zamiast 274 m).
+- Próby na Dellu (`l2/slam_proby.py`, `~/l2_test/start1812`), grubość płaszczyzn mediana: start 2 s 4,36 cm; 8,6 s **2,47**; 10 s 2,50;
+  40 s 2,92; FAST-LIO2 od 8,6 s 2,23, od 2 s rozbieżny. Wczoraj 17:40: 2,04 (start 2 s, spokojny) / 2,17 (8,2 s).
+- Poprawka `l2/livox_bag.py` → `poczatek_slam`: przy ruchu na starcie SLAM zaczyna od najspokojniejszych 0,6 s z pierwszych 30 s;
+  przy spokojnym starcie bez zmian (2 s). Zalecenie: po START stać 5 s nieruchomo.
+- BNO085 był tylko przy Unitree/D500 – brak jego danych to stan normalny (Piotr), nie zgłaszać.

@@ -104,6 +104,31 @@ def zegar(t_pi, t_dev):
     return (lambda t: a * (np.asarray(t, float) - t_dev[0]) + b), a
 
 
+def poczatek_slam(IM, t0, log=print):
+    """Ile sekund poczatku pominac. SLAM w pierwszych ok. 0,5 s zaklada, ze czujnik stoi (pion i zero zyroskopu). 18.12.2026:
+    start w trakcie obrotu 70 st./s (plecak, START przyciskiem) przechylil mape o 21 st. i dom wyszedl podwojnie; to samo
+    nagranie od 8,6 s bylo dobre (grubosc plaszczyzn 4,4 -> 2,5 cm). Gdy po 2 s czujnik jest spokojny - jak dotad 2 s; gdy nie -
+    najspokojniejsze 0,6 s z pierwszych 30 s (pozniejszy start kosztuje 0,3 pkt/s). L2_POMIN_START=liczba wymusza czas."""
+    wym = os.environ.get('L2_POMIN_START', '')
+    if wym:
+        return float(wym)
+    if len(IM) < 400:
+        return 2.0
+    t = (np.array([v[0] for _, v in IM], np.int64) - t0) / 1e9
+    w = np.degrees(np.linalg.norm(np.array([v[1] for _, v in IM], float), axis=1)); a = np.array([v[2] for _, v in IM], float)
+    def niepokoj(s):                       # sredni obrot [st./s] + 5 x rozrzut przyspieszenia [m/s2]
+        m = (t >= s) & (t < s + 0.6)
+        return float(w[m].mean() + 5 * np.linalg.norm(a[m].std(0))) if m.sum() > 60 else 1e9
+    n2 = niepokoj(2.0)
+    if n2 < 12:
+        return 2.0
+    kand = [(niepokoj(s) + 0.3 * s, s) for s in np.arange(2.0, min(30.0, t[-1] / 3), 0.1)]
+    s = float(min(kand)[1]) if kand else 2.0
+    log(f'Livox: RUCH NA STARCIE (niepokoj {n2:.0f}, prog 12) - SLAM zaczyna od {s:.1f} s zamiast 2 s (niepokoj {niepokoj(s):.0f}). '
+        'Po START lepiej postac 5 s nieruchomo.')
+    return s
+
+
 def main():
     kat = sys.argv[1].rstrip('/')
     wy = sys.argv[2] if len(sys.argv) > 2 else os.path.join(kat, '_wynik', 'l2.bag')
@@ -127,7 +152,7 @@ def main():
         print('UWAGA: zegar czujnika odbiega od zegara maliny o ponad 1 % - sprawdz typ czasu (PTP/GPS?)')
     prog = int(os.environ.get('LIVOX_TAG', '1'))
     # rozruch po obudzeniu (idle -> pomiar): pierwsze sekundy pomijamy, Point-LIO zaczyna od spokojnych danych
-    t_od = int(td_ch.min() + float(os.environ.get('L2_POMIN_START', '2.0')) * 1e9)
+    t_od = int(td_ch.min() + poczatek_slam(IM, int(td_ch.min())) * 1e9)
     IM = [x for x in IM if x[1][0] >= t_od]
 
     from rosbags.rosbag1 import Writer
