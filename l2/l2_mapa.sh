@@ -219,6 +219,11 @@ if [ -n "$TW" ]; then wait $TW || true; czas "czekanie na twarze (w tle)"; fi
 # 17.12.2026: kolory z kamery plecaka (od 17.12 wieczorem: polozenie kamery z krawedzi, start z _kalibracja/kamera_livox.json) - systemowy python bez PYTHONPATH srodowiska ROS (numpy 3.11 psul import) (chmura_kolor.npz -> w przegladarce 3D od razu kolory zdjec); L2_KOLOR=0 wylacza
 if [ "${L2_KOLOR:-1}" = 1 ] && [ -s "$WE/kamera_anon.bin" ] && [ -s "$WY/petle/pozy.npz" ]; then
   env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/kamera_kolor.py" "$WE" > "$WY/petle/kolor.log" 2>&1 || echo "kolorowanie z kamery nieudane - $WY/petle/kolor.log"
+  # 18.12.2026: kolory podgladu i scisniete wersje od razu, zeby pierwsze otwarcie 3D nie czekalo
+  for B3 in "$WY/petle/podglad3d_gesty.bin" "$WY/petle/podglad3d.bin"; do
+    [ -s "$B3" ] && [ -s "$WY/petle/chmura_kolor.npz" ] && for X3 in "--kolory $B3 $WY/petle/chmura_kolor.npz" "--przesylanie $B3" "--przesylanie $B3 $B3.rgb"; do
+      env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/l2_podglad3d.py" $X3 || true; done
+  done
   czas "kolory z kamery"
   # 17.12.2026 wieczorem: sciany/podlogi/sufity z tekstura ze zdjec (przegladarka 3D: "powierzchnie"); L2_POW=0 wylacza
   # 17.12.2026 wieczorem: model z tekstura (siatka) i obiekty ze zdjec (okna, drzwi, oprawy, grzejniki) - srodowisko ~/venv-det

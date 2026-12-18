@@ -735,6 +735,20 @@ W_L2N = {}                     # (sesja, wersja) -> opis trwajacego narzedzia L2
 KOLEJKA_L2 = queue.Queue()
 ZAKRES3D = {}
 PODGLAD3D = threading.Lock()   # jedno przerzedzanie chmury naraz (pamiec)
+
+
+def podglad_z(pod, rgb=None):
+    """Scisnieta wersja podgladu 3D albo jego kolorow (l2_podglad3d.py --przesylanie); None, gdy sie nie uda - idzie zwykly plik."""
+    zr = rgb or pod; z = zr + '.z'
+    try:
+        if not os.path.isfile(z) or os.path.getmtime(z) < max(os.path.getmtime(zr), os.path.getmtime(pod)):
+            r = subprocess.run([sys.executable, os.path.join(REPO, 'l2', 'l2_podglad3d.py'), '--przesylanie', pod] + ([rgb] if rgb else []),
+                               capture_output=True, text=True, env=ENV_DZIECI, timeout=300)
+            if r.returncode != 0:
+                print('podglad_z:', (r.stderr or r.stdout)[-300:]); return None
+        return z
+    except (OSError, subprocess.SubprocessError) as e:
+        print('podglad_z:', e); return None
 W_L2 = {}                      # sesja -> 'czeka' | 'liczy' (mapa 3D z Unitree L2: l2.bin -> rosbag -> Point-LIO -> rzut)
 W_START_L2 = {}
 
@@ -1462,6 +1476,18 @@ class H(BaseHTTPRequestHandler):
             self.send_header(a, b)
         self.end_headers(); self.wfile.write(dane)
 
+    def _plik_etag(self, p, typ='application/octet-stream'):
+        """Plik z ETag: ponowne otwarcie = 304, bez przesylania."""
+        st = os.stat(p); etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size); t = (self.headers.get('If-None-Match') or '').removeprefix('W/') == etag
+        self.send_response(304 if t else 200); self.send_header('ETag', etag); self.send_header('Cache-Control', 'no-cache')
+        if not t:
+            self.send_header('Content-Type', typ); self.send_header('Content-Length', str(st.st_size))
+        self.end_headers()
+        if not t:
+            with open(p, 'rb') as fh:
+                for b in iter(lambda: fh.read(1 << 18), b''):
+                    self.wfile.write(b)
+
     def _json(self, obj, kod=200):
         self._wyslij(kod, 'application/json; charset=utf-8', json.dumps(obj, ensure_ascii=False).encode())
 
@@ -1685,9 +1711,11 @@ class H(BaseHTTPRequestHandler):
                                        capture_output=True, text=True, env=ENV_DZIECI, timeout=600)
                     if r.returncode != 0 or not os.path.isfile(rgb):
                         return self._json({'blad': 'kolory nieudane: ' + (r.stderr or r.stdout)[-400:]}, 500)
-            with open(rgb, 'rb') as fh:
-                dane = fh.read()
-            return self._wyslij(200, 'application/octet-stream', dane, [('Cache-Control', 'no-cache')])
+                if q.get('z') == '1':
+                    rgb = podglad_z(pod, rgb)
+                    if not rgb:
+                        return self._json({'blad': 'kolory nieudane (ściskanie)'}, 500)
+            return self._plik_etag(rgb)
         if u.path == '/api/l2_chmura':
             # lekka chmura do podgladu 3D w przegladarce (l2/l2_podglad3d.py), robiona przy pierwszym otwarciu i po przeliczeniu
             wy = os.path.join(k, '_wynik', 'l2', 'petle' if q.get('w') == 'petle' else '')
@@ -1711,9 +1739,10 @@ class H(BaseHTTPRequestHandler):
                         return self._json({'blad': 'podglad 3D nieudany: ' + (r.stderr or r.stdout)[-400:]}, 500)
                     if gesty:
                         open(pmax, 'w').write(str(PODGLAD_MAX))
+                scisniety = podglad_z(pod) if q.get('z') == '1' else None      # 18.12.2026: ok. 3x mniej do przeslania
             # przegladarka trzyma plik w pamieci podrecznej: ponowne otwarcie tego samego nagrania = 304 bez przesylania (ETag)
             st = os.stat(pod); etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size)
-            if self.headers.get('If-None-Match') == etag:
+            if (self.headers.get('If-None-Match') or '').removeprefix('W/') == etag:
                 self.send_response(304); self.send_header('ETag', etag); self.send_header('Cache-Control', 'no-cache')
                 self.end_headers(); return
             with open(pod, 'rb') as fh:
@@ -1723,10 +1752,13 @@ class H(BaseHTTPRequestHandler):
                 q = array.array('H'); q.frombytes(dane[20:20 + (len(dane) - 20) // 6 * 6])
                 ZAKRES3D.clear(); ZAKRES3D[(pod, etag)] = ','.join(str(max(q[i::3], default=0)) for i in range(3))
             self.send_response(200)
-            for a, b in (('Content-Type', 'application/octet-stream'), ('Content-Length', str(len(dane))), ('Cache-Control', 'no-cache'),
+            for a, b in (('Content-Type', 'application/octet-stream'), ('Content-Length', str(os.path.getsize(scisniety) if scisniety else len(dane))), ('Cache-Control', 'no-cache'),
                          ('ETag', etag), ('X-L2-Max', ZAKRES3D[(pod, etag)])):
                 self.send_header(a, b)
             self.end_headers()
+            if scisniety:
+                with open(scisniety, 'rb') as fh:
+                    dane = fh.read()
             for i in range(0, len(dane), 1 << 20):              # po 1 MB - strona pokazuje chmure zanim dojdzie calosc
                 self.wfile.write(dane[i:i + (1 << 20)])
             return

@@ -354,3 +354,7 @@ OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s 
 - **18.12 22:07 – model z 15:29 widoczny w każdym nagraniu** (zgłosił Piotr): `l3Siatka` wołana 2× równolegle (koniec wczytywania + `l3Kondygnacje`)
   dokładała do sceny dwie kopie, a pamiętana była jedna. Naprawa: numer wywołania w `l3Siatka`/`l3Pow`/`l3Aparaty`, `l3Czysc` usuwa wszystko
   poza grupami stałymi. Dane nagrań były w porządku (19:29 = wnętrze, 2 kondygnacje, 4,1 mln pkt).
+- **18.12 ok. 23:10 – szybsze wczytywanie 3D i kolorów** (pytanie Piotra): kolory szły w całości (18 MB, bez pamięci podręcznej) i malowały się na końcu.
+  Format `L2Z1` (`l2_podglad3d.py --przesylanie`, pliki `.z`; `&z=1`): punkty 24,9 → 8,7 MB bez straty, kolory 12,4 → 5,5 MB (6 bitów/kanał),
+  malowanie porcjami, ETag dla kolorów, do karty graficznej tylko zmieniony fragment. Pomiar 4,1 mln pkt, 20 Mb/s, bez rysowania:
+  pierwsze kolory 11,7 → 0,8 s, całość 16,5 → 7,0 s. `l2_mapa.sh` robi pliki od razu po policzeniu kolorów.
