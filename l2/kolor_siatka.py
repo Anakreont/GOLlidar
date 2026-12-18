@@ -190,7 +190,9 @@ def main():
         # "odlamki" na scianach): zasloniecia liczyly sie tylko z texeli TEGO atlasu, wiec sciana za sofa brala kolor sofy -
         # do bufora zasloniec dochodzi co 5. texel pozostalych atlasow
         inne = [t[2][::5] for i, t in enumerate(TX) if i != s]
-        Xa = np.concatenate([X] + inne) if inne else X
+        # 18.12.2026: siatka nie ma roslin, regalow itp. - bez nich zdjecia z garazu trafialy na zewnetrzna sciane; zaslania pelna chmura
+        inne.append(P[::2].astype(X.dtype))
+        Xa = np.concatenate([X] + inne)
         Bl = KB.Bloki(Xa)
         k_, m_, _g = KK.koloruj(Xa, Bl, None, None, F_, ruch, K, D, w, h, R_bc, t_bc, dt, rs, ak, pomin=pomin)   # RGB
         del Bl, Xa; KM.append((k_[:len(X)].copy(), m_[:len(X)].copy())); pokr.append(KM[-1][1].mean())
