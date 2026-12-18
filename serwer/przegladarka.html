@@ -909,10 +909,10 @@ function l2(){const X=S.l2||{stan:'brak',pliki:[]},cz=S.czujniki||{};clearTimeou
  if(zaj){const n=S.n;l2T=setTimeout(()=>{if(S&&S.n==n)fetch('api/sesja?n='+n).then(r=>r.json()).then(d=>{if(S&&S.n==n){const by=S.l2.stan;S.l2=d.l2;l2();if(by!=d.l2.stan)naglowek()}})},15000)}}
 // ---------------------------------------------------------------- Plan L2 (interaktywny): api/l2_plan -> plan.json z l2_rzut.py + przekroje + znaczniki na trasie
 const P2={d:null,n:null,klucz:null,k:0,w:{x:0,y:0,s:40},nar:'reka',A:null,kur:null,grub:10,poly:[],pomiary:[],shift:false,
- war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,kam:1,przek:1,siatka:1,ob:1}};
+ war:{sciany:1,pkt:1,ciecie:1,otwory:1,pom:1,skosy:1,trasa:1,zn:1,kam:1,przek:1,siatka:1,ob:1,dom:1,plot:1,ziel:1,rzed:0}};
 try{if(localStorage.getItem('p2lupa')==='0')P2.lupa=false}catch(e){}
-const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',kam:'Klatki kamery',przek:'Przekroje',siatka:'Siatka 100 cm',ob:'Ze zdjęć: okna, oprawy…'};
-const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',kam:'#f97316',przek:'#9333ea',siatka:'#cbd5e1',ob:'#0284c7'};
+const P2NAZ={sciany:'Ściany (auto)',pkt:'Punkty ścian',ciecie:'Cięcie (wysokość w panelu)',otwory:'Okna i drzwi',pom:'Pomieszczenia',skosy:'Skosy',trasa:'Trasa',zn:'Zdjęcia i znaczniki',kam:'Klatki kamery',przek:'Przekroje',siatka:'Siatka 100 cm',ob:'Ze zdjęć: okna, oprawy…',dom:'Dom (obrys)',plot:'Ogrodzenie',ziel:'Zieleń',rzed:'Wysokość terenu'};const P2TER=['dom','plot','ziel','rzed'];
+const P2KOL={sciany:'#1e3a8a',pkt:'#6b7280',ciecie:'#dc2626',otwory:'#0891b2',pom:'#16a34a',skosy:'#d97706',trasa:'#db2777',zn:'#2563eb',kam:'#f97316',przek:'#9333ea',siatka:'#cbd5e1',ob:'#0284c7',dom:'#111827',plot:'#8a4b08',ziel:'#2e9e4f',rzed:'#64748b'};
 function p2W(){return (S&&S.l2&&S.l2.wybor=='petle')?'petle':'bez'}
 async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  if(!(S.czujniki||{}).l2){P2.d=null;pan.innerHTML='<div class="pusto">W tym nagraniu nie ma danych z L2.</div>';p2Rys();return}
@@ -929,7 +929,7 @@ async function p2Wczytaj(wymus){if(!S){return}const pan=$('p2pan');
  p2Warstwy();p2Narzedzia();if(nowy||obKoniec)p2Dopasuj();p2Panel();p2ObUstaw(P2.pob||0,1);p2Rys();naglowek()}
 function p2K(){return P2.d?P2.d.kondygnacje[P2.k]:null}
 P2.zw=matchMedia('(max-width:1200px)').matches;
-function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
+function p2Warstwy(){$('p2war').classList.toggle('zw',P2.zw);$('p2war').innerHTML='<span class="chip wb" onclick="P2.zw=!P2.zw;p2Warstwy()">'+(P2.zw?'Warstwy ▸':'Warstwy ◂')+'</span>'+Object.keys(P2NAZ).filter(k=>!P2TER.includes(k)||(p2K()||{}).teren).map(k=>'<span class="chip'+(P2.war[k]?'':' wyl')+'" onclick="P2.war.'+k+'^=1;p2Warstwy();p2Rys()"><i style="background:'+P2KOL[k]+'"></i>'+P2NAZ[k]+'</span>').join('')}
 function p2Narzedzia(){const d=P2.d;let h='';
  if(KL){if(d&&d.kondygnacje.length>1)h+='<span class="seg">'+d.kondygnacje.map((k,i)=>'<button class="'+(i==P2.k?'akt':'')+'" onclick="P2.k='+i+';P2.A=null;p2Narzedzia();p2Dopasuj();p2Panel();p2Rys()">'+esc(k.nazwa||'kond. '+k.nr)+'</button>').join('')+'</span>';
   h+=[['reka','✋ Przesuń'],['miara','📏 Linia'],['pole','⬠ Powierzchnia']].map(([k,t])=>'<button class="btn'+(P2.nar==k?' akt':'')+'" onclick="p2Narz(\''+k+'\')">'+t+'</button>').join('')+'<button class="btn" onclick="p2Dopasuj();p2Rys()">⤢ Całość</button>';
@@ -1024,6 +1024,16 @@ function p2KolPom(i){return 'hsla('+((i*67)%360)+',70%,50%,'}
 // scianie (szerokosc), oprawy, lampy, grzejniki jako znaki; klik -> zdjecie, na ktorym obiekt widac najlepiej
 const P2OB={okno:{k:'#0284c7',t:'O'},drzwi:{k:'#059669',t:'D'},oprawa:{k:'#ca8a04',t:'✦'},lampa:{k:'#c026d3',t:'L'},grzejnik:{k:'#dc2626',t:'G'}};
 function p2ObLista(){return((P2.d&&P2.d.obiekty)||[]).filter(o=>o.xy&&(o.k||0)==P2.k)}
+function p2Teren(g,E,t,V,s){const sc=(pts,zamk)=>{g.beginPath();pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});if(zamk)g.closePath()};g.save();g.textAlign='center';
+ if(V.ziel){t.zielen.forEach(z=>{sc(z.obrys,1);g.fillStyle=z.typ=='drzewo'?'rgba(21,128,61,.38)':'rgba(74,170,90,.24)';g.fill();if(s>14&&(z.typ=='drzewo'||s>30)){const[x,y]=E(z.x,z.y);g.fillStyle='#14532d';g.font='10px system-ui';g.fillText('h '+cm(z.wys_m),x,y+3)}});
+  t.obiekty.forEach(z=>{sc(z.obrys,1);g.fillStyle='rgba(234,88,12,.3)';g.fill()})}
+ if(V.dom)t.domy.forEach(d=>{sc(d.okap,1);g.setLineDash([6,4]);g.strokeStyle='#94a3b8';g.lineWidth=1.2;g.stroke();g.setLineDash([]);sc(d.obrys,1);g.fillStyle='rgba(100,116,139,.12)';g.fill();g.strokeStyle='#111827';g.lineWidth=4;g.lineJoin='miter';g.stroke();
+  const n=d.obrys.length-1,m=d.obrys.slice(0,n).reduce((a,p)=>[a[0]+p[0]/n,a[1]+p[1]/n],[0,0]),[cx,cy]=E(m[0],m[1]);g.fillStyle='#111827';g.font='700 13px system-ui';g.fillText('dom '+liczba(d.pow_m2,1)+' m²',cx,cy);g.font='12px system-ui';g.fillText('obw. '+cm(d.obwod_m)+' cm · wys. '+cm(d.wys_m)+' cm',cx,cy+16);
+  if(s>8)for(let i=0;i<n;i++){const a=d.obrys[i],b=d.obrys[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.4)continue;const[x0,y0]=E(a[0],a[1]),[x1,y1]=E(b[0],b[1]),mx=(x0+x1)/2,my=(y0+y1)/2,q=Math.hypot(mx-cx,my-cy)||1;let k=Math.atan2(y1-y0,x1-x0);if(k>Math.PI/2)k-=Math.PI;if(k<=-Math.PI/2)k+=Math.PI;
+   let nx=-(y1-y0),ny=x1-x0;const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;if(nx*(mx-cx)+ny*(my-cy)<0){nx=-nx;ny=-ny}g.save();g.translate(mx+nx*13,my+ny*13);g.rotate(k);g.font='600 12px system-ui';g.fillStyle='#1d4ed8';g.fillText(cm(L),0,4);g.restore()}});
+ if(V.plot)t.ogrodzenie.forEach(o=>{sc([o.a,o.b]);g.strokeStyle='#8a4b08';g.lineWidth=2.5;g.stroke();if(s>10){const[x,y]=E((o.a[0]+o.b[0])/2,(o.a[1]+o.b[1])/2),x_=E(o.a[0],o.a[1]),y_=E(o.b[0],o.b[1]);let k=Math.atan2(y_[1]-x_[1],y_[0]-x_[0]);if(k>Math.PI/2)k-=Math.PI;if(k<=-Math.PI/2)k+=Math.PI;g.save();g.translate(x,y);g.rotate(k);g.fillStyle='#8a4b08';g.font='600 11px system-ui';g.fillText(cm(o.dl_m)+' · h '+cm(o.wys_m),0,-6);g.restore()}});
+ if(V.rzed)t.rzedne_cm.forEach(r=>{const[x,y]=E(r[0],r[1]);g.fillStyle='#64748b';g.font='10px system-ui';g.fillText((r[2]>0?'+':'')+r[2],x,y)});g.restore()}
+function p2Tryb(t){post('api/l2_kond_reczne?n='+encodeURIComponent(S.n)+'&w='+p2W()+'&k='+P2.k+'&co=tryb&tryb='+t,()=>{dymek('Zapisane – przeliczam plan. Odświeżę sam.');P2.d=null;P2.klucz=null;setTimeout(()=>p2Wczytaj(1),3000)})}
 function p2Obiekty(g,E){p2ObLista().forEach(o=>{const st=P2OB[o.klasa]||{k:'#334155',t:'?'},[x,y]=E(o.xy[0],o.xy[1]);g.save();
  if((o.klasa=='okno'||o.klasa=='drzwi')&&o.kier){const n=o.kier,L=Math.hypot(n[0],n[1])||1,t=[-n[1]/L,n[0]/L],h=o.szer_m/2,[a,b]=E(o.xy[0]-t[0]*h,o.xy[1]-t[1]*h),[c,d]=E(o.xy[0]+t[0]*h,o.xy[1]+t[1]*h);
   g.strokeStyle=st.k;g.lineWidth=o.klasa=='okno'?7:5;g.globalAlpha=.85;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();g.globalAlpha=1;
@@ -1118,6 +1128,7 @@ function p2Rys(){const c=$('cp2');if(!c||!$('wpl2').classList.contains('akt'))re
  (P2.doWyc||[]).filter(o=>o.k==(p2K()||{}).nr).forEach(o=>{g.beginPath();o.pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle='rgba(220,38,38,.12)';g.fill();g.setLineDash([6,4]);g.strokeStyle='#dc2626';g.lineWidth=2;g.stroke();g.setLineDash([])});
  (P2.d.wyciete||[]).filter(o=>o.k==(p2K()||{}).nr).forEach(o=>{g.beginPath();o.pts.forEach((p,i)=>{const[x,y]=E(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fillStyle='rgba(100,116,139,.12)';g.fill();g.setLineDash([5,4]);g.strokeStyle='#64748b';g.lineWidth=1.5;g.stroke();g.setLineDash([])});
  if(V.kam)(P2.d.klatki||[]).forEach((z,i)=>{if((z.k||0)!=P2.k)return;const[x,y]=E(z.x,z.y),sel=P2.kamSel===i;g.fillStyle=sel?'#c2410c':'rgba(249,115,22,.85)';g.strokeStyle='#fff';g.lineWidth=sel?2:1;g.beginPath();g.arc(x,y,sel?8:4.5,0,7);g.fill();g.stroke()});
+ if(k.teren)p2Teren(g,E,k.teren,V,s);
  if(V.ob)p2Obiekty(g,E);
  if(V.zn)(P2.d.znaczniki||[]).filter(z=>(z.k||0)==P2.k).forEach(z=>{const[x,y]=E(z.x,z.y);
   if(z.rodzaj=='sala'){g.fillStyle='#1e3a8a';g.font='600 12px system-ui';g.textAlign='center';g.fillText('⌖ '+z.opis,x,y-6);return}
@@ -1229,6 +1240,9 @@ function p2Ciecie(){const h=parseFloat(($('p2cieh').value||'100').replace(',','.
   if(j.blad){dymek('Błąd: '+j.blad);return}(P2.cieK=P2.cieK||{})[kl]={h:j.h,pkt:j.pkt};P2.cie={kl:kl,h:j.h,pkt:j.pkt};P2.war.ciecie=1;p2Warstwy();p2Rys();p2Panel();dymek('Cięcie '+cm(j.h)+' cm nad podłogą: '+j.pkt.length+' punktów')}).catch(e=>dymek('Błąd: '+e))}
 function p2Panel(){const d=P2.d,k=p2K();if(!d||!k)return;const pre=p2W()=='petle'?'_wynik/l2/petle/':'_wynik/l2/';
  let h='<h3>'+esc(k.nazwa||'Kondygnacja '+k.nr)+'</h3><div class="mala">podłoga '+cm(k.podl)+' cm · sufit '+cm(k.suf)+' cm · <b>wysokość w świetle '+cm(k.wys)+' cm</b></div>';
+ const TB=(d.kond_reczne||{}).tryb||'',TE=k.teren;if(TE)h='<h3>'+esc(k.nazwa||'Teren')+'</h3>';
+ h+='<div class="p2it"><span class="sp mala">rodzaj planu'+(TB?'':' (automat: '+(TE?'teren':'wnętrze')+')')+'</span><select onchange="p2Tryb(this.value)">'+[['','automat'],['teren','teren'],['wnetrze','wnętrze']].map(([v,o])=>'<option value="'+v+'"'+(v==TB?' selected':'')+'>'+o+'</option>').join('')+'</select></div>';
+ if(TE)h+='<div class="mala">'+TE.domy.map(x=>'Dom <b>'+liczba(x.pow_m2,1)+' m²</b>, obwód '+cm(x.obwod_m)+' cm').join('<br>')+'<br>Ogrodzenie: '+cm(TE.ogrodzenie.reduce((a,o)=>a+o.dl_m,0))+' cm ('+TE.ogrodzenie.length+' odc.)<br>Drzewa: '+TE.zielen.filter(z=>z.typ=='drzewo').length+' · krzewy: '+TE.zielen.filter(z=>z.typ!='drzewo').length+'<br>Wysokości terenu w cm względem gruntu przy domu.</div>';
  const KR=(d.kond_reczne||{})[String(P2.k)]||{},zt=k.zt!=null?k.zt:null,OB=p2ObPlan();
  h+='<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">nazwa kondygnacji</span><input id="p2knaz" type="text" maxlength="40" placeholder="np. PARTER" value="'+esc(KR.nazwa||k.nazwa||'')+'" style="width:130px"> <button class="btn" onclick="p2KZap(\'nazwa\')">Zapisz</button></div>'+
   '<div class="p2it" style="flex-wrap:wrap"><span class="sp mala">obrót rzutu (cały budynek'+(OB?', teraz '+liczba(OB,1)+'°':'')+')</span>'+

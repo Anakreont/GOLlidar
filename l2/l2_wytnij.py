@@ -147,6 +147,8 @@ def zastosuj(wy):
     PL = None
     if przyciecie_wl(wy) and os.path.exists(os.path.join(wy, 'plan.json')):
         PL = plan(wy)
+        if any(k_.get('teren') for k_ in PL.get('kondygnacje', [])):       # 18.12.2026: teren - nie ma obrysu budynku do przyciecia
+            PL = None; wynik['teren'] = 'bez przyciecia do budynku'
     if PL is not None:
         O = O + [{'_budynek': True}]
     for nazwa in PLIKI:

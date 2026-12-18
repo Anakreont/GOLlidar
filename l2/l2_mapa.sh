@@ -225,7 +225,7 @@ if [ "${L2_KOLOR:-1}" = 1 ] && [ -s "$WE/kamera_anon.bin" ] && [ -s "$WY/petle/p
   # (torch, transformers, open3d); L2_SIATKA=0 / L2_OBIEKTY=0 wylaczaja; najdluzsze kroki, wiec na koncu
   VD="$HOME/venv-det/bin/python"; CZYSTE="env -u PYTHONPATH -u PYTHONHOME -u LD_LIBRARY_PATH"   # 18.12: PYTHONPATH z ROS psul import numpy
   if [ -x "$VD" ] && [ "${L2_SIATKA:-1}" = 1 ]; then $CZYSTE "$VD" "$TU/kolor_siatka.py" "$WE" > "$WY/petle/siatka.log" 2>&1 || echo "model z tekstura nieudany - $WY/petle/siatka.log"; czas "model z tekstura"; fi
-  if [ -x "$VD" ] && [ "${L2_OBIEKTY:-1}" = 1 ] && [ -s "$WY/petle/kamery.json" ]; then $CZYSTE "$VD" "$TU/obiekty.py" "$WE" --watki 6 > "$WY/petle/obiekty.log" 2>&1 || echo "obiekty ze zdjec nieudane - $WY/petle/obiekty.log"; czas "obiekty ze zdjec"; fi
+  if [ -x "$VD" ] && [ "${L2_OBIEKTY:-1}" = 1 ] && [ -s "$WY/petle/kamery.json" ] && ! grep -q '"teren":{' "$WY/petle/plan.json" 2>/dev/null; then $CZYSTE "$VD" "$TU/obiekty.py" "$WE" --watki 6 > "$WY/petle/obiekty.log" 2>&1 || echo "obiekty ze zdjec nieudane - $WY/petle/obiekty.log"; czas "obiekty ze zdjec"; fi
   if [ "${L2_POW:-1}" = 1 ]; then env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV /usr/bin/python3 "$TU/kolor_plaszczyzny.py" "$WE" > "$WY/petle/plaszczyzny.log" 2>&1 || echo "powierzchnie z tekstura nieudane - $WY/petle/plaszczyzny.log"; czas "powierzchnie z tekstura"; fi
 fi
 echo "== wynik: $WY (rzut.png, rzut.dxf, wysokosci.txt)"

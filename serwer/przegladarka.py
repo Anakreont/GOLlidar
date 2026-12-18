@@ -2028,6 +2028,10 @@ class H(BaseHTTPRequestHandler):
                 if co == 'obrot':
                     obroc_zapisane(wy_, ob - float(d_.get('obrot') or 0.0))
                     d_['obrot'] = round(ob, 3)
+                elif co == 'tryb':                      # 18.12.2026: plan jako teren / wnetrze / automat
+                    d_.pop('tryb', None)
+                    if q.get('tryb') in ('teren', 'wnetrze'):
+                        d_['tryb'] = q['tryb']
                 elif co == 'nazwa':
                     e_ = d_.get(kn) or {}; e_['nazwa'] = (q.get('nazwa') or '').strip()[:40]
                     d_[kn] = e_

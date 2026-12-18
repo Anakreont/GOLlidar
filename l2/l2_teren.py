@@ -95,92 +95,121 @@ def _raster_odc(S, sh, kom, o, gr=1):
     return M > 0
 
 
-def obrys_domu(blob, S, szc, kat, kom, o, log=print):
-    """Obrys domu: proste z dlugich scian (dwa prostopadle kierunki) dziela plaszczyzne na prostokaty; do domu naleza te, ktore
-    wypelnia wnetrze zamknietych scian. Gdy scian za malo - obrys samego dachu. -> (wielokat, zrodlo)"""
+def obrys_domu(XY, S, szc, kat, wn=None, log=print, luka=7.0, k=0.05):
+    """Obrys domu z punktow wysokich scian (XY) w ukladzie scian: domkniecie luk do 5 m, wnetrze wypelnione, potem krawedzie
+    na prostych z wykrytych scian (S). -> wielokat N x 2 albo None."""
     from shapely.geometry import box, Polygon
     from shapely.ops import unary_union
-    R = np.array([[np.cos(kat), np.sin(kat)], [-np.sin(kat), np.cos(kat)]])
-    pr = ([], [])                                                              # wspolrzedne prostych: x' = c oraz y' = c, z waga
-    for (a, b), top in zip(S, szc):
-        L = np.hypot(*(b - a))
-        if L < 1.0 or top < 1.7:
-            continue
-        u, v = R @ a, R @ b; os_ = 0 if abs(u[0] - v[0]) < abs(u[1] - v[1]) else 1
-        if abs(u[os_] - v[os_]) > 0.06 * L + 0.03:
-            continue
-        pr[os_].append(((u[os_] + v[os_]) / 2, L, min(u[1 - os_], v[1 - os_]), max(u[1 - os_], v[1 - os_])))
-    B = np.argwhere(blob) * kom + o + kom / 2; Bu = B @ R.T; lo, hi = Bu.min(0), Bu.max(0)
-    # wnetrze: od zewnatrz (poza dachem) do scian; sciany domkniete 2,5 m wzdluz swoich prostych
-    sh = blob.shape; D = []
+    R = np.array([[np.cos(kat), np.sin(kat)], [-np.sin(kat), np.cos(kat)]]); U = XY @ R.T
+    n = int(luka / k); o = U.min(0) - (n + 10) * k; sh = tuple(np.ceil((U.max(0) - o) / k).astype(int) + n + 12)
+    M = np.zeros(sh, np.int32); ij = np.floor((U - o) / k).astype(int); np.add.at(M, (ij[:, 0], ij[:, 1]), 1); M = M > 0
+    lb, m = nd.label(nd.binary_dilation(M, iterations=4)); pw = nd.sum(M, lb, range(1, m + 1)); M &= np.isin(lb, 1 + np.flatnonzero(pw >= 25))   # bez pojedynczych plamek
+    st = n | 1                                                                  # domkniecie kwadratem wzdluz osi scian (zachowuje narozniki)
+    C = nd.minimum_filter1d(nd.minimum_filter1d(nd.maximum_filter1d(nd.maximum_filter1d(M.astype(np.uint8), st, 0), st, 1), st, 0), st, 1) > 0
+    if wn is not None and len(wn):                                             # obszar pod dachem bez pasa okapu (1,6 m) na pewno nalezy do domu
+        i_ = np.floor((wn @ R.T - o) / k).astype(int); i_ = i_[(i_ >= 2).all(1) & (i_ < np.array(sh) - 3).all(1)]; D = np.zeros(sh, bool); D[i_[:, 0], i_[:, 1]] = True
+        C |= nd.maximum_filter(D.astype(np.uint8), 3) > 0
+    W = nd.binary_fill_holes(C); q = int(1.2 / k) | 1
+    W = nd.maximum_filter1d(nd.maximum_filter1d(nd.minimum_filter1d(nd.minimum_filter1d(W.astype(np.uint8), q, 0), q, 1), q, 0), q, 1) > 0
+    lb, m = nd.label(W)
+    if not m:
+        return None
+    W = lb == 1 + int(np.argmax(nd.sum(W, lb, range(1, m + 1))))
+    lin = ([], [])
+    for (a, b), t in zip(S, szc):
+        L = np.hypot(*(b - a)); u, v = R @ a, R @ b; os_ = 0 if abs(u[0] - v[0]) < abs(u[1] - v[1]) else 1
+        if L >= 0.8 and t > 1.8 and abs(u[os_] - v[os_]) < 0.06 * L + 0.03:
+            lin[os_].append((u[os_] + v[os_]) / 2)
+    # krawedzie maski tez sa liniami podzialu (gdy na danym boku nie wykryto prostej)
+    ii = np.argwhere(W); e = [o + ii.min(0) * k, o + (ii.max(0) + 1) * k]
+    ln = []
     for os_ in (0, 1):
-        for c, L, s0, s1 in pr[os_]:
-            for e0, e1 in ((s0 - 0.05, s1 + 0.05),):
-                p, q = (np.array([c, e]) if os_ == 0 else np.array([e, c]) for e in (e0, e1)); D.append((R.T @ p, R.T @ q))
-    SC = _raster_odc(D, sh, kom, o, 2)
-    for os_ in (0, 1):                                                         # domykanie luk na tej samej prostej do 6 m (brama, okna tarasowe)
-        for i, a in enumerate(pr[os_]):
-            for b in pr[os_]:
-                if b[2] > a[3] and b[2] - a[3] < 6 and abs(a[0] - b[0]) < 0.35:
-                    c = (a[0] + b[0]) / 2; p, q = (np.array([c, e]) if os_ == 0 else np.array([e, c]) for e in (a[3], b[2]))
-                    SC |= _raster_odc([(R.T @ p, R.T @ q)], sh, kom, o, 2)
-    # narozniki: koniec sciany do prostej prostopadlej w zasiegu 2 m
-    for os_ in (0, 1):
-        for c, L, s0, s1 in pr[os_]:
-            for c2, L2, t0, t1 in pr[1 - os_]:
-                if t0 - 2 < c < t1 + 2:
-                    for e in (s0, s1):
-                        if abs(c2 - e) < 2:
-                            p, q = (np.array([c, x]) if os_ == 0 else np.array([x, c]) for x in (e, c2)); SC |= _raster_odc([(R.T @ p, R.T @ q)], sh, kom, o, 2)
-                        t = t0 if c < t0 else t1 if c > t1 else None
-                        if t is not None and abs(c2 - e) < 2:
-                            p, q = (np.array([x, c2]) if os_ == 0 else np.array([c2, x]) for x in (t, c)); SC |= _raster_odc([(R.T @ p, R.T @ q)], sh, kom, o, 2)
-    W = nd.binary_fill_holes(SC) & nd.binary_dilation(blob, iterations=2); W = nd.binary_opening(W, np.ones((7, 7)))
-    lab, n = nd.label(W)
-    if n:
-        W = lab == 1 + int(np.argmax(nd.sum(W, lab, range(1, n + 1))))
-    if W.sum() * kom * kom < 0.45 * blob.sum() * kom * kom:
-        c = max(_obrys(blob, kom, o), key=_pole); g = Polygon(c).simplify(0.25)
-        log(f'teren: za malo zamknietych scian ({W.sum() * kom * kom:.0f} z {blob.sum() * kom * kom:.0f} m2 dachu) - obrys domu z okapu')
-        return np.array(g.exterior.coords), 'dach'
-    lin = []
-    for os_ in (0, 1):                                                         # proste blisko siebie (dwa lica) -> skrajna zostaje, bo pola waskie wypadaja
-        c = sorted({round(x[0], 3) for x in pr[os_] if x[1] >= 1.2}); lin.append(c)
-    Wu = (np.argwhere(W) * kom + o + kom / 2) @ R.T; H, _, _ = (np.histogram2d(Wu[:, 0], Wu[:, 1], bins=[np.r_[-1e9, lin[0], 1e9], np.r_[-1e9, lin[1], 1e9]]))
+        c = sorted(lin[os_])
+        for g, zn in ((e[0][os_], -1), (e[1][os_], 1)):
+            if not any(abs(x - g) < 0.45 for x in c):
+                c.append(g)
+        ln.append(sorted(set(np.round(c, 3))))
+    I = np.pad(W.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0))); G = lambda x, i: int(np.clip(round((x - o[i]) / k), 0, sh[i]))
     pola = []
-    for i in range(len(lin[0]) - 1):
-        for j in range(len(lin[1]) - 1):
-            x0, x1, y0, y1 = lin[0][i], lin[0][i + 1], lin[1][j], lin[1][j + 1]; A = (x1 - x0) * (y1 - y0)
-            if A > 0 and H[i + 1, j + 1] * kom * kom > 0.55 * A:
+    for x0, x1 in zip(ln[0][:-1], ln[0][1:]):
+        for y0, y1 in zip(ln[1][:-1], ln[1][1:]):
+            i0, i1, j0, j1 = G(x0, 0), G(x1, 0), G(y0, 1), G(y1, 1); A = (i1 - i0) * (j1 - j0)
+            if A > 0 and (I[i1, j1] - I[i0, j1] - I[i1, j0] + I[i0, j0]) > 0.5 * A:
                 pola.append(box(x0, y0, x1, y1))
     if not pola:
-        return None, ''
-    g = unary_union([p.buffer(0.02, join_style=2) for p in pola]).buffer(-0.02, join_style=2)
-    g = g.buffer(0.25, join_style=2).buffer(-0.5, join_style=2).buffer(0.25, join_style=2)      # schodki do 0,5 m (pilastry, wneki, dwa lica)
+        return None
+    g = unary_union([p_.buffer(0.01, join_style=2) for p_ in pola]).buffer(-0.01, join_style=2)
+    g = g.buffer(0.2, join_style=2).buffer(-0.4, join_style=2).buffer(0.2, join_style=2)          # bez schodkow do 0,4 m
+    if g.is_empty:
+        return None
     if g.geom_type != 'Polygon':
-        g = max(g.geoms, key=lambda q: q.area)
-    g = Polygon(g.exterior).simplify(0.03)
-    return np.array(g.exterior.coords) @ R, 'sciany'
+        g = max(g.geoms, key=lambda q_: q_.area)
+    g = _bez_przybudowek(Polygon(g.exterior), cKDTree(U))
+    return np.array(g.simplify(0.03).exterior.coords) @ R
+
+
+def _bez_przybudowek(g, kd, szer=6.0):
+    """Wysteg wezszy niz 6 m (pergola, daszek nad wejsciem) odpada, gdy sciana stoi ZA nim, a nie na jego obrysie."""
+    from shapely.geometry import Polygon
+    rdz = g.buffer(-szer / 2, join_style=2)
+    if rdz.is_empty:
+        return g
+    rdz = rdz.buffer(szer / 2, join_style=2).intersection(g); wys = g.difference(rdz.buffer(0.01, join_style=2))
+    def oparcie(lin):
+        n = max(3, int(lin.length / 0.1)); X = np.array([lin.interpolate((i + .5) / n, normalized=True).coords[0] for i in range(n)])
+        return float(np.isfinite(kd.query(X, distance_upper_bound=0.25)[0]).mean())
+    for w in (getattr(wys, 'geoms', None) or [wys]):
+        if w.is_empty or w.area < 0.3:
+            continue
+        zew = w.boundary.intersection(g.boundary.buffer(0.03)); wew = w.boundary.difference(g.boundary.buffer(0.03))
+        if wew.length > 0.3 and zew.length > 0.3 and oparcie(wew) > oparcie(zew) + 0.1:
+            g = g.difference(w.buffer(0.02, join_style=2)).buffer(0)
+    g = max(g.geoms, key=lambda q: q.area) if g.geom_type != 'Polygon' else g
+    return Polygon(g.exterior)
 
 
 def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     """P: chmura N x 3, T: trasa (t, x, y, z). -> slownik do plan.json ('teren') albo None."""
     import cv2
     from shapely.geometry import Polygon, LineString, Point
-    from l2_rzut import sciany_proste, scal_odcinki, kierunek_punktow
+    from l2_rzut import sciany_proste, scal_odcinki, kierunek_punktow, _proste_jeden_kierunek
     P = np.asarray(P, np.float32)[:, :3]; T = np.asarray(T, float); o = P.min(0) - 0.5
     k = np.floor((P - o) / wok).astype(np.int64); P = P[np.unique((k[:, 0] << 40) | (k[:, 1] << 20) | k[:, 2], return_index=True)[1]]
     dt, _ = cKDTree(T[:, 1:3]).query(P[:, :2], distance_upper_bound=25.0); P = P[np.isfinite(dt)]
     G, og, wid = grunt(P); h = P[:, 2] - _na(G, og, P); m = h > 0.20; Q, hq = P[m], h[m]
     S, N, ok = cechy(Q); nz = np.abs(N[:, 2]); pl = ok & (S[:, 0] < 0.05) & (S[:, 0] < 0.36 * S[:, 1])
+    # dalej wszystko w ukladzie scian domu (katy proste wzdluz osi siatki) - wynik obracany z powrotem na koncu
+    wy_ = pl & (nz < 0.25) & (hq > 1.9) & (hq < 5); wy_ = wy_ if wy_.sum() > 800 else pl & (nz < 0.25)
+    if wy_.sum() < 200:
+        return None
+    k0 = float(kierunek_punktow(Q[wy_][:, :2])); k0 = k0 - np.pi / 2 if k0 > np.pi / 4 else k0
+    Ru = np.array([[np.cos(k0), np.sin(k0)], [-np.sin(k0), np.cos(k0)]])
+    P = P.copy(); P[:, :2] = P[:, :2] @ Ru.T; Q[:, :2] = Q[:, :2] @ Ru.T; T = T.copy(); T[:, 1:3] = T[:, 1:3] @ Ru.T; G, og, wid = grunt(P)
     pion = pl & (nz < 0.25); sko = pl & (nz >= 0.25); log(f'teren: {len(P)} pkt, nad gruntem {len(Q)}, plaskich pionowych {pion.sum()}, skosnych/poziomych {sko.sum()}')
     # dach / okap: zwarte plaszczyzny wysoko
     kom = 0.10; o2 = P[:, :2].min(0) - 1.0; sh = tuple(np.ceil((P[:, :2].max(0) + 1.0 - o2) / kom).astype(int))
     def R_(mm, prog=1):
         ij = np.floor((Q[mm, :2] - o2) / kom).astype(int); A = np.zeros(sh, np.int32); np.add.at(A, (ij[:, 0], ij[:, 1]), 1); return A >= prog
     wys = R_(pl & (hq > 2.0)); lic = nd.uniform_filter(R_(pl & (hq > 2.0)).astype(float), 5); roz = nd.uniform_filter(R_(~pl & ok & (hq > 2.0)).astype(float), 5)
-    B = wys & (lic > 0.8 * roz); kr = int(0.8 / kom); B = np.pad(B, 3 * kr)
-    B = nd.binary_closing(B, np.ones((2 * kr + 1,) * 2)); B = nd.binary_fill_holes(B); B = nd.binary_opening(B, np.ones((kr + 1,) * 2)); B = B[3 * kr:-3 * kr, 3 * kr:-3 * kr]
+    B = wys & (lic > 0.8 * roz); lb_, m_ = nd.label(nd.binary_dilation(B, iterations=3)); B &= np.isin(lb_, 1 + np.flatnonzero(nd.sum(B, lb_, range(1, m_ + 1)) >= 40))
+    # sciana domu = komorki z punktami na calej wysokosci 0,8-3,2 m (co najmniej 7 z 8 pieter po 30 cm; plot i zywoplot nizsze), ulozone w prosty, cienki pas
+    # >= 0,9 m wzdluz osi domu. Wszystkie punkty, nie tylko plaskie: sciana widziana z kilku przejsc ma kilka cm grubosci.
+    kIq = np.clip(np.floor((Q[:, :2] - o2) / kom).astype(int), 0, np.array(sh) - 1); pas = np.zeros(sh + (8,), bool); wp = (hq > 0.8) & (hq < 3.2)
+    pas[kIq[wp, 0], kIq[wp, 1], ((hq[wp] - 0.8) / 0.3).astype(int).clip(0, 7)] = True
+    cal = np.stack([nd.maximum_filter(pas[..., i_].astype(np.uint8), 3) for i_ in range(8)], -1).sum(-1) >= 7
+    cal &= nd.maximum_filter(pas.any(-1).astype(np.uint8), 1) > 0
+    sciana = np.zeros(sh, bool)
+    for ks in ((9, 1), (1, 9)):
+        pr_ = nd.binary_closing(cal, np.ones((5, 1) if ks[0] == 9 else (1, 5))); pr_ = nd.binary_opening(pr_, np.ones(ks))
+        sciana |= pr_ & (nd.uniform_filter(cal.astype(float), (1, 13) if ks[0] == 9 else (13, 1)) < 0.5)
+    B |= sciana & nd.binary_dilation(B, iterations=40)
+    # wysokie proste sciany wzdluz osi domu tez naleza do domu (dach z ziemi bywa niewidoczny)
+    mw = pion & (hq > 0.8) & (hq < 2.8); kW = cKDTree(Q[pion][:, :2]); hP = hq[pion]
+    sw, _, _ = _proste_jeden_kierunek(_zagesc((np.unique(np.floor(Q[mw, :2] / 0.02).astype(np.int64), axis=0) + 0.5) * 0.02), 0.0, log=lambda *a: None, min_dl=0.9, przerwa=0.6, pas=5)
+    wysokie = [(a, b) for a, b in sw if np.median([hP[I].max() if len(I) else 0 for I in kW.query_ball_point(a + (b - a) * np.linspace(.05, .95, 8)[:, None], 0.15)]) > 2.6]
+    B |= _raster_odc(wysokie, sh, kom, o2, 2)
+    kr = int(0.8 / kom); n_ = int(5.0 / kom) | 1; B = np.pad(B, n_ + 3)
+    B = nd.minimum_filter(nd.maximum_filter(B.astype(np.uint8), n_), n_) > 0; B = nd.binary_fill_holes(B); B = nd.binary_opening(B, np.ones((kr + 1,) * 2)); B = B[n_ + 3:-n_ - 3, n_ + 3:-n_ - 3]
     lab, n = nd.label(B); pw = nd.sum(B, lab, range(1, n + 1)) * kom * kom if n else np.array([])
     # proste pionowe
     mp = pion & (hq > 0.3) & (hq < 2.8); ij = np.unique(np.floor(Q[mp, :2] / 0.02).astype(np.int64), axis=0); W = (ij + 0.5) * 0.02
@@ -202,15 +231,26 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
     for j in np.argsort(-pw):
         if pw[j] < 12:
             break
-        blob = lab == j + 1; bl = nd.binary_dilation(blob, iterations=4)
+        blob = lab == j + 1; bl = nd.binary_dilation(blob, iterations=25)
         SB = [(a, b) for a, b in odc[0] if bl[tuple(np.clip(np.floor(((a + b) / 2 - o2) / kom).astype(int), 0, np.array(sh) - 1))]]
-        ob, zr = obrys_domu(blob, SB, [szczyt(a, b)[0] for a, b in SB], kat, kom, o2, log) if SB else (max(_obrys(blob, kom, o2), key=_pole), 'dach')
+        wn = np.argwhere(nd.binary_erosion(blob, np.ones((int(3.2 / kom) | 1,) * 2))) * kom + o2 + kom / 2
+        wn = np.concatenate([wn + np.array([i, j_]) * kom / 2 - kom / 4 for i in (0, 1) for j_ in (0, 1)]) if len(wn) else wn
+        wsb = sciana[kIq[:, 0], kIq[:, 1]] & (hq > 0.8) & (hq < 2.6) & nd.binary_dilation(blob, iterations=20)[kIq[:, 0], kIq[:, 1]]
+        ob = obrys_domu(Q[wsb][:, :2], SB, [szczyt(a, b)[0] for a, b in SB], kat, wn, log) if wsb.sum() > 300 else None; zr = 'sciany'
+        if ob is None or _pole(ob) < 0.4 * pw[j]:
+            log('teren: za malo widocznych scian - obrys domu z okapu'); ob, zr = np.array(Polygon(max(_obrys(blob, kom, o2), key=_pole)).simplify(0.25).exterior.coords), 'dach'
         if ob is None or _pole(ob) < 8:
             continue
         ok_ = max(_obrys(blob, kom, o2), key=_pole); ok_ = np.array(Polygon(ok_).simplify(0.2).exterior.coords)
         g = Polygon(ob); hd = hq[pl & (hq > 2)][blob[tuple(np.clip(np.floor((Q[pl & (hq > 2), :2] - o2) / kom).astype(int), 0, np.array(sh) - 1).T)]]
         domy.append({'obrys': ob, 'okap': ok_, 'zrodlo': zr, 'pow_m2': round(g.area, 2), 'obwod_m': round(g.length, 2), 'wys_m': round(float(np.percentile(hd, 99.5)), 2) if len(hd) else None})
-        zaj.append(g.union(Polygon(ok_).buffer(0)))
+        zaj.append(g.union(Polygon(ok_).buffer(0)).buffer(0.2))
+    # tylko prawdziwe budynki: sciany na >= 5 m dlugosci i dach >= 2,8 m (nie trampolina, altana, zywoplot)
+    ok_d = []
+    for d in domy:
+        dl = sciana & (nd.binary_dilation(_raster_odc(list(zip(np.array(d['obrys'])[:-1], np.array(d['obrys'])[1:])), sh, kom, o2, 1), iterations=4))
+        ok_d.append(d['zrodlo'] == 'sciany' and _raster_dl(dl) * kom >= 5 and (d['wys_m'] or 0) >= 2.8 and d['pow_m2'] >= 15 or (d['zrodlo'] == 'dach' and d['pow_m2'] >= 40))
+    domy, zaj = [d for d, q_ in zip(domy, ok_d) if q_], [z for z, q_ in zip(zaj, ok_d) if q_]
     log(f"teren: domow {len(domy)} " + ', '.join(f"{d['pow_m2']} m2 ({d['zrodlo']})" for d in domy))
     # ogrodzenie i murki: dlugie proste poza domem
     plot = []
@@ -232,9 +272,13 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
         for g in (getattr(z, 'geoms', None) or [z]):
             c = np.round((np.array(g.buffer(0.35).exterior.coords) - o2) / kom - 0.5).astype(np.int32); cv2.fillPoly(M, [c[:, ::-1]], 1)
     ML = _raster_odc([(a, b) for a, b, _ in plot], sh, kom, o2, 5)
-    ij = np.floor((Q[:, :2] - o2) / kom).astype(int); poza = (M[ij[:, 0], ij[:, 1]] == 0) & (hq > 0.35)
+    ij = np.floor((Q[:, :2] - o2) / kom).astype(int); poza = (M[ij[:, 0], ij[:, 1]] == 0) & (hq > 0.35) & (cKDTree(T[:, 1:3]).query(Q[:, :2], distance_upper_bound=14.0)[0] < 14)
     poza &= ~(ML[ij[:, 0], ij[:, 1]] & (pion | (hq < 2.2)))
     top = np.zeros(sh, np.float32); np.maximum.at(top, (ij[poza, 0], ij[poza, 1]), hq[poza]); il = np.zeros(sh); np.add.at(il, (ij[poza, 0], ij[poza, 1]), 1)
+    dom2 = None                                                                # resztki okapu i dachu wiszace przy domu to nie drzewa
+    if zaj:
+        from shapely.ops import unary_union
+        dom2 = unary_union([z.buffer(1.5) for z in zaj]); nis = np.zeros(sh, bool); q_ = poza & (hq < 1.6); nis[ij[q_, 0], ij[q_, 1]] = True
     ilp = np.zeros(sh); qq = poza & pl; np.add.at(ilp, (ij[qq, 0], ij[qq, 1]), 1)
     gest = nd.uniform_filter(il, 5) * 25; K = nd.binary_opening(nd.binary_closing(gest > 6, np.ones((3, 3))), np.ones((3, 3)))
     gl = nd.gaussian_filter(np.where(K, nd.maximum_filter(top, 3), 0), 2.5)
@@ -252,7 +296,7 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             zn = mk.astype(int); nn = 1
         for q in range(1, nn + 1):
             z = zn == q; A = z.sum() * kom * kom
-            if A < 0.12:
+            if A < 0.25:
                 continue
             x = np.argwhere(z); t = top[sl][z]; t = t[t > 0]
             if not len(t):
@@ -262,6 +306,8 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             if c is None or len(c) < 6:
                 continue
             sr = x.mean(0) * kom + oo + kom / 2; r = {'x': sr[0], 'y': sr[1], 'wys_m': round(hh, 2), 'sred_m': round(2 * np.sqrt(A / np.pi), 2), 'obrys': np.array(Polygon(c).simplify(0.08).exterior.coords)}
+            if dom2 is not None and hh > 2.2 and dom2.contains(Point(sr)) and nis[sl][z].mean() < 0.25:
+                continue
             if pp > 0.5 and A > 0.4:
                 obi.append(r)
             elif hh >= 0.5:
@@ -278,11 +324,21 @@ def plan_terenu(P, T, pod=None, log=print, wok=0.08):
             x = og + (np.array([i, j]) + 0.5) * KOM_G
             if w2[i, j] and not any(z.contains(Point(x)) for z in zaj):
                 rz.append([round(float(x[0]), 2), round(float(x[1]), 2), int(round((G[i, j] - z0) * 100))])
-    zk = lambda A, n=3: np.round(np.asarray(A, float), n).tolist()
+    zk = lambda A, n=3: np.round(np.asarray(A, float) @ Ru, n).tolist()
+    for z in ziel + obi:
+        z['x'], z['y'] = np.array([z['x'], z['y']]) @ Ru
+    for q_ in rz:
+        q_[:2] = zk(q_[:2], 2)
     return {'wersja': 1, 'grunt_z0': round(z0, 3), 'domy': [dict(d, obrys=zk(d['obrys']), okap=zk(d['okap'], 2)) for d in domy],
             'ogrodzenie': [{'a': zk(a), 'b': zk(b), 'dl_m': round(float(np.hypot(*(b - a))), 2), 'wys_m': round(t, 2)} for a, b, t in plot],
             'zielen': [dict(z, x=round(z['x'], 2), y=round(z['y'], 2), obrys=zk(z['obrys'], 2)) for z in ziel],
-            'obiekty': [dict(z, x=round(z['x'], 2), y=round(z['y'], 2), obrys=zk(z['obrys'], 2)) for z in obi], 'rzedne_cm': rz}
+            'obiekty': [dict(z, x=round(z['x'], 2), y=round(z['y'], 2), obrys=zk(z['obrys'], 2)) for z in obi], 'rzedne_cm': rz,
+            '_ciecie': _ciecie(Q[(hq > 0.9) & (hq < 1.1), :2] @ Ru)}
+
+
+def _raster_dl(M):
+    """Dlugosc [komorki] cienkiego pasa: wieksza z liczb zajetych wierszy / kolumn, sumowana po plamach."""
+    lb, n = nd.label(M, np.ones((3, 3))); return sum(max(M[s][lb[s] == i + 1].size and (lb[s] == i + 1).any(1).sum(), (lb[s] == i + 1).any(0).sum()) for i, s in enumerate(nd.find_objects(lb)))
 
 
 def _zagesc(W):
@@ -311,6 +367,10 @@ def _laczenie_plotu(S, luka=2.5, kat=4.0, bok=0.35):
             if zm:
                 break
     return S
+
+
+def _ciecie(X):
+    return (np.unique(np.floor(X / 0.06).astype(np.int64), axis=0) + 0.5) * 0.06 if len(X) else np.zeros((0, 2))
 
 
 def rysuj_png(D, plik, T=None):

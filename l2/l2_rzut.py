@@ -1050,6 +1050,11 @@ def pomieszczenia_kondygnacji(r, trasa, plik_zn=None, log=print):
 OBROT_G = [0.0]   # obrot calego rzutu (st., wokol 0,0) - zapisywany w plan.json dla 3D i narzedzi (l2_ciecia.chmura)
 
 
+def cKDTree_(X):
+    from scipy.spatial import cKDTree
+    return cKDTree(X)
+
+
 def zapisz_plan(wyj, wyniki, dxs, trasa=None):
     """plan.json dla interaktywnego planu w przegladarce (bez przesuniec dx - uklad chmury; dx podany osobno,
     zeby przekroje mozna bylo dorysowac do rzut.dxf w tym samym miejscu)."""
@@ -1069,6 +1074,7 @@ def zapisz_plan(wyj, wyniki, dxs, trasa=None):
                    'otwory': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r['otwory']],
                    'przejscia': [{k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v) for k, v in o.items()} for o in r.get('przejscia', [])],
                    'pomieszczenia': pom, 'pom_domkniecia': (r.get('pom') or {}).get('domkniecia', []),
+                   'teren': {k_: v_ for k_, v_ in r['teren'].items() if not k_.startswith('_')} if r.get('teren') else None,
                    'skosy': {str(k): [zaokr(c[::2], 2) for c in v] for k, v in (r['sk'] or {}).get('kontury', {}).items()} if r['sk'] else {}})
     tr = []
     if trasa is not None:
@@ -1122,7 +1128,21 @@ def main():
             print(f'promienie: {len(PRM_[0])}')
     except Exception as e:
         print('promienie pominiete:', e); PRM_ = None
-    KD = kondygnacje(P, TR)
+    # 18.12.2026: nagranie na zewnatrz (Piotr: teren - inny algorytm niz wnetrze). Plan terenu: dom, ogrodzenie, zielen, grunt; bez
+    # pomieszczen (widok przez okna i brame dawal falszywe) - wnetrze z osobnego nagrania albo po przelaczeniu na 'wnetrze'. kondygnacje_reczne.json 'tryb':
+    # 'teren' / 'wnetrze' wymusza; bez wpisu - automat (ponad polowa drogi bez sufitu nad glowa).
+    TER, WEW = None, True
+    if TR is not None and os.environ.get('L2_PLAN_TEREN', '1') != '0' and RK.get('tryb') != 'wnetrze':
+        try:
+            import l2_teren as LT
+            tak, pod_ = LT.czy_teren(P, TR)
+            if tak or RK.get('tryb') == 'teren':
+                TER = LT.plan_terenu(P, TR, pod_)
+            if TER:
+                WEW = False
+        except Exception as e:
+            import traceback; traceback.print_exc(); print('plan terenu pominiety:', e); TER = None; WEW = True
+    KD = kondygnacje(P, TR) if WEW else [(TER['grunt_z0'], TER['grunt_z0'] + 2.5, float(np.median(TR[:, 3])))]
     if RK:
         for nr, (podl, suf, zt) in enumerate(list(KD)):
             r_ = RK.get(str(nr)) or {}
@@ -1163,7 +1183,7 @@ def main():
                 print('wyrownanie kondygnacji pominiete:', e)
         # Poziomowanie kondygnacji: plaski sufit (L2 widzi go najlepiej) albo podloga powinny byc poziome. Przechyl
         # (Point-LIO, IMU niewypoziomowane na starcie) usuwamy scinajac z: z -= a(x-x0) + b(y-y0). L2_POZIOM=0 wylacza.
-        if os.environ.get('L2_POZIOM', '1') != '0':
+        if os.environ.get('L2_POZIOM', '1') != '0' and not TER:
             try:
                 pz = poziomuj(Pk, podl, suf, TR[np.abs(TR[:, 3] - zt) < 0.6][:, 1:3] if (TR is not None and zt is not None) else None)
                 if pz:
@@ -1173,7 +1193,7 @@ def main():
                     print(f'kondygnacja {nr}: wypoziomowana ({zr}) - przechyl {kat_:.2f} st.')
             except Exception as e:
                 print('poziomowanie pominiete:', e)
-        sk = skosy(Pk, podl, suf) if nr == len(KD) - 1 else None    # skosy szukamy na najwyzszej kondygnacji
+        sk = skosy(Pk, podl, suf) if nr == len(KD) - 1 and not TER else None    # skosy szukamy na najwyzszej kondygnacji
         print(f'kondygnacja {nr}: podloga {podl:+.2f} m, sufit {suf:+.2f} m, wysokosc w swietle {suf - podl:.2f} m'
               + (f", skosy: pow. wg PN-ISO 9836 {sk['pow_uzytkowa_pn_iso_9836']} m2 z {sk['pow_rzutu']} m2 rzutu" if sk else ''))
         prk = None
@@ -1184,8 +1204,8 @@ def main():
                 prk = PRM.przeksztalc(prk, np.array([[c_, -s_], [s_, c_]]), WYR[nr][1])
             if nr in POZ:
                 prk = PRM.przeksztalc(prk, poziom=POZ[nr])
-        r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk, prk)
-        if not a.bez_otworow:                                           # okna tylko w scianach zewnetrznych, drzwi z trasy
+        r = rzut_kondygnacji(Pk, podl, suf, a.siatka, a.bez_otworow, sk, prk) if WEW else {'Wp': np.zeros((0, 2)), 'B': np.zeros((0, 2)), 'sciany': [], 'otwory': [], 'przejscia': []}
+        if not a.bez_otworow and WEW:                                           # okna tylko w scianach zewnetrznych, drzwi z trasy
             try:
                 import l2_otwory as OTW
                 tk_ = TR[np.abs(TR[:, 3] - zt) < 0.8][:, 1:3] if (TR is not None and zt is not None) else None
@@ -1195,7 +1215,13 @@ def main():
         if nr == 0:
             kat0 = KAT_OST[0]
         r.update(nr=nr, podl=podl, suf=suf, wys=suf - podl, sk=sk, P=Pk, zt=zt, nazwa=str((RK.get(str(nr)) or {}).get('nazwa') or ''))
-        r['pom'] = None if a.bez_pomieszczen else pomieszczenia_kondygnacji(r, TR, a.znaczniki)
+        r['pom'] = None if a.bez_pomieszczen or not WEW else pomieszczenia_kondygnacji(r, TR, a.znaczniki)
+        if TER:
+            r['teren'] = TER
+            r['P'] = P[cKDTree_(TR[:, 1:3]).query(P[:, :2], distance_upper_bound=15.0)[0] < 15]; r['B'] = TER['_ciecie']
+            lin_ = [np.asarray(d['obrys']) for d in TER['domy']] + [np.array([s['a'], s['b']]) for s in TER['ogrodzenie']]
+            pk_ = [pl[i] + (pl[i + 1] - pl[i]) * t for pl in lin_ for i in range(len(pl) - 1) for t in np.linspace(0, 1, max(2, int(np.hypot(*(pl[i + 1] - pl[i])) / 0.1)))]
+            r['Wp'] = np.concatenate([r['Wp'], np.array(pk_)]) if pk_ else r['Wp']
         wyniki.append(r)
     import json
     ot_all = [dict({k: (float(v) if isinstance(v, np.floating) else v) for k, v in o.items()}, kondygnacja=r['nr']) for r in wyniki for o in r['otwory']]
@@ -1249,6 +1275,12 @@ def main():
         for i, o in enumerate(r['otwory'], 1):
             kol = 'tab:cyan' if o['typ'] == 'okno' else 'tab:green'
             ax.plot([o['x0'] + dx, o['x1'] + dx], [o['y0'], o['y1']], '-', color=kol, lw=4, solid_capstyle='butt')
+        for d_ in (r.get('teren') or {}).get('domy', []):
+            q_ = np.array(d_['obrys']); ax.plot(q_[:, 0] + dx, q_[:, 1], 'k', lw=3)
+        for s_ in (r.get('teren') or {}).get('ogrodzenie', []):
+            ax.plot([s_['a'][0] + dx, s_['b'][0] + dx], [s_['a'][1], s_['b'][1]], color='#8a4b08', lw=2)
+        for z_ in (r.get('teren') or {}).get('zielen', []):
+            q_ = np.array(z_['obrys']); ax.fill(q_[:, 0] + dx, q_[:, 1], color='#2e9e4f', alpha=0.35, lw=0)
         if r['sk']:
             for prog, kol in ((1.4, 'tab:orange'), (2.2, 'tab:purple')):
                 for c in r['sk']['kontury'][prog]:
@@ -1271,7 +1303,7 @@ def main():
         Gb, ob = raster(r['B'], a.siatka, 2); ib, jb = np.nonzero(Gb)
         kond.append({'pom': r.get('pom'), 'sciany': [np.asarray(pl) for pl in r['sciany']], 'Wp2': np.asarray(r['Wp'])[::2],
                      'Bp2': (np.stack([ib, jb], 1) * a.siatka + ob)[::2], 'otwory': r['otwory'], 'przejscia': r.get('przejscia', []),
-                     'sk': r['sk'], 'nazwa': r.get('nazwa'), 'nr': r['nr'], 'wys': r['wys'],
+                     'sk': r['sk'], 'nazwa': r.get('nazwa'), 'nr': r['nr'], 'wys': r['wys'], 'teren': r.get('teren'),
                      'm0': r['P'][:, :2].min(0), 'ymax': float(r['P'][:, 1].max())})
     RD.zapisz_dane(a.wyjscie, {'kond': kond, 'dxs': list(dxs)})
     if os.environ.get('L2_DXF_OD_RAZU', '0') == '1':

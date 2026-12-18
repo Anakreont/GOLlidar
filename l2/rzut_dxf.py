@@ -61,6 +61,30 @@ def rysuj(D, plik):
         for r, dx in zip(wyniki, dxs):
             if r.get('pom'):
                 PM.rysuj_arch(msp, r['pom'], dx, None)
+    if any(r.get('teren') for r in wyniki):                                  # 18.12.2026: plan terenu - kazdy rodzaj na swojej warstwie
+        warstwy(d, (('DOM_OBRYS', 7), ('DOM_OKAP', 8), ('DOM_WYMIARY', 5), ('OGRODZENIE', 34), ('DRZEWA', 94), ('KRZEWY', 82), ('OBIEKTY', 30), ('TEREN_OPIS', 8), ('TEREN_RZEDNE', 9)))
+    for r, dx in zip(wyniki, dxs):
+        t_ = r.get('teren')
+        if not t_:
+            continue
+        pp = lambda A: [(float(x_) + dx, float(y_)) for x_, y_ in A]
+        tx = lambda s_, x_, y_, w_, h_=0.18, rot=0: msp.add_text(s_.replace('.', ','), height=h_, rotation=rot, dxfattribs={'layer': w_}).set_placement((float(x_) + dx, float(y_)))
+        for o_ in t_['domy']:
+            msp.add_lwpolyline(pp(o_['obrys']), dxfattribs={'layer': 'DOM_OBRYS', 'lineweight': 50}); msp.add_lwpolyline(pp(o_['okap']), dxfattribs={'layer': 'DOM_OKAP', 'linetype': 'DASHED'})
+            q_ = np.array(o_['obrys']); m_ = q_[:-1].mean(0); tx(f"{o_['pow_m2']:.1f} m2", m_[0], m_[1], 'DOM_WYMIARY', 0.4)
+            for a_, b_ in zip(q_[:-1], q_[1:]):
+                L_ = float(np.hypot(*(b_ - a_))); k_ = float(np.degrees(np.arctan2(*(b_ - a_)[::-1]))); k_ = k_ - 180 if k_ > 90 else k_ + 180 if k_ <= -90 else k_
+                if L_ > 0.4:
+                    tx(f'{L_ * 100:.0f}', (a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2, 'DOM_WYMIARY', 0.25, k_)
+        for o_ in t_['ogrodzenie']:
+            msp.add_line(*pp([o_['a'], o_['b']]), dxfattribs={'layer': 'OGRODZENIE'}); tx(f"{o_['dl_m'] * 100:.0f} h{o_['wys_m'] * 100:.0f}", (o_['a'][0] + o_['b'][0]) / 2, (o_['a'][1] + o_['b'][1]) / 2, 'TEREN_OPIS')
+        for o_ in t_['zielen']:
+            w_ = 'DRZEWA' if o_['typ'] == 'drzewo' else 'KRZEWY'
+            msp.add_circle((o_['x'] + dx, o_['y']), o_['sred_m'] / 2, dxfattribs={'layer': w_}); tx(f"h{o_['wys_m'] * 100:.0f}", o_['x'], o_['y'], w_, 0.12)
+        for o_ in t_['obiekty']:
+            msp.add_lwpolyline(pp(o_['obrys']), close=True, dxfattribs={'layer': 'OBIEKTY'})
+        for x_, y_, c_ in t_['rzedne_cm']:
+            tx(f'{c_:+d}', x_, y_, 'TEREN_RZEDNE', 0.15)
     nr_ot = 0
     for r, dx in zip(wyniki, dxs):
         for pl in r['sciany']:
@@ -92,7 +116,7 @@ def rysuj(D, plik):
                 for c in r['sk']['kontury'][prog]:
                     msp.add_lwpolyline([(float(x_ + dx), float(y)) for x_, y in c[::2]], dxfattribs={'layer': war, 'linetype': 'DASHED'})
         m0 = r['m0']
-        opis = (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys'] * 100:.0f} cm"
+        opis = (r.get('nazwa') or 'teren') + ': wymiary w cm' if r.get('teren') else (r.get('nazwa') or f"kondygnacja {r['nr']}") + f": wysokosc w swietle {r['wys'] * 100:.0f} cm"
         if r['sk']:
             s_ = r['sk']
             opis += (f"; pod skosami: >=220 cm {s_['pow_100']:.2f} m2, 140-220 cm {s_['pow_50']:.2f} m2 (50 %), <140 cm {s_['pow_pominieta']:.2f} m2; "

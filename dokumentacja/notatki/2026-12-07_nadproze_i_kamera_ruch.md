@@ -316,3 +316,20 @@ górę (albo druga, w górę) – wtedy też lepsze kolory sufitu; alternatywnie
   koniec–start 116 → 14,5 cm, trasa bez zygzaków. Zostało: rzut 2D z nagrania na zewnątrz dalej traktuje roślinność jak ściany
   i tworzy „pomieszczenia” (tryb zewnętrzny – zadanie Piotra z 17.12, do zrobienia).
 - `l2_mapa.sh`: model z teksturą i obiekty nie liczyły się automatycznie (PYTHONPATH z ROS → błąd importu numpy) – poprawione (czyste środowisko).
+
+### 18.12.2026 18:20–20:00 – nagrania na zewnątrz: dwie warstwy po pętlach + plan TERENU
+**Dwie warstwy (Piotr: „mapa bez pętli znacznie lepsza, jakby poziom trzymała”).** Wyrównanie trasy psuło mapę na zewnątrz:
+wspólny poziom podłogi (σ 2,5 cm) spłaszczał spadek ogrodu, stały przechył mapy ze SLAM wyginał początek trasy (pierwsza klatka
+nieruchoma), pion z akcelerometru szumi od kroków. `l2_wyrownanie.py`:
+- cała mapa najpierw obracana sztywno do pionu (`L2_PION_SZTYWNO`), tryb TEREN, gdy > 50 % klatek bez sufitu (bez wspólnego poziomu,
+  pion σ 2°; `L2_TEREN=0/1` wymusza);
+- bezpiecznik: gdy wyrównanie pogrubia powierzchnie w miejscach powrotów, zostaje trasa SLAM (wypoziomowana) (`L2_WYR_BEZPIECZNIK`).
+- Miara `l2/grubosc.py` (mediana, grunt): 15:29 5,43 → **1,96 cm**, 17:40 → 2,01 cm. Wnętrze 15:16 bez istotnej zmiany (ściany 4,69 → 4,65, podłoga
+  1,86 → 2,18 cm). FAST-LIO2 na obu zewnętrznych ostrzejszy (1,63 / 1,48), ale rozbiega się przy ruchu na starcie – do rozważenia.
+**Plan terenu** (`l2/l2_teren.py`, wołany z `l2_rzut.py`; automat: ponad połowa drogi bez sufitu; przełącznik „rodzaj planu” w panelu):
+grunt i wysokości nad nim, dom (pasy ścian na pełnej wysokości 0,8–3,2 m, obrys na prostych, pergola/daszek odcinane), okap, ogrodzenie
+(długość, wysokość), drzewa/krzewy (obrys, wysokość), rzędne co 5 m. DXF: DOM_OBRYS, DOM_OKAP, DOM_WYMIARY, OGRODZENIE, DRZEWA, KRZEWY,
+OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s zamiast ok. 10 min.
+- Dom: 15:29 → 910 × 1948 cm, 17:40 → 900 × 1939 cm; projekt (DXF) 890 × 1950.
+- Do zrobienia: okna/drzwi na elewacjach, połączenie z nagraniem wnętrza (grubość ścian zewnętrznych), żywopłoty jako pasy.
+- Dach i korony: lepszy oblot drona (pomysł Piotra z LiDAR-em; taniej fotogrametria + połączenie chmur).
