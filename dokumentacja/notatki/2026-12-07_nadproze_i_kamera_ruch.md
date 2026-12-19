@@ -358,3 +358,11 @@ OBIEKTY, TEREN_*. Bez pomieszczeń i bez przycinania do budynku. Rzut 20–30 s 
   Format `L2Z1` (`l2_podglad3d.py --przesylanie`, pliki `.z`; `&z=1`): punkty 24,9 → 8,7 MB bez straty, kolory 12,4 → 5,5 MB (6 bitów/kanał),
   malowanie porcjami, ETag dla kolorów, do karty graficznej tylko zmieniony fragment. Pomiar 4,1 mln pkt, 20 Mb/s, bez rysowania:
   pierwsze kolory 11,7 → 0,8 s, całość 16,5 → 7,0 s. `l2_mapa.sh` robi pliki od razu po policzeniu kolorów.
+
+## 19.12.2026 – odbicia w szybach na mapie dom + teren (nagranie 11:28)
+- Piotr: „znów coś dodatkowo nałożyło się” (smugi nad podjazdem i przy szczytach). To nie był błąd przeglądarki: ściany pokoi odbite w szybach,
+  gdy czujnik był w środku (pionowe płaszczyzny, góra = sufit parteru). Dla terenu przycięcie do budynku jest wyłączone, więc nic ich nie usuwało.
+- Nowy `l2/l2_szyby.py`, wpięty w `l2_wytnij.py zastosuj` (automat w `l2_mapa.sh`): komórki 25 cm poza obrysem domu, do których trafiały tylko
+  promienie z wnętrza (promienie.npz), są wycinane; oryginał zostaje w `*.oryg.pcd`. `L2_SZYBY=0` wyłącza, bezpiecznik 5 % chmury.
+  11:28: 0,42 % punktów podglądu, ogrodzenie, drzewa i grunt bez zmian.
+- Nieobjęte: odbicia ogrodu w szybach widziane z zewnątrz (wypadają wewnątrz domu).

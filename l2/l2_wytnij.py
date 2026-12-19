@@ -148,7 +148,18 @@ def zastosuj(wy):
     if przyciecie_wl(wy) and os.path.exists(os.path.join(wy, 'plan.json')):
         PL = plan(wy)
         if any(k_.get('teren') for k_ in PL.get('kondygnacje', [])):       # 18.12.2026: teren - nie ma obrysu budynku do przyciecia
-            PL = None; wynik['teren'] = 'bez przyciecia do budynku'
+            # 19.12.2026: za to odbicia w szybach - punkty poza domem widziane wylacznie z wnetrza (l2_szyby.py); L2_SZYBY=0 wylacza
+            wynik['teren'] = 'bez przyciecia do budynku'
+            if os.environ.get('L2_SZYBY', '1') != '0':
+                try:
+                    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                    import l2_szyby as SZ
+                    ob_ = SZ.obrysy_domow(PL); kom_ = SZ.komorki(wy, ob_, log=lambda *_: None)
+                    if kom_ is not None:
+                        O = O + [{'_szyby': (kom_, ob_)}]
+                except Exception as e_:
+                    wynik['szyby'] = f'blad: {e_}'
+            PL = None
     if PL is not None:
         O = O + [{'_budynek': True}]
     for nazwa in PLIKI:
@@ -165,6 +176,13 @@ def zastosuj(wy):
         x, y, z = (A[c].astype(float) for c in 'xyz')
         out = np.zeros(len(A), bool)
         for o in O:
+            if o.get('_szyby'):
+                m_ = SZ.maska(np.c_[x, y, z], *o['_szyby'])
+                if m_.mean() < 0.05:                            # zabezpieczenie: odbic nie moze byc duzo
+                    wynik[nazwa + ' szyby'] = int((m_ & ~out).sum()); out |= m_
+                else:
+                    wynik[nazwa + ' szyby'] = f'pominiete: {100 * m_.mean():.1f} %'
+                continue
             if o.get('_budynek'):
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 from l2_ciecia import uklad_planu, maska_budynku
